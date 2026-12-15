@@ -34,7 +34,7 @@ from i18n import (  # noqa: E402
     split_delay_ms,
     tr,
 )
-from macro_recorder import LiveRecordingSession, ManualPickSession  # noqa: E402
+from macro_recorder import LiveRecordingSession, MacroHudController, ManualPickSession  # noqa: E402
 from macro_storage import (  # noqa: E402
     CustomMacro,
     DesktopConfig,
@@ -56,10 +56,17 @@ from screen_automator import (  # noqa: E402
     sleep_interruptible,
     to_ascii_digits,
 )
+import updater as updater_mod  # noqa: E402
 from updater import (  # noqa: E402
+    STAGED_EXE_NAME,
+    SWAP_SCRIPT_NAME,
+    UpdateInfo,
+    cleanup_stale_updates,
     compare_semver,
     compute_file_sha256,
     create_swap_batch_script,
+    default_updates_dir,
+    download_update,
     parse_update_manifest,
     verify_sha256,
 )
@@ -548,13 +555,165 @@ def test_semver_and_manifest_parsing(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="HTTPS"):
         parse_update_manifest(bad)
 
-    # Swap batch helper script contains wait, move, rollback, start, and self-delete.
+    # Swap batch helper script contains wait, move, copy fallback, rollback, PyInstaller cleanup, start, and self-delete.
     bat = create_swap_batch_script(sample_file, tmp_path / "target" / "ZolTool-Desktop.exe", pid=4321, script_path=tmp_path / "swap.bat")
     bat_text = bat.read_text(encoding="utf-8")
+    assert "chcp 65001" in bat_text
     assert "PID eq 4321" in bat_text
+    assert 'move /Y "%DST%" "%BAK%"' in bat_text
+    assert 'if exist "%DST%" goto swap_retry' in bat_text
     assert 'move /Y "%SRC%" "%DST%"' in bat_text
+    assert 'copy /Y "%SRC%" "%DST%"' in bat_text
+    assert 'set "_MEIPASS2="' in bat_text
     assert 'start "" "%DST%"' in bat_text
     assert "macros.json" not in bat_text
+    assert "config.json" not in bat_text
+
+
+def test_silent_macro_execution_and_hud_controller(tmp_path: Path) -> None:
+    # Default config disables the on-screen HUD (silent macro execution).
+    storage = MacroStorage(tmp_path / "data")
+    cfg = storage.load_config()
+    assert cfg.show_macro_hud is False
+    assert cfg.to_dict()["showMacroHud"] is False
+
+    # Existing v2.0.0 config.json without showMacroHud also defaults to False.
+    storage.config_path.write_text(json.dumps({"pin": "1234", "language": "en"}), encoding="utf-8")
+    migrated = storage.load_config()
+    assert migrated.show_macro_hud is False
+
+    # Persists True round-trip and accepts snake_case fallback.
+    migrated.show_macro_hud = True
+    storage.save_config(migrated)
+    assert storage.load_config().show_macro_hud is True
+    assert DesktopConfig.from_dict({"pin": "1234", "show_macro_hud": True}).show_macro_hud is True
+
+    # MacroHudController never instantiates or displays a widget when disabled.
+    created = 0
+    shown_messages: List[str] = []
+    hidden_count = 0
+
+    class FakeHud:
+        def show_status(self, message: str, hint: str) -> None:
+            shown_messages.append(f"{message}|{hint}")
+
+        def hide(self) -> None:
+            nonlocal hidden_count
+            hidden_count += 1
+
+    def factory() -> FakeHud:
+        nonlocal created
+        created += 1
+        return FakeHud()
+
+    ctrl = MacroHudController(factory=factory, enabled=False)
+    clock = FakeClock()
+    backend = NullInputBackend()
+    automator = ScreenAutomator(backend=backend, sleep_fn=clock.sleep, monotonic_fn=clock.monotonic)
+    macro = CustomMacro(
+        name="SilentWrapUp",
+        steps=[
+            MacroStep(type="CLICK", x=100, y=200, delay_ms=0),
+            MacroStep(type="CLICK", x=300, y=400, delay_ms=1000),
+        ],
+    )
+    reported_statuses: List[MacroRunStatus] = []
+
+    def on_status(st: MacroRunStatus) -> None:
+        reported_statuses.append(st)
+        if st.status == "running":
+            ctrl.show_status(f"{st.name} {st.step_index}/{st.total_steps}", "Esc")
+        else:
+            ctrl.hide()
+
+    final = automator.run_macro(macro, on_status=on_status, blocking=True)
+    assert final.status == "completed"
+    assert created == 0
+    assert shown_messages == []
+    assert any(st.status == "running" for st in reported_statuses)
+    assert reported_statuses[-1].status == "completed"
+
+    # Enabling lazily creates and shows the HUD; disabling hides it immediately.
+    ctrl.set_enabled(True)
+    assert ctrl.show_status("Step 1/2", "Esc") is True
+    assert created == 1
+    assert len(shown_messages) == 1
+    ctrl.set_enabled(False)
+    assert hidden_count == 1
+    assert ctrl.show_status("Step 2/2", "Esc") is False
+    assert len(shown_messages) == 1
+
+
+def test_updater_staging_in_localappdata_and_cleanup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(updater_mod.sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "LocalAppData"))
+    updates_dir = default_updates_dir()
+    assert updates_dir == tmp_path / "LocalAppData" / "ZolTool" / "updates"
+
+    monkeypatch.setattr(updater_mod.sys, "platform", "linux")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
+    assert default_updates_dir() == tmp_path / "xdg" / "zoltool" / "updates"
+
+    # Default swap script path resolves to apply_update.bat inside updates dir.
+    src_exe = updates_dir / STAGED_EXE_NAME
+    src_exe.parent.mkdir(parents=True, exist_ok=True)
+    src_exe.write_bytes(b"MZ-fake-exe")
+    monkeypatch.setattr(updater_mod.sys, "platform", "win32")
+    bat = create_swap_batch_script(src_exe, tmp_path / "ZolTool-Desktop.exe", pid=9876)
+    assert bat == updates_dir / SWAP_SCRIPT_NAME
+    assert bat.exists()
+
+    # download_update stages ZolTool-Desktop-new.exe, cleans stale EXEs, and verifies SHA-256.
+    stage_dir = tmp_path / "stage"
+    stage_dir.mkdir()
+    stale_old = stage_dir / "ZolTool-Desktop-2.0.0.exe"
+    stale_part = stage_dir / f"{STAGED_EXE_NAME}.part"
+    stale_old.write_bytes(b"stale")
+    stale_part.write_bytes(b"partial")
+
+    payload = b"MZ-zoltool-v2.1.0-binary"
+    good_sha = hashlib.sha256(payload).hexdigest()
+
+    class FakeResponse:
+        def __init__(self, data: bytes) -> None:
+            self._data = data
+            self._pos = 0
+            self.headers = {"Content-Length": str(len(data))}
+
+        def read(self, size: int = -1) -> bytes:
+            if self._pos >= len(self._data):
+                return b""
+            chunk = self._data[self._pos:] if size < 0 else self._data[self._pos:self._pos + size]
+            self._pos += len(chunk)
+            return chunk
+
+        def __enter__(self) -> "FakeResponse":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    monkeypatch.setattr(updater_mod.urllib.request, "urlopen", lambda req, timeout=120.0: FakeResponse(payload))
+    progress: List[tuple[int, int]] = []
+    info = UpdateInfo(
+        version="2.1.0",
+        exe_url="https://github.com/azmifatahi/Figma/releases/download/v2.1.0/ZolTool-Desktop.exe",
+        sha256=good_sha,
+    )
+    out_path = download_update(info, dest_dir=stage_dir, on_progress=lambda d, t: progress.append((d, t)))
+    assert out_path == stage_dir / STAGED_EXE_NAME
+    assert out_path.read_bytes() == payload
+    assert not stale_old.exists()
+    assert not stale_part.exists()
+    assert progress[-1] == (len(payload), len(payload))
+
+    # Mismatched SHA-256 raises ValueError and removes .part file.
+    bad_info = UpdateInfo(version="2.1.0", exe_url=info.exe_url, sha256="0" * 64)
+    with pytest.raises(ValueError, match="SHA-256"):
+        download_update(bad_info, dest_dir=stage_dir)
+    assert not (stage_dir / f"{STAGED_EXE_NAME}.part").exists()
+    cleanup_stale_updates(stage_dir)
+    assert not out_path.exists()
 
 
 def test_repo_version_json_schema_is_valid() -> None:
@@ -576,3 +735,5 @@ def test_i18n_en_ar_key_parity() -> None:
     assert en_keys == ar_keys
     assert tr("app_title", "en") == "ZolTool Desktop"
     assert tr("app_title", "ar") != ""
+    assert tr("chk_show_macro_hud", "en") == "Show on-screen macro progress"
+    assert tr("chk_show_macro_hud", "ar") == "إظهار شريط تقدم الماكرو على الشاشة"

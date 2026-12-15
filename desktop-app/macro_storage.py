@@ -235,6 +235,7 @@ class DesktopConfig:
     bluetooth_mode: str = "auto"  # auto | rfcomm | com
     com_port: str = ""
     minimize_to_tray: bool = True
+    show_macro_hud: bool = False
     check_updates_on_start: bool = True
     mouse_sensitivity: float = 1.0
 
@@ -248,6 +249,7 @@ class DesktopConfig:
             "bluetoothMode": self.bluetooth_mode if self.bluetooth_mode in ("auto", "rfcomm", "com") else "auto",
             "comPort": str(self.com_port or "").strip(),
             "minimizeToTray": bool(self.minimize_to_tray),
+            "showMacroHud": bool(self.show_macro_hud),
             "checkUpdatesOnStart": bool(self.check_updates_on_start),
             "mouseSensitivity": max(0.25, min(4.0, float(self.mouse_sensitivity or 1.0))),
         }
@@ -268,6 +270,7 @@ class DesktopConfig:
             bluetooth_mode=bt_mode,
             com_port=str(data.get("comPort", data.get("com_port", "")) or "").strip(),
             minimize_to_tray=bool(data.get("minimizeToTray", data.get("minimize_to_tray", True))),
+            show_macro_hud=bool(data.get("showMacroHud", data.get("show_macro_hud", False))),
             check_updates_on_start=bool(data.get("checkUpdatesOnStart", data.get("check_updates_on_start", True))),
             mouse_sensitivity=max(
                 0.25,

@@ -19,7 +19,12 @@ if str(_APP_DIR) not in sys.path:
 
 from bluetooth_server import BluetoothServer, BluetoothSession, ServerStatus, list_bluetooth_com_ports
 from i18n import combine_delay_ms, format_duration, is_rtl, split_delay_ms, tr
-from macro_recorder import GlobalInputRecorder, LiveRecordingSession, build_qt_recorder_classes
+from macro_recorder import (
+    GlobalInputRecorder,
+    LiveRecordingSession,
+    MacroHudController,
+    build_qt_recorder_classes,
+)
 from macro_storage import (
     ACTION_TYPES,
     MACRO_COLOR_PALETTE,
@@ -818,7 +823,7 @@ def run_gui() -> int:
             self._remote_rec_req: Optional[tuple[Optional[str], str]] = None
             self._local_rec_callback: Optional[Callable[[List[MacroStep]], None]] = None
             self._progress_dialog: Optional[QProgressDialog] = None
-            self._hud = MacroRunHud()
+            self._hud_ctrl = MacroHudController(factory=MacroRunHud, enabled=self._config.show_macro_hud)
 
             self._automator = ScreenAutomator(
                 country_code=self._config.country_code,
@@ -1080,6 +1085,11 @@ def run_gui() -> int:
             self.chk_tray.setChecked(self._config.minimize_to_tray)
             self.chk_tray.stateChanged.connect(self._save_preferences)
             set_lay.addWidget(self.chk_tray)
+
+            self.chk_show_hud = QCheckBox()
+            self.chk_show_hud.setChecked(self._config.show_macro_hud)
+            self.chk_show_hud.stateChanged.connect(self._save_preferences)
+            set_lay.addWidget(self.chk_show_hud)
             left_col.addWidget(set_card)
 
             # Updates Card
@@ -1253,7 +1263,7 @@ def run_gui() -> int:
             self._force_quit = True
             self._automator.stop_macro()
             self._cleanup_recorders()
-            self._hud.hide()
+            self._hud_ctrl.hide()
             self._bt_server.stop()
             if self._tray is not None:
                 self._tray.hide()
@@ -1317,6 +1327,7 @@ def run_gui() -> int:
             self.lbl_cc.setText(tr("label_country_code", lang))
             self.chk_normalize.setText(tr("chk_normalize_phone", lang))
             self.chk_tray.setText(tr("chk_minimize_tray", lang))
+            self.chk_show_hud.setText(tr("chk_show_macro_hud", lang))
 
             self.lbl_sec_updates.setText(tr("section_updates", lang))
             self.lbl_version.setText(tr("version_label", lang, version=APP_VERSION))
@@ -1413,6 +1424,10 @@ def run_gui() -> int:
             self._config.country_code = cc
             self._config.normalize_phone = self.chk_normalize.isChecked()
             self._config.minimize_to_tray = self.chk_tray.isChecked()
+            self._config.show_macro_hud = self.chk_show_hud.isChecked()
+            self._hud_ctrl.set_enabled(self._config.show_macro_hud)
+            if not self._config.show_macro_hud:
+                self.banner_macro.setVisible(False)
             self._automator.country_code = cc
             self._automator.normalize_phone = self._config.normalize_phone
             self._storage.save_config(self._config)
@@ -1752,29 +1767,33 @@ def run_gui() -> int:
         def _on_macro_status(self, status: MacroRunStatus) -> None:
             self._bt_server.send(status.to_wire_dict())
             if status.status == "running":
-                if status.next_delay_ms >= 500:
-                    msg = tr(
-                        "hud_waiting",
-                        self._lang,
-                        name=status.name,
-                        step=status.step_index,
-                        total=status.total_steps,
-                        remaining=format_duration(status.next_delay_ms, self._lang),
-                    )
+                if self._config.show_macro_hud:
+                    if status.next_delay_ms >= 500:
+                        msg = tr(
+                            "hud_waiting",
+                            self._lang,
+                            name=status.name,
+                            step=status.step_index,
+                            total=status.total_steps,
+                            remaining=format_duration(status.next_delay_ms, self._lang),
+                        )
+                    else:
+                        msg = tr(
+                            "hud_running",
+                            self._lang,
+                            name=status.name,
+                            step=status.step_index,
+                            total=status.total_steps,
+                        )
+                    self.lbl_banner_macro.setText(msg)
+                    self.banner_macro.setVisible(True)
+                    self._hud_ctrl.show_status(msg, tr("hud_esc_hint", self._lang))
                 else:
-                    msg = tr(
-                        "hud_running",
-                        self._lang,
-                        name=status.name,
-                        step=status.step_index,
-                        total=status.total_steps,
-                    )
-                self.lbl_banner_macro.setText(msg)
-                self.banner_macro.setVisible(True)
-                self._hud.show_status(msg, tr("hud_esc_hint", self._lang))
+                    self.banner_macro.setVisible(False)
+                    self._hud_ctrl.hide()
             else:
                 self.banner_macro.setVisible(False)
-                self._hud.hide()
+                self._hud_ctrl.hide()
                 if status.status == "completed":
                     self._bt_server.send({
                         "type": "MACRO_DONE",
@@ -2142,9 +2161,12 @@ def run_gui() -> int:
                 return
             pct = int(round((done / total) * 100)) if total > 0 else 0
             dlg.setValue(min(99, pct))
-            dlg.setLabelText(
-                tr("update_downloading", self._lang, version=getattr(self, "_downloading_version", ""), percent=pct)
-            )
+            if total > 0 and done >= total:
+                dlg.setLabelText(tr("update_verifying", self._lang))
+            else:
+                dlg.setLabelText(
+                    tr("update_downloading", self._lang, version=getattr(self, "_downloading_version", ""), percent=pct)
+                )
 
         def _on_update_downloaded(self, path: Optional[Path], error: str) -> None:
             dlg = self._progress_dialog

@@ -306,8 +306,16 @@ jobs:
             echo "ZOLTOOL_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
             echo "ZOLTOOL_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "signed_with=release" >> "$GITHUB_OUTPUT"
+            echo "Using repository release signing keystore from secrets."
+          elif [ -f "android-app/keystore/zoltool-ota.jks" ]; then
+            keytool -list -v -storetype PKCS12 \
+              -keystore android-app/keystore/zoltool-ota.jks \
+              -storepass zoltool-ota-store \
+              -alias zoltool-ota | grep -E "Alias name|Owner:|Valid from|SHA256:"
+            echo "signed_with=ota-persistent" >> "$GITHUB_OUTPUT"
+            echo "KEYSTORE_BASE64 not set; using persistent project OTA keystore (android-app/keystore/zoltool-ota.jks) for consistent in-place updates."
           else
-            echo "::warning::KEYSTORE_BASE64 secret is not configured. Building APK signed with the standard debug keystore so it can be installed immediately. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD secrets for persistent in-place OTA updates across releases."
+            echo "::warning::No signing keystore found; falling back to ephemeral debug keystore."
             echo "signed_with=debug-fallback" >> "$GITHUB_OUTPUT"
           fi
 
@@ -319,7 +327,7 @@ jobs:
             -PversionName=${{ needs.meta.outputs.version }} \
             --no-daemon
 
-      - name: Package APK & compute SHA-256
+      - name: Package APK, verify signature & compute SHA-256
         id: package
         run: |
           mkdir -p dist
@@ -329,6 +337,10 @@ jobs:
             exit 1
           fi
           cp "$APK_PATH" dist/zoltool.apk
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose --print-certs dist/zoltool.apk | grep -E "Verifies|Verified using|Signer #1 certificate DN|Signer #1 certificate SHA-256"
+          fi
           SHA=$(sha256sum dist/zoltool.apk | awk '{print $1}')
           echo "zoltool.apk SHA-256: $SHA"
           echo "sha256=$SHA" >> "$GITHUB_OUTPUT"

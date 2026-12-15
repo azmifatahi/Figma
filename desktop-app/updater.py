@@ -8,7 +8,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -16,9 +15,32 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 DEFAULT_MANIFEST_URL = "https://raw.githubusercontent.com/azmifatahi/Figma/main/updates/version.json"
 USER_AGENT = "ZolTool-Desktop-Updater"
+STAGED_EXE_NAME = "ZolTool-Desktop-new.exe"
+SWAP_SCRIPT_NAME = "apply_update.bat"
+
+_PYI_ENV_VARS = (
+    "_MEIPASS2",
+    "_PYI_APPLICATION_HOME_DIR",
+    "_PYI_ARCHIVE_FILE",
+    "_PYI_PARENT_PROCESS_LEVEL",
+    "_PYI_SPLASH_IPC",
+)
+
+
+def default_updates_dir() -> Path:
+    """Return a persistent, writable per-user staging directory for update binaries.
+
+    Uses %LOCALAPPDATA%\\ZolTool\\updates on Windows (avoiding read-only install folders
+    and AV-sensitive %TEMP% directories).
+    """
+    if sys.platform == "win32":
+        local_appdata = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(local_appdata) / "ZolTool" / "updates"
+    xdg_cache = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(xdg_cache) / "zoltool" / "updates"
 
 
 @dataclass
@@ -141,21 +163,38 @@ def check_for_updates(
     return parse_update_manifest(payload, current_version=current_version)
 
 
+def cleanup_stale_updates(updates_dir: Path | str) -> None:
+    """Remove stale staged update executables and partial downloads in updates_dir."""
+    directory = Path(updates_dir)
+    if not directory.is_dir():
+        return
+    for entry in directory.iterdir():
+        name_lower = entry.name.lower()
+        if name_lower.startswith("zoltool-desktop") and (
+            name_lower.endswith(".exe") or name_lower.endswith(".part")
+        ):
+            try:
+                entry.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def download_update(
     info: UpdateInfo,
     dest_dir: Optional[Path | str] = None,
     on_progress: Optional[Callable[[int, int], None]] = None,
     timeout: float = 120.0,
 ) -> Path:
-    """Download the new Windows EXE over HTTPS to a temp folder and verify its SHA-256."""
+    """Download the new Windows EXE over HTTPS to %LOCALAPPDATA%\\ZolTool\\updates and verify SHA-256."""
     if not info.exe_url.lower().startswith("https://"):
         raise ValueError("Download URL must use HTTPS")
 
-    target_dir = Path(dest_dir) if dest_dir is not None else Path(tempfile.gettempdir()) / "zoltool-updates"
+    target_dir = Path(dest_dir) if dest_dir is not None else default_updates_dir()
     target_dir.mkdir(parents=True, exist_ok=True)
-    safe_ver = re.sub(r"[^0-9A-Za-z._-]", "_", info.version)
-    dest_path = target_dir / f"ZolTool-Desktop-{safe_ver}.exe"
-    tmp_path = target_dir / f"ZolTool-Desktop-{safe_ver}.exe.part"
+    cleanup_stale_updates(target_dir)
+
+    dest_path = target_dir / STAGED_EXE_NAME
+    tmp_path = target_dir / f"{STAGED_EXE_NAME}.part"
 
     req = urllib.request.Request(
         info.exe_url,
@@ -191,17 +230,23 @@ def create_swap_batch_script(
     pid: int,
     script_path: Optional[Path | str] = None,
 ) -> Path:
-    """Create a Windows batch helper that waits for PID exit, swaps the EXE safely, restarts, and self-deletes."""
-    src = str(Path(downloaded_exe).resolve())
-    dst = str(Path(target_exe).resolve())
+    """Create apply_update.bat that waits for PID exit, swaps the EXE atomically, restarts, and self-deletes.
+
+    User data (config.json and macros.json in %APPDATA%\\ZolTool or portable data/) is never touched.
+    """
+    src_path = Path(downloaded_exe).resolve()
+    dst_path = Path(target_exe).resolve()
+    src = str(src_path)
+    dst = str(dst_path)
     bak = dst + ".bak"
-    out = Path(script_path) if script_path is not None else Path(tempfile.gettempdir()) / f"zoltool-update-{pid}.bat"
+    out = Path(script_path) if script_path is not None else default_updates_dir() / SWAP_SCRIPT_NAME
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    # Escape percent signs for cmd.exe safety; user data in %APPDATA%\ZolTool is never touched.
+    # Escape percent signs for cmd.exe safety.
     src_esc = src.replace("%", "%%")
     dst_esc = dst.replace("%", "%%")
     bak_esc = bak.replace("%", "%%")
+    safe_pid = int(pid)
 
     lines = [
         "@echo off",
@@ -212,7 +257,7 @@ def create_swap_batch_script(
         f'set "BAK={bak_esc}"',
         "set /a TRIES=0",
         ":wait_loop",
-        f'tasklist /FI "PID eq {int(pid)}" /FO CSV /NH 2>nul | findstr /C:",\\"{int(pid)}\\"," >nul',
+        f'tasklist /FI "PID eq {safe_pid}" /FO CSV /NH 2>nul | findstr /C:",\\"{safe_pid}\\"," >nul',
         "if errorlevel 1 goto wait_done",
         "set /a TRIES+=1",
         "if %TRIES% GEQ 60 goto end",
@@ -221,20 +266,25 @@ def create_swap_batch_script(
         ":wait_done",
         "set /a MOVE_TRIES=0",
         ":swap_loop",
+        'if not exist "%SRC%" goto swap_fail',
         'if exist "%DST%" if exist "%BAK%" del /f /q "%BAK%" >nul 2>&1',
         'if exist "%DST%" move /Y "%DST%" "%BAK%" >nul 2>&1',
+        'if exist "%DST%" goto swap_retry',
         'move /Y "%SRC%" "%DST%" >nul 2>&1',
         "if not errorlevel 1 goto swap_ok",
         'copy /Y "%SRC%" "%DST%" >nul 2>&1 && (del /f /q "%SRC%" >nul 2>&1 & goto swap_ok)',
+        ":swap_retry",
         "set /a MOVE_TRIES+=1",
-        "if %MOVE_TRIES% LSS 10 (",
+        "if %MOVE_TRIES% LSS 20 (",
         "  timeout /t 1 /nobreak >nul",
         "  goto swap_loop",
         ")",
+        ":swap_fail",
         'if not exist "%DST%" if exist "%BAK%" move /Y "%BAK%" "%DST%" >nul 2>&1',
         "goto end",
         ":swap_ok",
         'if exist "%BAK%" del /f /q "%BAK%" >nul 2>&1',
+        *[f'set "{var}="' for var in _PYI_ENV_VARS],
         'start "" "%DST%"',
         ":end",
         '(goto) 2>nul & del /f /q "%~f0"',
@@ -248,17 +298,29 @@ def is_frozen_exe() -> bool:
 
 
 def apply_update_and_restart(downloaded_exe: Path | str, target_exe: Optional[Path | str] = None) -> bool:
-    """Launch the batch swap script if running as a packaged Windows EXE.
+    """Launch the detached apply_update.bat helper if running as a packaged Windows EXE.
 
     Returns True when the updater helper was spawned (caller should exit immediately),
     or False when running from source (so python.exe is never overwritten).
     """
     if target_exe is None and not is_frozen_exe():
         return False
-    dst = Path(target_exe) if target_exe is not None else Path(sys.executable)
-    script = create_swap_batch_script(downloaded_exe, dst, os.getpid())
+    src = Path(downloaded_exe).resolve()
+    dst = Path(target_exe).resolve() if target_exe is not None else Path(sys.executable).resolve()
+    script = create_swap_batch_script(src, dst, os.getpid(), script_path=src.parent / SWAP_SCRIPT_NAME)
     if sys.platform == "win32":
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-        subprocess.Popen(["cmd.exe", "/c", str(script)], creationflags=flags, close_fds=True)
+        env = {k: v for k, v in os.environ.items() if k not in _PYI_ENV_VARS}
+        flags = (
+            getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            | getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+        subprocess.Popen(
+            ["cmd.exe", "/c", str(script)],
+            cwd=str(dst.parent if dst.parent.exists() else src.parent),
+            env=env,
+            creationflags=flags,
+            close_fds=True,
+        )
         return True
     return False

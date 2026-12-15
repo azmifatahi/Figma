@@ -280,12 +280,15 @@ object ZolToolPrefs {
     private const val KEY_SENSITIVITY = "touchpad_sensitivity"
     private const val KEY_OVERLAY_X = "overlay_x"
     private const val KEY_OVERLAY_Y = "overlay_y"
+    private const val KEY_BUBBLE_X = "overlay_bubble_x"
+    private const val KEY_BUBBLE_Y = "overlay_bubble_y"
     private const val KEY_OVERLAY_MINIMIZED = "overlay_minimized"
     private const val KEY_OVERLAY_SHOW_TOUCHPAD = "overlay_show_touchpad"
     private const val KEY_LANGUAGE = "app_language"
     private const val KEY_THEME = "app_theme"
     private const val KEY_BT_ADDRESS = "bluetooth_device_address"
     private const val KEY_BT_NAME = "bluetooth_device_name"
+    private const val KEY_LAST_UPDATE_DOWNLOAD_ID = "last_update_download_id"
 
     fun prefs(context: Context): SharedPreferences {
         return context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -301,6 +304,22 @@ object ZolToolPrefs {
     fun getOverlayY(context: Context): Int = prefs(context).getInt(KEY_OVERLAY_Y, 180)
     fun setOverlayPosition(context: Context, x: Int, y: Int) {
         prefs(context).edit().putInt(KEY_OVERLAY_X, x).putInt(KEY_OVERLAY_Y, y).apply()
+    }
+
+    fun hasBubblePosition(context: Context): Boolean {
+        val p = prefs(context)
+        return p.contains(KEY_BUBBLE_X) && p.contains(KEY_BUBBLE_Y)
+    }
+
+    fun getBubbleX(context: Context): Int = prefs(context).getInt(KEY_BUBBLE_X, getOverlayX(context))
+    fun getBubbleY(context: Context): Int = prefs(context).getInt(KEY_BUBBLE_Y, getOverlayY(context))
+    fun setBubblePosition(context: Context, x: Int, y: Int) {
+        prefs(context).edit().putInt(KEY_BUBBLE_X, x).putInt(KEY_BUBBLE_Y, y).apply()
+    }
+
+    fun getLastUpdateDownloadId(context: Context): Long = prefs(context).getLong(KEY_LAST_UPDATE_DOWNLOAD_ID, -1L)
+    fun setLastUpdateDownloadId(context: Context, id: Long) {
+        prefs(context).edit().putLong(KEY_LAST_UPDATE_DOWNLOAD_ID, id).apply()
     }
 
     fun isOverlayMinimized(context: Context): Boolean = prefs(context).getBoolean(KEY_OVERLAY_MINIMIZED, false)

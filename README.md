@@ -1,4 +1,4 @@
-# ZolTool v2.0.0 — Bluetooth Desktop Control & Macro Hub
+# ZolTool v2.1.0 — Bluetooth Desktop Control & Macro Hub
 
 **Zero-network, firewall-friendly Android ↔ Windows remote control & macro automation over Bluetooth Classic SPP/RFCOMM.**
 
@@ -10,7 +10,7 @@
 
 ### Overview
 
-**ZolTool v2.0.0** is a complete architectural overhaul designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
+**ZolTool v2.1.0** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
 
 - **Zero TCP/UDP sockets:** No `127.0.0.1` or `0.0.0.0` listeners, no local HTTP/WebSocket servers, no Wi-Fi/Hotspot requirement, and no browser extension needed.
 - **Standalone Windows Desktop App (`ZolTool-Desktop.exe`):** Single-file Python 3.11 + PySide6 executable that communicates directly with your Android phone over **Bluetooth Classic SPP/RFCOMM** (UUID `00001101-0000-1000-8000-00805F9B34FB`), with an automatic **Bluetooth COM port** fallback.
@@ -54,7 +54,7 @@ Grab the latest pre-built binaries from the **[GitHub Releases](https://github.c
 3. **Connect from Android:**
    - Open **ZolTool**, grant Bluetooth permission, tap **Select Paired Laptop**, choose your Windows laptop, enter the **4–6 digit PIN**, and tap **Connect**.
    - Saved macros sync automatically in both directions (`SYNC_MACROS`).
-4. **Start Floating Pad:** Tap **Start Floating Pad** to float the control bar over your dialer or any other app. Tap the minimize icon to shrink it into a draggable **48dp bubble**.
+4. **Start Floating Pad:** Tap **Start Floating Pad** to float the control bar over your dialer or any other app. Drag the expanded pad freely anywhere on screen using its top header bar (or drag grip icon)—it clamps inside status/navigation bars and remembers its position automatically, while touches outside pass through to underlying apps. Tap the minimize icon to shrink it into a draggable **48dp bubble**.
 
 ### Macro Recorder & Point Picker
 
@@ -66,7 +66,7 @@ Create multi-step timed macros from **either** the Desktop app or remotely from 
 | **Live Action & Timing Recorder** (`Record Live Clicks` / `Record on Laptop`) | Records your real mouse clicks (`LEFT_CLICK`, `DOUBLE_CLICK`, `RIGHT_CLICK`) and the **exact elapsed time** between consecutive clicks until you click **Stop** (or press `Esc` / `F9`). Every step can be reviewed, reordered, and tweaked afterward. |
 | **Single Point Pick** (`Pick Point on Laptop`) | Inside any Android macro step, tap **Pick Point on Laptop** and click once on your laptop screen to populate `(X, Y)` instantly. |
 
-During execution, a subtle non-blocking **HUD** appears on your laptop (`Running Macro: Step 2/4 — Next in 15s...`) and Android mirrors the live countdown. Press **`Esc`** on the laptop or tap **Stop** on the phone to abort immediately.
+During execution, macros run **silently in the background** on Windows by default (no on-screen popup covering your workspace). You can optionally enable **"Show on-screen macro progress"** in Desktop Preferences (`showMacroHud` in `config.json`) to show a subtle non-blocking HUD, while Android always mirrors the live countdown. Press **`Esc`** on the laptop or tap **Stop** on the phone (or tray menu) to abort immediately.
 
 ### Quick Actions & Clipboard Normalization
 
@@ -76,8 +76,8 @@ During execution, a subtle non-blocking **HUD** appears on your laptop (`Running
 
 ### OTA Updates (Dual, SHA-256 Verified)
 
-- **Windows Desktop:** Click **Check for Updates** to query `updates/version.json` over outbound HTTPS. Downloads the new `ZolTool-Desktop.exe` to a temporary directory, verifies its **SHA-256** digest, and swaps the binary via a temporary batch script on restart while keeping `%APPDATA%\ZolTool\macros.json` and `config.json` intact.
-- **Android:** Click **Check for Updates** to download `zoltool.apk` via `DownloadManager`, verify its **SHA-256** digest, and launch the system installer via `FileProvider` while preserving `SharedPreferences` and saved macros.
+- **Windows Desktop:** Click **Check for Updates** to query `updates/version.json` over outbound HTTPS. Downloads `ZolTool-Desktop-new.exe` to `%LOCALAPPDATA%\ZolTool\updates\`, verifies its **SHA-256** digest, and runs a detached `apply_update.bat` helper that waits for the running PID to exit, swaps the binary atomically (with `.bak` backup/rollback and retry handling for AV file locks), and relaunches while keeping `%APPDATA%\ZolTool\macros.json` and `config.json` intact.
+- **Android:** Click **Check for Updates** to clear any stale cached APK, download `zoltool.apk` via `DownloadManager`, verify its **SHA-256** digest, and launch the system installer via `FileProvider` while preserving `SharedPreferences` and saved macros. GitHub Actions signs releases with `KEYSTORE_BASE64` secrets when configured, or falls back to the persistent project keystore (`android-app/keystore/zoltool-ota.jks`, SHA-256 `41:5F:60:DC:94:07:14:C9:B5:AA:0D:FD:04:58:E1:59:AD:F8:C4:B8:48:EB:B5:83:8C:3C:5D:EE:10:2D:B6:1B`) so every release from `v2.1.0` onward installs in-place without uninstalling. *(Upgrading from `v2.0.0` → `v2.1.0` requires a one-time reinstall because `v2.0.0` was signed with an ephemeral runner debug keystore; sync your macros to `ZolTool Desktop` first to restore them automatically.)*
 
 ### Building & Testing from Source
 
@@ -93,7 +93,7 @@ python -m PyInstaller --noconfirm --clean build_exe.spec
 #### Android App
 ```bash
 cd android-app
-gradle assembleRelease -PversionCode=3 -PversionName=2.0.0
+gradle assembleRelease -PversionCode=5 -PversionName=2.1.0
 # Output: android-app/app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -105,7 +105,7 @@ gradle assembleRelease -PversionCode=3 -PversionName=2.0.0
 
 ### نظرة عامة
 
-يمثّل **ZolTool v2.0.0** إعادة بناء معمارية كاملة مصممة للعمل بسلاسة على أجهزة ويندوز المؤسسية المقيدة (بما في ذلك جدران الحماية الصارمة مثل **Symantec Endpoint Protection**):
+يمثّل **ZolTool v2.1.0** إعادة بناء معمارية كاملة مصممة للعمل بسلاسة على أجهزة ويندوز المؤسسية المقيدة (بما في ذلك جدران الحماية الصارمة مثل **Symantec Endpoint Protection**):
 
 - **بدون أي منافذ TCP/UDP:** لا يتم فتح `127.0.0.1` أو `0.0.0.0`، ولا خوادم HTTP/WebSocket محلية، ولا حاجة لشبكة Wi-Fi أو نقطة اتصال (Hotspot)، ولا حاجة لإضافة متصفح كروم.
 - **تطبيق ويندوز مستقل (`ZolTool-Desktop.exe`):** ملف تنفيذي واحد مبني بـ Python 3.11 و PySide6 يتصل مباشرة بهاتف أندرويد عبر **بلوتوث كلاسيك SPP/RFCOMM** (المعرّف `00001101-0000-1000-8000-00805F9B34FB`) مع بديل تلقائي عبر **منفذ Bluetooth COM**.
@@ -127,7 +127,7 @@ gradle assembleRelease -PversionCode=3 -PversionName=2.0.0
 3. **الاتصال من هاتف أندرويد:**
    - افتح تطبيق **ZolTool**، امنح إذن البلوتوث، اضغط **اختيار اللابتوب المقترن**، أدخل **رمز PIN**، ثم اضغط **اتصال**.
    - تتم مزامنة الماكرو المحفوظة تلقائياً في الاتجاهين (`SYNC_MACROS`).
-4. **تشغيل اللوحة العائمة:** اضغط **تشغيل اللوحة العائمة** لتظهر فوق تطبيق المكالمات أو أي تطبيق آخر، ويمكنك تصغيرها إلى فقاعة عائمة قابلة للسحب في أي وقت.
+4. **تشغيل اللوحة العائمة:** اضغط **تشغيل اللوحة العائمة** لتظهر فوق تطبيق المكالمات أو أي تطبيق آخر. يمكنك سحب اللوحة الموسّعة بحرية في أي مكان على الشاشة عبر الشريط العلوي (مقبض السحب) وسيتم حفظ موضعها تلقائياً داخل حدود شريط الحالة والتنقل مع بقاء اللمس خارجها نافذاً، ويمكنك تصغيرها إلى فقاعة عائمة قابلة للسحب في أي وقت.
 
 ### مسجّل الماكرو ومحدد النقاط
 
@@ -137,11 +137,11 @@ gradle assembleRelease -PversionCode=3 -PversionName=2.0.0
 - **تسجيل حي بالماوس (أو «تسجيل من اللابتوب»):** يسجّل نقراتك الفعلية (`نقرة يسار`، `نقرة مزدوجة`، `نقرة يمين`) و**الزمن الفعلي الدقيق** بين كل نقرة والتي تليها حتى تضغط **إيقاف** (أو `Esc` / `F9`).
 - **تحديد نقطة واحدة («تحديد نقطة من اللابتوب»):** من داخل أي خطوة في أندرويد، انقر مرة واحدة على شاشة اللابتوب لتعبئة الإحداثيات `(X, Y)` فوراً.
 
-أثناء التشغيل يظهر شريط **HUD** خفيف وغير حاجب على اللابتوب ويعرض العدّاد التنازلي على الهاتف. يمكنك الإلغاء فوراً بالضغط على **`Esc`** في اللابتوب أو زر **إيقاف** في الهاتف.
+أثناء التشغيل، يُنفَّذ الماكرو **بصمت تام في الخلفية** على ويندوز افتراضياً بدون ظهور شريط عائم يغطي الشاشة (ويمكنك تفعيل خيار **«إظهار شريط تقدم الماكرو على الشاشة»** اختيارياً من التفضيلات)، بينما يعرض الهاتف العدّاد التنازلي المباشر. يمكنك الإلغاء فوراً بالضغط على **`Esc`** في اللابتوب أو زر **إيقاف** في الهاتف.
 
 ### التحديثات التلقائية (OTA) الموثّقة بـ SHA-256
 
-- **تطبيق ويندوز:** يتحقق من `updates/version.json` عبر HTTPS صادر فقط، يحمّل `ZolTool-Desktop.exe` الجديد، يتحقق من بصمة **SHA-256**، ويستبدل الملف عند إعادة التشغيل مع الحفاظ الكامل على `macros.json` و `config.json`.
-- **تطبيق أندرويد:** يحمّل `zoltool.apk` عبر `DownloadManager`، يتحقق من بصمة **SHA-256**، ويفتح المثبّت عبر `FileProvider` مع الحفاظ على `SharedPreferences` وجميع الماكرو المحفوظة.
+- **تطبيق ويندوز:** يتحقق من `updates/version.json` عبر HTTPS صادر فقط، يحمّل `ZolTool-Desktop-new.exe` إلى `%LOCALAPPDATA%\ZolTool\updates\`، يتحقق من بصمة **SHA-256**، ويشغّل `apply_update.bat` لاستبدال الملف ذرياً (مع نسخة `.bak` واسترجاع تلقائي عند القفل) وإعادة التشغيل مع الحفاظ الكامل على `macros.json` و `config.json`.
+- **تطبيق أندرويد:** يحذف ملفات APK القديمة تلقائياً، يحمّل `zoltool.apk` عبر `DownloadManager`، يتحقق من بصمة **SHA-256**، ويفتح المثبّت عبر `FileProvider` مع الحفاظ على `SharedPreferences` وجميع الماكرو المحفوظة. تُوقَّع جميع الإصدارات بشهادة ثابتة (`KEYSTORE_BASE64` أو `android-app/keystore/zoltool-ota.jks`) لتثبيت التحديثات من `v2.1.0` فصاعداً فوق التطبيق مباشرة بدون حذف *(الترقية من `v2.0.0` إلى `v2.1.0` فقط تتطلب إعادة تثبيت لمرة واحدة؛ زامن الماكرو مع تطبيق ويندوز أولاً لاستعادتها تلقائياً)*.
 
 </div>

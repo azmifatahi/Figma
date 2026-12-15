@@ -158,6 +158,14 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        UpdateManager.resumePendingInstall(this) { statusMsg ->
+            tvUpdateStatus.text = statusMsg
+            tvUpdateStatus.visibility = View.VISIBLE
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         BluetoothBridgeClient.addListener(this)

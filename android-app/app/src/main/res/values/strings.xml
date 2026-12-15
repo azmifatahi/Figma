@@ -12,6 +12,7 @@
     <string name="cd_close_overlay">Close overlay</string>
     <string name="cd_sync_macros">Sync macros with laptop</string>
     <string name="cd_open_overlay">Expand floating control pad</string>
+    <string name="cd_drag_overlay">Drag to move floating control pad</string>
     <string name="cd_run_macro">Run macro</string>
     <string name="cd_edit_macro">Edit macro</string>
     <string name="cd_delete_macro">Delete macro</string>

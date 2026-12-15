@@ -11,10 +11,49 @@ import math
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 from i18n import combine_delay_ms, tr
 from macro_storage import MacroStep
+
+
+class MacroHudController:
+    """Lazily manages the optional on-screen MacroRunHud widget.
+
+    Defaults to disabled (silent execution) so no overlay widget is created or shown
+    while macros run unless the user explicitly enables `show_macro_hud`.
+    """
+
+    def __init__(self, factory: Callable[[], Any], enabled: bool = False) -> None:
+        self._factory = factory
+        self._enabled = bool(enabled)
+        self._widget: Optional[Any] = None
+
+    @property
+    def enabled(self) -> bool:
+        return self._enabled
+
+    @property
+    def widget(self) -> Optional[Any]:
+        return self._widget
+
+    def set_enabled(self, enabled: bool) -> None:
+        self._enabled = bool(enabled)
+        if not self._enabled:
+            self.hide()
+
+    def show_status(self, message: str, hint: str) -> bool:
+        """Display status if enabled, instantiating the HUD lazily. Returns True if shown."""
+        if not self._enabled:
+            return False
+        if self._widget is None:
+            self._widget = self._factory()
+        self._widget.show_status(message, hint)
+        return True
+
+    def hide(self) -> None:
+        if self._widget is not None:
+            self._widget.hide()
 
 
 @dataclass
