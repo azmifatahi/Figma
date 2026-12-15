@@ -1,0 +1,36 @@
+# Node / Bridge Server
+node_modules/
+npm-debug.log*
+package-lock.json
+
+# Build & Release Artifacts
+dist/
+*.apk
+*.aab
+*.zip
+
+# Android / Gradle
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+android-app/.cxx/
+android-app/captures/
+android-app/.navigation/
+*.iml
+.idea/
+.gradle/
+
+# Keystores & Secrets
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db

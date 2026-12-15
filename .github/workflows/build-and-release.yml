@@ -1,0 +1,338 @@
+name: Build and Release ZolTool
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.1.1). Leave blank to auto-increment patch.'
+        required: false
+        type: string
+      changelog_en:
+        description: 'English changelog summary'
+        required: false
+        type: string
+      changelog_ar:
+        description: 'Arabic changelog summary'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zoltool-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]') }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine release version & metadata
+        id: meta
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_CHANGELOG_EN: ${{ github.event.inputs.changelog_en }}
+          INPUT_CHANGELOG_AR: ${{ github.event.inputs.changelog_ar }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          version_file = Path("updates/version.json")
+          current = json.loads(version_file.read_text(encoding="utf-8")) if version_file.exists() else {}
+          cur_version = str(current.get("version", "1.0.0")).lstrip("v")
+          cur_code = int(current.get("version_code", 0))
+          run_number = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+
+          def parse_semver(v: str):
+              parts = [int(p) for p in re.findall(r"\d+", v)]
+              while len(parts) < 3:
+                  parts.append(0)
+              return parts[:3]
+
+          def is_valid_chrome_version(v: str) -> bool:
+              return bool(re.fullmatch(r"\d+(\.\d+){0,3}", v))
+
+          def tag_exists(tag: str) -> bool:
+              res = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], capture_output=True)
+              return res.returncode == 0
+
+          ref = os.environ.get("GITHUB_REF", "")
+          input_ver = os.environ.get("INPUT_VERSION", "").strip().lstrip("v")
+          is_tag = ref.startswith("refs/tags/v")
+
+          if input_ver:
+              version = input_ver
+          elif is_tag:
+              version = ref.removeprefix("refs/tags/v").strip()
+          else:
+              major, minor, patch = parse_semver(cur_version)
+              candidate = f"{major}.{minor}.{patch}"
+              if tag_exists(f"v{candidate}") or cur_code > 0:
+                  patch += 1
+                  candidate = f"{major}.{minor}.{patch}"
+                  while tag_exists(f"v{candidate}"):
+                      patch += 1
+                      candidate = f"{major}.{minor}.{patch}"
+              version = candidate
+
+          if not is_valid_chrome_version(version):
+              nums = parse_semver(version)
+              chrome_version = f"{nums[0]}.{nums[1]}.{nums[2]}"
+          else:
+              chrome_version = version
+
+          version_code = max(cur_code + 1, run_number, 1)
+          tag_name = f"v{version}"
+          repo = os.environ["GITHUB_REPOSITORY"]
+          released_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+          first_line = (os.environ.get("COMMIT_MSG") or "").splitlines()[0].strip() if os.environ.get("COMMIT_MSG") else ""
+          existing_cl = current.get("changelog") if isinstance(current.get("changelog"), dict) else {}
+          seed_en = str(existing_cl.get("en", "")).strip() if cur_code == 0 and version == cur_version else ""
+          seed_ar = str(existing_cl.get("ar", "")).strip() if cur_code == 0 and version == cur_version else ""
+          changelog_en = os.environ.get("INPUT_CHANGELOG_EN", "").strip() or seed_en or (
+              f"Release {tag_name}: {first_line}" if first_line else f"Automated release {tag_name}."
+          )
+          changelog_ar = os.environ.get("INPUT_CHANGELOG_AR", "").strip() or seed_ar or (
+              f"الإصدار {tag_name}: {first_line}" if first_line else f"إصدار تلقائي جديد {tag_name}."
+          )
+
+          out_path = Path(os.environ["GITHUB_OUTPUT"])
+          with out_path.open("a", encoding="utf-8") as f:
+              f.write(f"version={version}\n")
+              f.write(f"chrome_version={chrome_version}\n")
+              f.write(f"version_code={version_code}\n")
+              f.write(f"tag_name={tag_name}\n")
+              f.write(f"released_at={released_at}\n")
+              f.write(f"is_tag={'true' if is_tag else 'false'}\n")
+              f.write(f"apk_url=https://github.com/{repo}/releases/download/{tag_name}/zoltool.apk\n")
+              f.write(f"extension_zip_url=https://github.com/{repo}/releases/download/{tag_name}/zoltool-extension.zip\n")
+              f.write(f"release_url=https://github.com/{repo}/releases/tag/{tag_name}\n")
+              f.write(f"changelog_en={json.dumps(changelog_en, ensure_ascii=False)}\n")
+              f.write(f"changelog_ar={json.dumps(changelog_ar, ensure_ascii=False)}\n")
+
+          print(f"Resolved version={version} (chrome={chrome_version}, code={version_code}, tag={tag_name})")
+          PY
+
+      - name: Set up Node.js & verify bridge + extension
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check JS syntax and test bridge server
+        run: |
+          node --check bridge-server/server.js
+          node --check bridge-server/bluetooth-bridge.js
+          node --check bridge-server/test/server.test.js
+          node --check extension/i18n.js
+          node --check extension/background.js
+          node --check extension/content.js
+          node --check extension/popup.js
+          python3 -m json.tool extension/manifest.json > /dev/null
+          cd bridge-server && npm install --no-audit --no-fund && npm test
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Prepare Android signing keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/zoltool-release.jks"
+            echo "ZOLTOOL_KEYSTORE_PATH=${{ runner.temp }}/zoltool-release.jks" >> "$GITHUB_ENV"
+            echo "ZOLTOOL_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ZOLTOOL_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ZOLTOOL_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "signed_with=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::KEYSTORE_BASE64 secret is not configured. Building APK signed with the standard debug keystore so it can be installed immediately. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD secrets for persistent in-place OTA updates across releases."
+            echo "signed_with=debug-fallback" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android Release APK
+        working-directory: android-app
+        run: |
+          gradle assembleRelease \
+            -PversionCode=${{ steps.meta.outputs.version_code }} \
+            -PversionName=${{ steps.meta.outputs.version }} \
+            --no-daemon
+
+      - name: Package release artifacts
+        env:
+          CHROME_VERSION: ${{ steps.meta.outputs.chrome_version }}
+        run: |
+          mkdir -p dist
+          APK_PATH=$(find android-app/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "Error: Release APK not found!"
+            exit 1
+          fi
+          cp "$APK_PATH" dist/zoltool.apk
+
+          STAGE_DIR=$(mktemp -d)
+          cp -r extension/. "$STAGE_DIR/"
+          STAGE_DIR="$STAGE_DIR" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          p = Path(os.environ["STAGE_DIR"]) / "manifest.json"
+          data = json.loads(p.read_text(encoding="utf-8"))
+          data["version"] = os.environ["CHROME_VERSION"]
+          p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
+          (cd "$STAGE_DIR" && zip -r "$GITHUB_WORKSPACE/dist/zoltool-extension.zip" .)
+          rm -rf "$STAGE_DIR"
+          ls -lh dist/
+
+      - name: Update updates/version.json and extension/manifest.json
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          CHROME_VERSION: ${{ steps.meta.outputs.chrome_version }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          RELEASED_AT: ${{ steps.meta.outputs.released_at }}
+          APK_URL: ${{ steps.meta.outputs.apk_url }}
+          EXT_URL: ${{ steps.meta.outputs.extension_zip_url }}
+          REL_URL: ${{ steps.meta.outputs.release_url }}
+          CHANGELOG_EN_JSON: ${{ steps.meta.outputs.changelog_en }}
+          CHANGELOG_AR_JSON: ${{ steps.meta.outputs.changelog_ar }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          manifest_path = Path("updates/version.json")
+          manifest_path.parent.mkdir(parents=True, exist_ok=True)
+          payload = {
+              "version": os.environ["VERSION"],
+              "version_code": int(os.environ["VERSION_CODE"]),
+              "released_at": os.environ["RELEASED_AT"],
+              "min_android_sdk": 26,
+              "apk_url": os.environ["APK_URL"],
+              "extension_zip_url": os.environ["EXT_URL"],
+              "release_url": os.environ["REL_URL"],
+              "changelog": {
+                  "en": json.loads(os.environ["CHANGELOG_EN_JSON"]),
+                  "ar": json.loads(os.environ["CHANGELOG_AR_JSON"]),
+              },
+          }
+          manifest_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+          ext_manifest_path = Path("extension/manifest.json")
+          ext_manifest = json.loads(ext_manifest_path.read_text(encoding="utf-8"))
+          ext_manifest["version"] = os.environ["CHROME_VERSION"]
+          ext_manifest_path.write_text(json.dumps(ext_manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
+
+      - name: Commit updated version manifest to main
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || steps.meta.outputs.is_tag == 'true') }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            git add updates/version.json extension/manifest.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(release): ${{ steps.meta.outputs.tag_name }} [skip ci]"
+              git push origin HEAD:main
+            fi
+          elif git show-ref --verify --quiet refs/remotes/origin/main; then
+            TMP_WORKTREE=$(mktemp -d)
+            git worktree add -B zoltool-release-sync "$TMP_WORKTREE" origin/main
+            cp updates/version.json "$TMP_WORKTREE/updates/version.json"
+            cp extension/manifest.json "$TMP_WORKTREE/extension/manifest.json"
+            (
+              cd "$TMP_WORKTREE"
+              git add updates/version.json extension/manifest.json
+              if ! git diff --cached --quiet; then
+                git commit -m "chore(release): ${{ steps.meta.outputs.tag_name }} [skip ci]"
+                git push origin HEAD:main
+              fi
+            )
+            git worktree remove --force "$TMP_WORKTREE"
+          fi
+
+      - name: Publish GitHub Release
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          SIGNED_WITH: ${{ steps.signing.outputs.signed_with }}
+          CHANGELOG_EN_JSON: ${{ steps.meta.outputs.changelog_en }}
+          CHANGELOG_AR_JSON: ${{ steps.meta.outputs.changelog_ar }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import textwrap
+          from pathlib import Path
+
+          tag = os.environ["TAG_NAME"]
+          code = os.environ["VERSION_CODE"]
+          en = json.loads(os.environ["CHANGELOG_EN_JSON"])
+          ar = json.loads(os.environ["CHANGELOG_AR_JSON"])
+          notes = textwrap.dedent(f"""\
+              ## ZolTool {tag} (Build {code})
+
+              ### English
+              {en}
+
+              ### العربية
+              {ar}
+
+              ---
+              **Assets / الملفات:**
+              - `zoltool.apk` — Android app (signing: `{os.environ['SIGNED_WITH']}`)
+              - `zoltool-extension.zip` — Chrome Extension (Manifest V3)
+          """)
+          Path("dist/RELEASE_NOTES.md").write_text(notes, encoding="utf-8")
+          PY
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" dist/zoltool.apk dist/zoltool-extension.zip --clobber
+            gh release edit "$TAG_NAME" --notes-file dist/RELEASE_NOTES.md
+          else
+            gh release create "$TAG_NAME" \
+              dist/zoltool.apk \
+              dist/zoltool-extension.zip \
+              --title "ZolTool $TAG_NAME" \
+              --notes-file dist/RELEASE_NOTES.md
+          fi

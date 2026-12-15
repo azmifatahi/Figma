@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient
+        android:angle="315"
+        android:startColor="#2E1065"
+        android:centerColor="#4F46E5"
+        android:endColor="#06B6D4"
+        android:type="linear" />
+    <stroke android:width="2dp" android:color="@color/overlay_bubble_stroke" />
+</shape>

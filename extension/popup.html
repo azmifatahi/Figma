@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ZolTool</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="ZolTool" class="brand-icon" width="32" height="32" />
+        <div class="brand-text">
+          <h1 data-i18n="appName">ZolTool</h1>
+          <span class="subtitle" data-i18n="appSubtitle">Remote Control Bridge</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btnLang" class="icon-pill" data-i18n="langToggle" data-i18n-title="langToggleTitle">عربي</button>
+        <button type="button" id="btnTheme" class="icon-btn" aria-label="Theme">
+          <svg id="themeIconSystem" class="theme-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2"/>
+            <line x1="8" y1="21" x2="16" y2="21"/>
+            <line x1="12" y1="17" x2="12" y2="21"/>
+          </svg>
+          <svg id="themeIconDark" class="theme-svg hidden" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg id="themeIconLight" class="theme-svg hidden" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"/>
+            <line x1="12" y1="1" x2="12" y2="3"/>
+            <line x1="12" y1="21" x2="12" y2="23"/>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+            <line x1="1" y1="12" x2="3" y2="12"/>
+            <line x1="21" y1="12" x2="23" y2="12"/>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="status-card">
+      <div class="status-info">
+        <span id="statusDot" class="status-dot disconnected"></span>
+        <div class="status-copy">
+          <strong id="statusLabel" data-i18n="statusDisconnected">Disconnected</strong>
+          <span id="statusDetail" class="status-detail hidden"></span>
+        </div>
+      </div>
+      <button type="button" id="btnToggleConnect" class="btn btn-primary btn-sm" data-i18n="btnConnect">Connect</button>
+    </section>
+
+    <section id="updateBanner" class="update-banner hidden">
+      <div class="update-header">
+        <strong id="updateTitle">Update Available</strong>
+      </div>
+      <p id="updateChangelog" class="update-changelog"></p>
+      <div class="update-actions">
+        <a id="linkDownloadUpdate" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-xs" data-i18n="btnDownloadUpdate">Download ZIP</a>
+        <a id="linkViewRelease" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-xs" data-i18n="btnViewRelease">View Release</a>
+      </div>
+    </section>
+
+    <section id="activeMacroBar" class="macro-running-bar hidden">
+      <div class="macro-running-text">
+        <span class="spinner"></span>
+        <span id="activeMacroLabel"></span>
+      </div>
+      <button type="button" id="btnStopMacro" class="btn btn-danger btn-xs" data-i18n="btnStopMacro">Stop</button>
+    </section>
+
+    <section class="quick-bar">
+      <button type="button" id="btnPickPoint" class="btn btn-accent full-width">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="7"/>
+          <line x1="12" y1="2" x2="12" y2="6"/>
+          <line x1="12" y1="18" x2="12" y2="22"/>
+          <line x1="2" y1="12" x2="6" y2="12"/>
+          <line x1="18" y1="12" x2="22" y2="12"/>
+        </svg>
+        <span id="btnPickPointLabel" data-i18n="btnPickPoint">Pick Point on Page</span>
+      </button>
+      <div class="quick-actions-row">
+        <button type="button" class="btn btn-ghost btn-xs quick-cmd" data-action="COPY_PHONE" data-i18n="quickCopyPhone">Copy Phone</button>
+        <button type="button" class="btn btn-ghost btn-xs quick-cmd" data-action="OPEN_DETAILS" data-i18n="quickOpenDetails">Open Details</button>
+        <button type="button" class="btn btn-ghost btn-xs quick-cmd" data-action="BACK_TO_CALL" data-i18n="quickBackCall">Call Tab</button>
+      </div>
+      <div id="pickedBox" class="info-chip hidden">
+        <div class="info-chip-body">
+          <span class="info-chip-label" data-i18n="lastPickedLabel">Last picked point</span>
+          <code id="pickedValue" dir="ltr"></code>
+          <span id="pickedSelector" class="info-chip-sub" dir="ltr"></span>
+        </div>
+        <button type="button" id="btnCopyCoords" class="btn btn-ghost btn-xs" data-i18n="btnCopy">Copy</button>
+      </div>
+      <div id="lastPhoneBox" class="info-chip hidden">
+        <div class="info-chip-body">
+          <span class="info-chip-label" data-i18n="lastPhoneLabel">Last copied phone</span>
+          <code id="lastPhoneValue" dir="ltr"></code>
+        </div>
+      </div>
+    </section>
+
+    <form id="settingsForm" class="form-stack" novalidate>
+      <section class="card">
+        <h2 class="card-title" data-i18n="sectionConnection">Bridge &amp; Pairing</h2>
+
+        <label class="field">
+          <span data-i18n="labelBridgeUrl">WebSocket Bridge URL</span>
+          <input type="text" id="inputBridgeUrl" dir="ltr" autocomplete="off" spellcheck="false" data-i18n-placeholder="placeholderBridgeUrl" />
+          <small class="hint" data-i18n="hintBridgeUrl"></small>
+        </label>
+
+        <label class="field">
+          <span data-i18n="labelPin">Pairing PIN (4–6 digits)</span>
+          <div class="input-group">
+            <input type="text" id="inputPin" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="off" data-i18n-placeholder="placeholderPin" />
+            <button type="button" id="btnCopyPin" class="btn btn-ghost btn-xs" data-i18n="btnCopy">Copy</button>
+            <button type="button" id="btnGenPin" class="btn btn-ghost btn-xs" data-i18n-title="btnRegeneratePin" aria-label="Generate PIN">↻</button>
+          </div>
+        </label>
+
+        <label class="toggle-row">
+          <span data-i18n="labelAutoConnect">Auto-connect on startup</span>
+          <input type="checkbox" id="inputAutoConnect" class="switch" />
+        </label>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title" data-i18n="sectionCrm">Contact Center &amp; CRM</h2>
+
+        <label class="field">
+          <span data-i18n="labelCallKeyword">Call Tab URL / Title Keyword</span>
+          <input type="text" id="inputCallKeyword" dir="ltr" autocomplete="off" data-i18n-placeholder="placeholderCallKeyword" />
+        </label>
+
+        <label class="field">
+          <span data-i18n="labelDetailsKeyword">Details / CRM Tab Keyword</span>
+          <input type="text" id="inputDetailsKeyword" dir="ltr" autocomplete="off" data-i18n-placeholder="placeholderDetailsKeyword" />
+        </label>
+
+        <label class="field">
+          <span data-i18n="labelPhoneSelector">Phone Number CSS Selector (optional)</span>
+          <input type="text" id="inputPhoneSelector" dir="ltr" autocomplete="off" spellcheck="false" data-i18n-placeholder="placeholderPhoneSelector" />
+        </label>
+
+        <label class="field">
+          <span data-i18n="labelSearchSelector">CRM Search Input Selector (optional)</span>
+          <input type="text" id="inputSearchSelector" dir="ltr" autocomplete="off" spellcheck="false" data-i18n-placeholder="placeholderSearchSelector" />
+        </label>
+
+        <label class="field">
+          <span data-i18n="labelCountryCode">Country Code to Normalize to 0</span>
+          <input type="text" id="inputCountryCode" dir="ltr" inputmode="numeric" maxlength="5" autocomplete="off" data-i18n-placeholder="placeholderCountryCode" />
+        </label>
+
+        <label class="toggle-row">
+          <span data-i18n="labelAutoSubmit">Auto-submit CRM search</span>
+          <input type="checkbox" id="inputAutoSubmit" class="switch" />
+        </label>
+      </section>
+
+      <button type="submit" id="btnSave" class="btn btn-primary full-width" data-i18n="btnSave">Save Settings</button>
+    </form>
+
+    <section class="card">
+      <div class="card-header-row">
+        <h2 class="card-title" data-i18n="sectionMacros">Synced Macros</h2>
+        <span id="macroCountBadge" class="badge">0</span>
+      </div>
+      <div id="macrosList" class="macros-list"></div>
+      <p id="macrosEmpty" class="empty-text" data-i18n="macrosEmpty"></p>
+    </section>
+
+    <footer class="footer">
+      <div class="footer-meta">
+        <span id="versionText">v1.0.0</span>
+        <span id="updateStatusText" class="update-status-text"></span>
+      </div>
+      <button type="button" id="btnCheckUpdates" class="btn btn-ghost btn-xs" data-i18n="btnCheckUpdates">Check for Updates</button>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="i18n.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

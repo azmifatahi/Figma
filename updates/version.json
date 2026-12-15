@@ -1,0 +1,13 @@
+{
+  "version": "1.1.0",
+  "version_code": 0,
+  "released_at": "2026-12-15T00:00:00Z",
+  "min_android_sdk": 26,
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v1.1.0/zoltool.apk",
+  "extension_zip_url": "https://github.com/azmifatahi/Figma/releases/download/v1.1.0/zoltool-extension.zip",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v1.1.0",
+  "changelog": {
+    "en": "ZolTool v1.1.0: Dual connection mode (Wi-Fi WebSocket + offline Bluetooth Classic SPP/RFCOMM with PIN handshake), custom ZolTool launcher & extension icons (with monochrome notification/bubble glyph), floating non-blocking Android overlay, Chrome MV3 extension, AR/EN RTL/LTR localization, Dark/Light/System themes, custom buttons & multi-step timed click macros, live coordinate picker, and OTA updates.",
+    "ar": "الإصدار 1.1.0 من ZolTool: وضع اتصال مزدوج (Wi-Fi WebSocket + بلوتوث كلاسيك SPP/RFCOMM بدون إنترنت مع اقتران PIN)، أيقونات مخصصة جديدة لتطبيق أندرويد وإضافة كروم (مع أيقونة أحادية اللون للإشعارات والفقاعة العائمة)، لوحة تحكم عائمة غير حاجبة للمس، إضافة كروم (Manifest V3)، دعم كامل للعربية (RTL) والإنجليزية (LTR)، الوضع الداكن والفاتح، أزرار وماكرو مخصصة متعددة الخطوات، التقاط إحداثيات مباشر، وتحديثات تلقائية OTA."
+  }
+}

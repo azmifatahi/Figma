@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_screen">#F1F5F9</color>
+    <color name="bg_surface">#FFFFFF</color>
+    <color name="bg_surface_subtle">#F8FAFC</color>
+    <color name="border_subtle">#E2E8F0</color>
+    <color name="border_strong">#CBD5E1</color>
+
+    <color name="text_primary">#0F172A</color>
+    <color name="text_secondary">#475569</color>
+    <color name="text_muted">#64748B</color>
+
+    <color name="color_primary">#4F46E5</color>
+    <color name="color_on_primary">#FFFFFF</color>
+    <color name="color_accent">#0891B2</color>
+    <color name="accent_soft">#1F0891B2</color>
+    <color name="danger_soft">#1FDC2626</color>
+
+    <color name="status_connected">#16A34A</color>
+    <color name="status_waiting">#0284C7</color>
+    <color name="status_connecting">#D97706</color>
+    <color name="status_error">#DC2626</color>
+    <color name="status_disconnected">#94A3B8</color>
+
+    <color name="overlay_surface">#EBFFFFFF</color>
+    <color name="overlay_stroke">#330F172A</color>
+    <color name="overlay_bubble_stroke">#E6FFFFFF</color>
+    <color name="overlay_button_bg">#F2F1F5F9</color>
+    <color name="overlay_text">#0F172A</color>
+    <color name="overlay_text_muted">#475569</color>
+    <color name="touchpad_surface">#E6E2E8F0</color>
+    <color name="touchpad_stroke">#400F172A</color>
+    <color name="ripple_tint">#224F46E5</color>
+</resources>
