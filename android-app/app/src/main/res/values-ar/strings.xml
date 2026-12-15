@@ -12,6 +12,7 @@
     <string name="cd_close_overlay">إغلاق اللوحة العائمة</string>
     <string name="cd_sync_macros">مزامنة الماكرو مع اللابتوب</string>
     <string name="cd_open_overlay">توسيع لوحة التحكم العائمة</string>
+    <string name="cd_drag_overlay">اسحب لتحريك لوحة التحكم العائمة</string>
     <string name="cd_run_macro">تشغيل الماكرو</string>
     <string name="cd_edit_macro">تعديل الماكرو</string>
     <string name="cd_delete_macro">حذف الماكرو</string>

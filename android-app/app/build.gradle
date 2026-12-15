@@ -3,14 +3,19 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-def appVersionCode = (project.findProperty("versionCode") ?: System.getenv("ZOLTOOL_VERSION_CODE") ?: "3").toInteger()
-def appVersionName = (project.findProperty("versionName") ?: System.getenv("ZOLTOOL_VERSION_NAME") ?: "2.0.0").toString()
+def appVersionCode = (project.findProperty("versionCode") ?: System.getenv("ZOLTOOL_VERSION_CODE") ?: "5").toInteger()
+def appVersionName = (project.findProperty("versionName") ?: System.getenv("ZOLTOOL_VERSION_NAME") ?: "2.1.0").toString()
 
 def releaseStorePath = System.getenv("ZOLTOOL_KEYSTORE_PATH") ?: (project.findProperty("zoltoolKeystorePath") ?: "")
 def releaseStorePassword = System.getenv("ZOLTOOL_KEYSTORE_PASSWORD") ?: (project.findProperty("zoltoolKeystorePassword") ?: "")
 def releaseKeyAlias = System.getenv("ZOLTOOL_KEY_ALIAS") ?: (project.findProperty("zoltoolKeyAlias") ?: "")
 def releaseKeyPassword = System.getenv("ZOLTOOL_KEY_PASSWORD") ?: (project.findProperty("zoltoolKeyPassword") ?: "")
 def hasReleaseSigning = releaseStorePath && file(releaseStorePath).exists() && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+
+// Persistent non-secret fallback keystore used when KEYSTORE_BASE64 is absent so every
+// GitHub Release APK shares the same signing certificate for seamless in-place OTA updates.
+def otaFallbackKeystore = file("../keystore/zoltool-ota.jks")
+def hasOtaFallbackSigning = otaFallbackKeystore.exists()
 
 android {
     namespace 'com.zoltool.app'
@@ -36,6 +41,19 @@ android {
                 keyPassword releaseKeyPassword.toString()
                 enableV1Signing true
                 enableV2Signing true
+                enableV3Signing true
+            }
+        }
+        if (hasOtaFallbackSigning) {
+            otaFallback {
+                storeFile otaFallbackKeystore
+                storeType "PKCS12"
+                storePassword "zoltool-ota-store"
+                keyAlias "zoltool-ota"
+                keyPassword "zoltool-ota-store"
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
             }
         }
     }
@@ -49,7 +67,13 @@ android {
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            } else if (hasOtaFallbackSigning) {
+                signingConfig signingConfigs.otaFallback
+            } else {
+                signingConfig signingConfigs.debug
+            }
         }
     }
 

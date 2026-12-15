@@ -38,6 +38,8 @@ android-app/.navigation/
 
 # Keystores & Secrets
 *.jks
+# Dedicated non-secret fallback OTA signing keystore used only when KEYSTORE_BASE64 secret is unset
+!android-app/keystore/zoltool-ota.jks
 *.keystore
 *.p12
 *.pem

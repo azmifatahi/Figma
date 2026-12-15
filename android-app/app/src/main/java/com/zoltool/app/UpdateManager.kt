@@ -2,6 +2,7 @@ package com.zoltool.app
 
 import android.app.Activity
 import android.app.DownloadManager
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -49,6 +50,12 @@ object UpdateManager {
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    @Volatile
+    private var pendingUpdateInfo: UpdateInfo? = null
+
+    private var activeReceiver: BroadcastReceiver? = null
+    private val receiverLock = Any()
 
     fun compareSemver(remote: String, local: String): Int {
         fun parse(v: String): List<Int> = v.trim()
@@ -154,6 +161,71 @@ object UpdateManager {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun unregisterActiveReceiver(appContext: Context) {
+        synchronized(receiverLock) {
+            activeReceiver?.let { existing ->
+                try {
+                    appContext.unregisterReceiver(existing)
+                } catch (_: IllegalArgumentException) {
+                    // Already unregistered.
+                }
+                activeReceiver = null
+            }
+        }
+    }
+
+    private fun clearStaleApkDownloads(appContext: Context, dm: DownloadManager) {
+        val prevId = ZolToolPrefs.getLastUpdateDownloadId(appContext)
+        if (prevId >= 0L) {
+            try {
+                dm.remove(prevId)
+            } catch (_: Exception) {
+                // Ignore if already purged by system.
+            }
+            ZolToolPrefs.setLastUpdateDownloadId(appContext, -1L)
+        }
+
+        // Remove any lingering DownloadManager rows queued by earlier ZolTool update attempts.
+        try {
+            dm.query(DownloadManager.Query())?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DownloadManager.COLUMN_ID)
+                val titleIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TITLE)
+                if (idIdx >= 0 && titleIdx >= 0) {
+                    while (cursor.moveToNext()) {
+                        val title = cursor.getString(titleIdx).orEmpty()
+                        if (title.startsWith("ZolTool v")) {
+                            val id = cursor.getLong(idIdx)
+                            try {
+                                dm.remove(id)
+                            } catch (_: Exception) {
+                                // Ignore individual removal errors.
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Some OEM builds restrict unfiltered queries; tracked ID removal above still applies.
+        }
+
+        // Delete all previous zoltool*.apk files (including any -1.apk suffixed copies) so
+        // DownloadManager never renames the new file or exposes a stale APK.
+        val dirs = listOfNotNull(
+            appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+            appContext.cacheDir,
+            File(appContext.filesDir, "updates"),
+        )
+        for (dir in dirs) {
+            if (!dir.isDirectory) continue
+            dir.listFiles()?.forEach { file ->
+                val lower = file.name.lowercase(Locale.US)
+                if (file.isFile && lower.startsWith("zoltool") && lower.endsWith(".apk")) {
+                    file.delete()
+                }
+            }
+        }
+    }
+
     fun showUpdateDialog(activity: Activity, info: UpdateInfo, onStatusText: (String) -> Unit = {}) {
         if (activity.isFinishing || activity.isDestroyed) return
         val isArabic = ThemeAndLocaleHelper.isRtl(activity)
@@ -173,6 +245,14 @@ object UpdateManager {
             .show()
     }
 
+    fun resumePendingInstall(activity: Activity, onStatusText: (String) -> Unit = {}) {
+        val pending = pendingUpdateInfo ?: return
+        pendingUpdateInfo = null
+        if (activity.applicationContext.packageManager.canRequestPackageInstalls()) {
+            downloadAndInstall(activity, pending, onStatusText)
+        }
+    }
+
     fun downloadAndInstall(activity: Activity, info: UpdateInfo, onStatusText: (String) -> Unit = {}) {
         val appContext = activity.applicationContext
         if (!info.apkUrl.startsWith("https://", ignoreCase = true)) {
@@ -183,15 +263,25 @@ object UpdateManager {
         }
 
         if (!appContext.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(appContext, R.string.update_install_perm, Toast.LENGTH_LONG).show()
+            pendingUpdateInfo = info
+            val permMsg = activity.getString(R.string.update_install_perm)
+            onStatusText(permMsg)
+            Toast.makeText(appContext, permMsg, Toast.LENGTH_LONG).show()
             val intent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${appContext.packageName}"),
             )
-            activity.startActivity(intent)
+            try {
+                activity.startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+                pendingUpdateInfo = null
+                val failMsg = activity.getString(R.string.update_failed, "Install settings unavailable")
+                onStatusText(failMsg)
+            }
             return
         }
 
+        pendingUpdateInfo = null
         val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
         if (dm == null) {
             val msg = activity.getString(R.string.update_failed, "DownloadManager unavailable")
@@ -199,11 +289,24 @@ object UpdateManager {
             return
         }
 
+        val downloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        if (downloadsDir == null) {
+            val msg = activity.getString(R.string.update_failed, "Download storage unavailable")
+            onStatusText(msg)
+            Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!downloadsDir.exists()) {
+            downloadsDir.mkdirs()
+        }
+
+        unregisterActiveReceiver(appContext)
+        clearStaleApkDownloads(appContext, dm)
+
         val safeVersion = info.version.replace(Regex("[^0-9A-Za-z._-]"), "_")
         val fileName = "zoltool-$safeVersion.apk"
-        val downloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        val targetFile = if (downloadsDir != null) File(downloadsDir, fileName) else null
-        if (targetFile != null && targetFile.exists()) {
+        val targetFile = File(downloadsDir, fileName)
+        if (targetFile.exists()) {
             targetFile.delete()
         }
 
@@ -224,6 +327,7 @@ object UpdateManager {
             Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
             return
         }
+        ZolToolPrefs.setLastUpdateDownloadId(appContext, downloadId)
 
         val downloadingMsg = activity.getString(R.string.update_downloading, info.version)
         onStatusText(downloadingMsg)
@@ -233,23 +337,30 @@ object UpdateManager {
             override fun onReceive(ctx: Context, intent: Intent) {
                 val completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
                 if (completedId != downloadId) return
-                try {
-                    appContext.unregisterReceiver(this)
-                } catch (_: IllegalArgumentException) {
-                    // Already unregistered.
-                }
+                unregisterActiveReceiver(appContext)
 
                 val query = DownloadManager.Query().setFilterById(downloadId)
                 dm.query(query)?.use { cursor ->
                     if (!cursor.moveToFirst()) return
                     val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
                     val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else DownloadManager.STATUS_FAILED
-                    if (status == DownloadManager.STATUS_SUCCESSFUL && targetFile != null && targetFile.exists()) {
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        val localUriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                        val localUriStr = if (localUriIdx >= 0) cursor.getString(localUriIdx) else null
+                        val resolvedFile = resolveDownloadedApk(targetFile, localUriStr)
+                        if (resolvedFile == null || !resolvedFile.exists()) {
+                            val failMsg = appContext.getString(R.string.update_failed, "Downloaded APK missing")
+                            mainHandler.post {
+                                onStatusText(failMsg)
+                                Toast.makeText(appContext, failMsg, Toast.LENGTH_LONG).show()
+                            }
+                            return
+                        }
                         verifyExecutor.execute {
                             val expected = info.sha256
                             val checksumOk = if (expected.matches(Regex("^[0-9a-f]{64}$"))) {
                                 try {
-                                    computeSha256(targetFile) == expected
+                                    computeSha256(resolvedFile) == expected
                                 } catch (_: Exception) {
                                     false
                                 }
@@ -257,7 +368,7 @@ object UpdateManager {
                                 true
                             }
                             if (!checksumOk) {
-                                targetFile.delete()
+                                resolvedFile.delete()
                                 val failMsg = appContext.getString(R.string.update_failed, "SHA-256 mismatch")
                                 mainHandler.post {
                                     onStatusText(failMsg)
@@ -269,7 +380,7 @@ object UpdateManager {
                             mainHandler.post {
                                 onStatusText(readyMsg)
                                 Toast.makeText(appContext, readyMsg, Toast.LENGTH_SHORT).show()
-                                launchApkInstaller(appContext, targetFile)
+                                launchApkInstaller(appContext, resolvedFile, onStatusText)
                             }
                         }
                     } else {
@@ -285,6 +396,9 @@ object UpdateManager {
             }
         }
 
+        synchronized(receiverLock) {
+            activeReceiver = receiver
+        }
         ContextCompat.registerReceiver(
             appContext,
             receiver,
@@ -293,17 +407,38 @@ object UpdateManager {
         )
     }
 
-    private fun launchApkInstaller(context: Context, apkFile: File) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile,
-        )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun resolveDownloadedApk(expectedFile: File, localUriStr: String?): File? {
+        if (expectedFile.exists() && expectedFile.length() > 0L) {
+            return expectedFile
         }
-        context.startActivity(installIntent)
+        if (!localUriStr.isNullOrBlank()) {
+            val uri = Uri.parse(localUriStr)
+            if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+                val candidate = File(uri.path!!)
+                if (candidate.exists() && candidate.length() > 0L) {
+                    return candidate
+                }
+            }
+        }
+        return null
+    }
+
+    private fun launchApkInstaller(context: Context, apkFile: File, onStatusText: (String) -> Unit = {}) {
+        try {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile,
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(installIntent)
+        } catch (e: Exception) {
+            val failMsg = context.getString(R.string.update_failed, e.message ?: "installer error")
+            onStatusText(failMsg)
+            Toast.makeText(context, failMsg, Toast.LENGTH_LONG).show()
+        }
     }
 }

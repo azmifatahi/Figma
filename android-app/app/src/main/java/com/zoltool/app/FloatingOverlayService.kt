@@ -13,7 +13,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Point
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -22,12 +22,14 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
+import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -199,6 +201,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         if (ThemeAndLocaleHelper.getSavedTheme(this) == ThemeMode.SYSTEM) {
             overlayContext = ThemeAndLocaleHelper.createOverlayContext(this)
             rebuildOverlayView()
+        } else {
+            rootView?.post { clampAndUpdatePosition() }
         }
     }
 
@@ -222,8 +226,13 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         )
         // Gravity.LEFT keeps drag coordinates rightward even in Arabic RTL; internal views mirror normally.
         params.gravity = Gravity.TOP or Gravity.LEFT
-        params.x = ZolToolPrefs.getOverlayX(this)
-        params.y = ZolToolPrefs.getOverlayY(this)
+        if (isMinimized && ZolToolPrefs.hasBubblePosition(this)) {
+            params.x = ZolToolPrefs.getBubbleX(this)
+            params.y = ZolToolPrefs.getBubbleY(this)
+        } else {
+            params.x = ZolToolPrefs.getOverlayX(this)
+            params.y = ZolToolPrefs.getOverlayY(this)
+        }
         return params
     }
 
@@ -347,25 +356,33 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         val btnLeft = view.findViewById<View>(R.id.btnTouchpadLeft)
         val btnRight = view.findViewById<View>(R.id.btnTouchpadRight)
 
-        attachDragBehavior(header, onTap = null)
-        overlayBubble?.let { bubble ->
-            attachDragBehavior(bubble) {
-                isMinimized = false
-                ZolToolPrefs.setOverlayMinimized(this, false)
-                applyExpandedState()
-            }
-        }
-
-        title.setOnLongClickListener {
+        val openMainApp = {
             val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
-            true
+        }
+
+        // Attach drag handling across the entire header bar (including title & header buttons)
+        // so dragging works from anywhere on the top bar while short taps still click buttons
+        // and long-pressing the title opens the main app.
+        attachDragBehavior(header, isBubbleTarget = false)
+        attachDragBehavior(title, isBubbleTarget = false, onLongPress = openMainApp)
+        attachDragBehavior(btnToggleTouchpad, showPressedState = true, onTap = { btnToggleTouchpad.performClick() })
+        attachDragBehavior(btnTheme, showPressedState = true, onTap = { btnTheme.performClick() })
+        attachDragBehavior(btnMinimize, showPressedState = true, onTap = { btnMinimize.performClick() })
+        attachDragBehavior(btnClose, showPressedState = true, onTap = { btnClose.performClick() })
+
+        overlayBubble?.let { bubble ->
+            attachDragBehavior(bubble, isBubbleTarget = true, onTap = {
+                isMinimized = false
+                ZolToolPrefs.setOverlayMinimized(this, false)
+                applyExpandedState(restorePosition = true)
+            })
         }
 
         btnMinimize.setOnClickListener {
             isMinimized = true
             ZolToolPrefs.setOverlayMinimized(this, true)
-            applyExpandedState()
+            applyExpandedState(restorePosition = true)
         }
 
         btnClose.setOnClickListener {
@@ -377,6 +394,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             ZolToolPrefs.setOverlayTouchpadVisible(this, isTouchpadVisible)
             layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
             clampAndUpdatePosition()
+            rootView?.post { clampAndUpdatePosition() }
         }
 
         btnTheme.setOnClickListener {
@@ -418,9 +436,20 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         renderMacroStatus(BluetoothBridgeClient.lastMacroStatus)
     }
 
-    private fun applyExpandedState() {
+    private fun applyExpandedState(restorePosition: Boolean = false) {
         overlayBubble?.visibility = if (isMinimized) View.VISIBLE else View.GONE
         overlayPanel?.visibility = if (isMinimized) View.GONE else View.VISIBLE
+        if (restorePosition) {
+            if (isMinimized) {
+                if (ZolToolPrefs.hasBubblePosition(this)) {
+                    layoutParams.x = ZolToolPrefs.getBubbleX(this)
+                    layoutParams.y = ZolToolPrefs.getBubbleY(this)
+                }
+            } else {
+                layoutParams.x = ZolToolPrefs.getOverlayX(this)
+                layoutParams.y = ZolToolPrefs.getOverlayY(this)
+            }
+        }
         clampAndUpdatePosition()
         rootView?.post { clampAndUpdatePosition() }
     }
@@ -542,15 +571,37 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun attachDragBehavior(target: View, onTap: (() -> Unit)?) {
+    private fun attachDragBehavior(
+        target: View,
+        isBubbleTarget: Boolean = false,
+        showPressedState: Boolean = false,
+        onTap: (() -> Unit)? = null,
+        onLongPress: (() -> Unit)? = null,
+    ) {
         val touchSlop = ViewConfiguration.get(overlayContext).scaledTouchSlop
+        val longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
         var startX = 0
         var startY = 0
         var downRawX = 0f
         var downRawY = 0f
         var dragging = false
+        var longPressed = false
+        var longPressRunnable: Runnable? = null
 
-        target.setOnTouchListener { _, event ->
+        fun cancelPendingLongPress() {
+            longPressRunnable?.let { mainHandler.removeCallbacks(it) }
+            longPressRunnable = null
+        }
+
+        fun persistCurrentPosition() {
+            if (isBubbleTarget) {
+                ZolToolPrefs.setBubblePosition(this, layoutParams.x, layoutParams.y)
+            } else {
+                ZolToolPrefs.setOverlayPosition(this, layoutParams.x, layoutParams.y)
+            }
+        }
+
+        target.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = layoutParams.x
@@ -558,33 +609,70 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     downRawX = event.rawX
                     downRawY = event.rawY
                     dragging = false
+                    longPressed = false
+                    if (showPressedState) {
+                        v.drawableHotspotChanged(event.x, event.y)
+                        v.isPressed = true
+                    }
+                    cancelPendingLongPress()
+                    if (onLongPress != null) {
+                        val runnable = Runnable {
+                            if (!dragging) {
+                                longPressed = true
+                                if (showPressedState) v.isPressed = false
+                                onLongPress.invoke()
+                            }
+                        }
+                        longPressRunnable = runnable
+                        mainHandler.postDelayed(runnable, longPressTimeout)
+                    }
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - downRawX).roundToInt()
                     val dy = (event.rawY - downRawY).roundToInt()
-                    if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                    if (!dragging && !longPressed && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                         dragging = true
+                        cancelPendingLongPress()
+                        if (showPressedState) {
+                            v.isPressed = false
+                        }
                     }
                     if (dragging) {
                         layoutParams.x = startX + dx
                         layoutParams.y = startY + dy
                         clampAndUpdatePosition()
+                    } else if (showPressedState) {
+                        v.drawableHotspotChanged(event.x, event.y)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (dragging) {
-                        ZolToolPrefs.setOverlayPosition(this, layoutParams.x, layoutParams.y)
-                    } else {
-                        onTap?.invoke()
+                    cancelPendingLongPress()
+                    if (showPressedState) {
+                        v.isPressed = false
                     }
+                    if (dragging) {
+                        persistCurrentPosition()
+                    } else if (!longPressed && onTap != null) {
+                        val inside = !showPressedState ||
+                            (event.x >= 0f && event.x <= v.width && event.y >= 0f && event.y <= v.height)
+                        if (inside) {
+                            onTap.invoke()
+                        }
+                    }
+                    dragging = false
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    if (dragging) {
-                        ZolToolPrefs.setOverlayPosition(this, layoutParams.x, layoutParams.y)
+                    cancelPendingLongPress()
+                    if (showPressedState) {
+                        v.isPressed = false
                     }
+                    if (dragging) {
+                        persistCurrentPosition()
+                    }
+                    dragging = false
                     true
                 }
                 else -> false
@@ -706,25 +794,81 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
     }
 
-    private fun getScreenSize(): Point {
+    private fun getSafeScreenBounds(): Rect {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = windowManager.currentWindowMetrics.bounds
-            Point(bounds.width(), bounds.height())
+            val metrics = windowManager.currentWindowMetrics
+            val bounds = metrics.bounds
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+            )
+            val left = bounds.left + insets.left
+            val top = bounds.top + insets.top
+            val right = (bounds.right - insets.right).coerceAtLeast(left)
+            val bottom = (bounds.bottom - insets.bottom).coerceAtLeast(top)
+            Rect(left, top, right, bottom)
         } else {
-            val dm = resources.displayMetrics
-            Point(dm.widthPixels, dm.heightPixels)
+            @Suppress("DEPRECATION")
+            val display = windowManager.defaultDisplay
+            val usable = DisplayMetrics().also {
+                @Suppress("DEPRECATION")
+                display.getMetrics(it)
+            }
+            val statusBarH = getSystemDimenPx("status_bar_height")
+            Rect(
+                0,
+                statusBarH,
+                usable.widthPixels.coerceAtLeast(0),
+                usable.heightPixels.coerceAtLeast(statusBarH),
+            )
         }
     }
 
+    @SuppressLint("DiscouragedApi", "InternalInsetResource")
+    private fun getSystemDimenPx(name: String): Int {
+        val id = resources.getIdentifier(name, "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
+    private fun estimateActiveOverlaySize(): Pair<Int, Int> {
+        val density = overlayContext.resources.displayMetrics.density
+        val padX = rootView?.let { it.paddingLeft + it.paddingRight } ?: (8 * density).roundToInt()
+        val padY = rootView?.let { it.paddingTop + it.paddingBottom } ?: (8 * density).roundToInt()
+        val activeChild = if (isMinimized) overlayBubble else overlayPanel
+        if (activeChild != null && activeChild.visibility == View.VISIBLE) {
+            if (activeChild.width > 0 && activeChild.height > 0) {
+                return (activeChild.width + padX) to (activeChild.height + padY)
+            }
+            val lpWidth = activeChild.layoutParams?.width ?: 0
+            val lpHeight = activeChild.layoutParams?.height ?: 0
+            val wSpec = if (lpWidth > 0) {
+                View.MeasureSpec.makeMeasureSpec(lpWidth, View.MeasureSpec.EXACTLY)
+            } else {
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            }
+            val hSpec = if (lpHeight > 0) {
+                View.MeasureSpec.makeMeasureSpec(lpHeight, View.MeasureSpec.EXACTLY)
+            } else {
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            }
+            activeChild.measure(wSpec, hSpec)
+            if (activeChild.measuredWidth > 0 && activeChild.measuredHeight > 0) {
+                return (activeChild.measuredWidth + padX) to (activeChild.measuredHeight + padY)
+            }
+        }
+        val fallbackW = ((if (isMinimized) 48 else 252) * density).roundToInt() + padX
+        val fallbackH = ((if (isMinimized) 48 else 200) * density).roundToInt() + padY
+        return fallbackW to fallbackH
+    }
+
     private fun clampPositionToScreen() {
-        val screen = getScreenSize()
-        val view = rootView
-        val estWidth = if (view != null && view.width > 0) view.width else (if (isMinimized) 140 else 650)
-        val estHeight = if (view != null && view.height > 0) view.height else 240
-        val maxX = (screen.x - estWidth).coerceAtLeast(0)
-        val maxY = (screen.y - estHeight).coerceAtLeast(0)
-        layoutParams.x = layoutParams.x.coerceIn(0, maxX)
-        layoutParams.y = layoutParams.y.coerceIn(0, maxY)
+        val safe = getSafeScreenBounds()
+        val (estWidth, estHeight) = estimateActiveOverlaySize()
+        val minX = safe.left
+        val minY = safe.top
+        val maxX = (safe.right - estWidth).coerceAtLeast(minX)
+        val maxY = (safe.bottom - estHeight).coerceAtLeast(minY)
+        layoutParams.x = layoutParams.x.coerceIn(minX, maxX)
+        layoutParams.y = layoutParams.y.coerceIn(minY, maxY)
     }
 
     private fun clampAndUpdatePosition() {
