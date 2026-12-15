@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ZolTool</string>
-    <string name="app_subtitle">Chrome Remote Pad</string>
+    <string name="app_subtitle">Bluetooth Desktop Pad</string>
 
     <!-- Header & Theme/Locale -->
     <string name="lang_switch_label">عربي</string>
@@ -10,7 +10,7 @@
     <string name="cd_minimize">Minimize overlay</string>
     <string name="cd_toggle_touchpad">Toggle touchpad</string>
     <string name="cd_close_overlay">Close overlay</string>
-    <string name="cd_sync_macros">Sync macros to Chrome</string>
+    <string name="cd_sync_macros">Sync macros with laptop</string>
     <string name="cd_open_overlay">Expand floating control pad</string>
     <string name="cd_run_macro">Run macro</string>
     <string name="cd_edit_macro">Edit macro</string>
@@ -22,26 +22,23 @@
     <string name="theme_dark">Theme: Dark mode</string>
     <string name="theme_light">Theme: Light mode</string>
 
-    <!-- Connection -->
-    <string name="section_connection">Bridge Connection &amp; Pairing</string>
-    <string name="conn_mode_wifi">Wi-Fi / WebSocket</string>
-    <string name="conn_mode_bluetooth">Bluetooth</string>
-    <string name="hint_bridge_url">WebSocket Bridge URL (e.g. ws://192.168.1.100:8765)</string>
-    <string name="bt_device_label">Paired Laptop (Bluetooth SPP)</string>
+    <!-- Direct Bluetooth Connection -->
+    <string name="section_connection">Bluetooth Pairing (Direct SPP)</string>
+    <string name="bt_device_label">Paired Laptop (ZolTool Desktop)</string>
     <string name="bt_no_device_selected">No paired laptop selected</string>
     <string name="bt_btn_select_device">Select Paired Laptop</string>
     <string name="bt_cd_refresh_devices">Refresh paired Bluetooth devices</string>
     <string name="bt_dialog_title">Select Paired Laptop</string>
-    <string name="bt_hint_setup">Pair your phone with your laptop in Bluetooth settings first, then start bridge-server (no Wi-Fi required).</string>
+    <string name="bt_hint_setup">Pair your phone with your Windows laptop in Bluetooth settings, then open ZolTool Desktop and enter the PIN shown (no Wi-Fi or ports required).</string>
     <string name="bt_no_paired_devices">No paired Bluetooth devices found. Pair your laptop in Android Bluetooth settings first.</string>
     <string name="bt_devices_refreshed">Found %1$d paired device(s)</string>
     <string name="bt_perm_title">Bluetooth Permission Required</string>
-    <string name="bt_perm_msg">Allow ZolTool to connect to nearby paired Bluetooth devices so it can talk to your laptop without Wi-Fi.</string>
+    <string name="bt_perm_msg">Allow ZolTool to connect to nearby paired Bluetooth devices so it can control ZolTool Desktop directly without Wi-Fi.</string>
     <string name="bt_err_unsupported">Bluetooth is not supported on this device</string>
     <string name="bt_err_permission">Bluetooth Connect permission is required</string>
     <string name="bt_err_disabled">Turn on Bluetooth to connect</string>
     <string name="bt_err_no_device">Select a paired laptop first</string>
-    <string name="bt_err_connect_failed">Could not connect via Bluetooth. Check that bridge-server is listening on the incoming SPP port.</string>
+    <string name="bt_err_connect_failed">Could not connect via Bluetooth. Make sure ZolTool Desktop is running on your laptop.</string>
     <string name="bt_err_disconnected">Bluetooth link dropped. Reconnecting…</string>
     <string name="hint_pin">Pairing PIN (4–6 digits)</string>
     <string name="label_sensitivity">Touchpad Sensitivity: %1$.1fx</string>
@@ -50,14 +47,14 @@
     <string name="status_disconnected">Disconnected</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_authenticating">Verifying PIN…</string>
-    <string name="status_waiting_extension">Connected • Waiting for Chrome</string>
-    <string name="status_paired">Paired • %1$d Chrome tab(s)</string>
+    <string name="status_connected_desktop">Connected • %1$s</string>
     <string name="status_auth_error">Invalid PIN</string>
+    <string name="status_rate_limited">Too many attempts. Wait 30s and retry.</string>
     <string name="status_error">Connection error</string>
-    <string name="err_invalid_url">Enter a valid URL starting with ws:// or wss://</string>
     <string name="err_invalid_pin">PIN must be 4 to 6 numeric digits</string>
-    <string name="err_not_connected">Connect to the Chrome extension first</string>
-    <string name="toast_macros_synced">Macros synced to Chrome</string>
+    <string name="err_not_connected">Connect to ZolTool Desktop first</string>
+    <string name="toast_macros_synced">Syncing macros with laptop…</string>
+    <string name="toast_macros_synced_count">Synced %1$d macro(s)</string>
     <string name="toast_phone_copied">Copied: %1$s</string>
 
     <!-- Floating Overlay -->
@@ -66,25 +63,27 @@
     <string name="btn_start_overlay">Start Floating Pad</string>
     <string name="btn_stop_overlay">Stop Floating Pad</string>
     <string name="overlay_perm_title">Overlay Permission Required</string>
-    <string name="overlay_perm_msg">Allow ZolTool to display over other apps so the floating control pad can stay visible while you use your dialer or phone apps.</string>
+    <string name="overlay_perm_msg">Allow ZolTool to display over other apps so the floating control pad stays visible while you use your dialer or other apps.</string>
     <string name="btn_grant">Open Settings</string>
     <string name="btn_cancel">Cancel</string>
+    <string name="btn_done">Done</string>
     <string name="notif_channel_name">Floating Control Pad</string>
     <string name="notif_channel_desc">Keeps the ZolTool floating overlay active in the background.</string>
     <string name="notif_title">ZolTool Control Pad Active</string>
-    <string name="notif_text_connected">Paired with Chrome • Tap to configure</string>
-    <string name="notif_text_disconnected">Waiting for connection • Tap to configure</string>
+    <string name="notif_text_connected">Connected via Bluetooth • Tap to configure</string>
+    <string name="notif_text_disconnected">Waiting for laptop • Tap to configure</string>
     <string name="notif_action_stop">Stop</string>
 
     <!-- Overlay Buttons & Touchpad -->
     <string name="action_copy_num">Copy Num</string>
-    <string name="action_details">Details</string>
-    <string name="action_call_tab">Call Tab</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_switch_window">Switch</string>
     <string name="touchpad_hint">Move • Tap=L • 2x=R • 2F=Scroll</string>
     <string name="btn_left_click">L</string>
     <string name="btn_right_click">R</string>
     <string name="btn_stop">Stop</string>
     <string name="overlay_macro_running">%1$s (%2$d/%3$d)</string>
+    <string name="overlay_macro_countdown">%1$s (%2$d/%3$d) · %4$s</string>
     <string name="overlay_macro_done">Done: %1$s</string>
     <string name="overlay_macro_stopped">Stopped</string>
     <string name="overlay_macro_error">Error: %1$s</string>
@@ -94,11 +93,12 @@
     <string name="section_macros">Custom Buttons &amp; Macros</string>
     <string name="btn_add_macro">Add Macro</string>
     <string name="macros_empty_title">No custom macros yet</string>
-    <string name="macros_empty_desc">Create single-action buttons or sequential multi-step timed click macros and pin them directly to your floating control pad.</string>
+    <string name="macros_empty_desc">Create or record timed click macros on your laptop or phone. Saved macros sync automatically to your floating overlay.</string>
     <string name="macro_subtitle_single">Single action</string>
     <string name="macro_subtitle_steps">%1$d steps • %2$s</string>
     <string name="label_show_overlay">Overlay</string>
     <string name="macro_running_banner">Running: %1$s (%2$d/%3$d)</string>
+    <string name="macro_running_countdown">%1$s (%2$d/%3$d) — Next in %4$s</string>
     <string name="delete_macro_title">Delete Macro</string>
     <string name="delete_macro_msg">Delete \"%1$s\"? This cannot be undone.</string>
     <string name="btn_delete">Delete</string>
@@ -112,6 +112,8 @@
     <string name="label_button_mode">Mode</string>
     <string name="mode_single">Single Action</string>
     <string name="mode_multi">Multi-Step Macro</string>
+    <string name="btn_record_on_laptop">Record on Laptop</string>
+    <string name="btn_pick_multi_on_laptop">Pick Points</string>
     <string name="section_steps">Steps</string>
     <string name="btn_add_step">Add Step</string>
     <string name="btn_test_run">Test</string>
@@ -120,31 +122,44 @@
     <string name="hint_action_type">Action Type</string>
     <string name="hint_coord_x">X</string>
     <string name="hint_coord_y">Y</string>
-    <string name="btn_pick_point">Pick on Laptop</string>
-    <string name="hint_selector">CSS Selector (optional override)</string>
-    <string name="hint_text_value">Text to type or paste</string>
+    <string name="btn_pick_point">Pick Point on Laptop</string>
+    <string name="hint_text_value">Text to type or paste (optional for Paste)</string>
+    <string name="hint_hotkey_value">Hotkey (e.g. alt+tab, ctrl+c, enter)</string>
     <string name="hint_scroll_dx">Scroll dX</string>
     <string name="hint_scroll_dy">Scroll dY (+down / -up)</string>
-    <string name="hint_delay_seconds">Delay before step (seconds)</string>
-    <string name="picking_banner">Click any point on your laptop Chrome tab for Step %1$d…</string>
+    <string name="label_delay_before_step">Delay before step</string>
+    <string name="hint_delay_minutes">Minutes</string>
+    <string name="hint_delay_seconds">Seconds</string>
+    <string name="picking_banner">Click any point on your laptop screen for Step %1$d…</string>
+    <string name="picking_multi_banner">Picking points on laptop • %1$d placed</string>
+    <string name="recording_banner">Recording clicks on laptop • %1$d captured</string>
     <string name="toast_coord_picked">Captured (%1$d, %2$d) for Step %3$d</string>
     <string name="toast_picker_cancelled">Coordinate picking cancelled</string>
+    <string name="toast_recording_cancelled">Recording cancelled</string>
+    <string name="toast_recording_empty">No clicks were captured</string>
+    <string name="toast_recording_imported">Imported %1$d step(s) from laptop</string>
     <string name="err_macro_name_required">Please enter a button label</string>
     <string name="err_macro_steps_required">Add at least one step</string>
     <string name="toast_macro_saved">Macro saved &amp; synced</string>
     <string name="toast_macro_duplicated">Macro duplicated</string>
     <string name="total_delay_label">Total delay: %1$s</string>
 
+    <!-- Duration Formatting -->
+    <string name="dur_zero">0s</string>
+    <string name="dur_min">%1$dm</string>
+    <string name="dur_sec">%1$ss</string>
+    <string name="dur_min_sec">%1$dm %2$ss</string>
+
     <!-- Action Type Labels -->
-    <string name="act_click">Click (X, Y / Selector)</string>
-    <string name="act_double_click">Double Click</string>
-    <string name="act_right_click">Right Click</string>
-    <string name="act_paste_clipboard">Paste Clipboard</string>
-    <string name="act_scroll">Scroll</string>
+    <string name="act_click">Left Click (X, Y)</string>
+    <string name="act_double_click">Double Click (X, Y)</string>
+    <string name="act_right_click">Right Click (X, Y)</string>
+    <string name="act_wait">Wait / Delay Only</string>
+    <string name="act_copy_selection">Copy Selection (Ctrl+C + Normalize)</string>
+    <string name="act_paste_text">Paste Clipboard / Text (Ctrl+V)</string>
     <string name="act_type_text">Type Text</string>
-    <string name="act_copy_phone">Copy Phone (Call Tab)</string>
-    <string name="act_open_details">Open Customer Details</string>
-    <string name="act_back_to_call">Back to Call Tab</string>
+    <string name="act_hotkey">Keyboard Hotkey</string>
+    <string name="act_scroll">Mouse Scroll</string>
 
     <!-- Updates -->
     <string name="section_updates">Updates (GitHub OTA)</string>

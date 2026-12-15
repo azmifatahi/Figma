@@ -25,12 +25,11 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.android.material.textfield.TextInputEditText
-import java.util.Locale
+import com.google.android.material.textfield.TextInputLayout
 import java.util.UUID
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
-class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
+class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
 
     companion object {
         const val EXTRA_MACRO_ID = "extra_macro_id"
@@ -40,12 +39,15 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
     private lateinit var btnDeleteCurrent: ImageButton
     private lateinit var layoutPickingBanner: View
     private lateinit var tvPickingBanner: TextView
+    private lateinit var btnStopRecordingBanner: MaterialButton
     private lateinit var etMacroName: TextInputEditText
     private lateinit var switchPinOverlay: SwitchMaterial
     private lateinit var layoutColorSwatches: LinearLayout
     private lateinit var toggleGroupMode: MaterialButtonToggleGroup
     private lateinit var tvTotalDelay: TextView
     private lateinit var btnAddStep: MaterialButton
+    private lateinit var btnRecordOnLaptop: MaterialButton
+    private lateinit var btnPickMultiOnLaptop: MaterialButton
     private lateinit var rvSteps: RecyclerView
 
     private lateinit var stepsAdapter: StepsAdapter
@@ -54,8 +56,11 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
     private var editingMacroId: String? = null
     private var selectedColorHex: String = MACRO_COLOR_PALETTE.first()
     private var currentMode: ButtonMode = ButtonMode.SINGLE
+
     private var pickingStepIndex: Int? = null
     private var pickingRequestId: String? = null
+    private var recordingRequestId: String? = null
+    private var recordingMode: String? = null // "live" | "pick"
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(ThemeAndLocaleHelper.wrapActivityContext(newBase))
@@ -77,12 +82,15 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
         btnDeleteCurrent = findViewById(R.id.btnDeleteCurrent)
         layoutPickingBanner = findViewById(R.id.layoutPickingBanner)
         tvPickingBanner = findViewById(R.id.tvPickingBanner)
+        btnStopRecordingBanner = findViewById(R.id.btnStopRecordingBanner)
         etMacroName = findViewById(R.id.etMacroName)
         switchPinOverlay = findViewById(R.id.switchPinOverlay)
         layoutColorSwatches = findViewById(R.id.layoutColorSwatches)
         toggleGroupMode = findViewById(R.id.toggleGroupMode)
         tvTotalDelay = findViewById(R.id.tvTotalDelay)
         btnAddStep = findViewById(R.id.btnAddStep)
+        btnRecordOnLaptop = findViewById(R.id.btnRecordOnLaptop)
+        btnPickMultiOnLaptop = findViewById(R.id.btnPickMultiOnLaptop)
         rvSteps = findViewById(R.id.rvSteps)
 
         val macroId = intent.getStringExtra(EXTRA_MACRO_ID)
@@ -102,7 +110,7 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
             btnDeleteCurrent.visibility = View.GONE
             switchPinOverlay.isChecked = true
             selectedColorHex = MACRO_COLOR_PALETTE.first()
-            currentMode = ButtonMode.SINGLE
+            currentMode = ButtonMode.MACRO
             steps.add(MacroStep())
         }
 
@@ -149,7 +157,7 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
                 .setMessage(getString(R.string.delete_macro_msg, label))
                 .setPositiveButton(R.string.btn_delete) { _, _ ->
                     val updated = MacroStorage.deleteMacro(this, id)
-                    ActiveTransport.sendSyncMacros(updated)
+                    BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                     setResult(RESULT_OK)
                     finish()
                 }
@@ -157,8 +165,23 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
                 .show()
         }
 
+        btnStopRecordingBanner.setOnClickListener {
+            val req = recordingRequestId
+            if (req != null) {
+                BluetoothBridgeClient.sendStopRecording(req, cancel = false)
+            }
+        }
+
         findViewById<View>(R.id.btnCancelPicking).setOnClickListener {
-            cancelPicking(notifyRemote = true)
+            cancelRemoteCapture(notifyRemote = true)
+        }
+
+        btnRecordOnLaptop.setOnClickListener {
+            startRemoteRecording("live")
+        }
+
+        btnPickMultiOnLaptop.setOnClickListener {
+            startRemoteRecording("pick")
         }
 
         btnAddStep.setOnClickListener {
@@ -170,18 +193,18 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
 
         findViewById<View>(R.id.btnTestMacro).setOnClickListener {
             val draft = buildMacroOrWarn(requireName = false) ?: return@setOnClickListener
-            if (!ActiveTransport.lastStatus.isPairedWithExtension) {
+            if (!BluetoothBridgeClient.lastStatus.isConnected) {
                 Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            ActiveTransport.sendRunMacro(draft)
+            BluetoothBridgeClient.sendRunMacro(draft)
             Toast.makeText(this, R.string.overlay_sent, Toast.LENGTH_SHORT).show()
         }
 
         findViewById<View>(R.id.btnSaveMacro).setOnClickListener {
             val macro = buildMacroOrWarn(requireName = true) ?: return@setOnClickListener
             val all = MacroStorage.upsertMacro(this, macro)
-            ActiveTransport.sendSyncMacros(all)
+            BluetoothBridgeClient.sendSyncMacros(all, mode = "replace")
             Toast.makeText(this, R.string.toast_macro_saved, Toast.LENGTH_SHORT).show()
             setResult(RESULT_OK)
             finish()
@@ -190,18 +213,20 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
 
     override fun onStart() {
         super.onStart()
-        ActiveTransport.ensureInitialized(this)
-        ActiveTransport.addListener(this)
+        BluetoothBridgeClient.addListener(this)
     }
 
     override fun onStop() {
-        ActiveTransport.removeListener(this)
+        BluetoothBridgeClient.removeListener(this)
         super.onStop()
     }
 
     override fun onDestroy() {
         if (pickingStepIndex != null) {
-            ActiveTransport.sendCancelPickCoordinate()
+            BluetoothBridgeClient.sendCancelPickCoordinate()
+        }
+        if (recordingRequestId != null) {
+            BluetoothBridgeClient.sendStopRecording(recordingRequestId, cancel = true)
         }
         super.onDestroy()
     }
@@ -214,7 +239,7 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
 
     private fun updateTotalDelayLabel() {
         val totalMs = steps.sumOf { it.delayMs.coerceAtLeast(0L) }
-        tvTotalDelay.text = getString(R.string.total_delay_label, formatDurationShort(totalMs))
+        tvTotalDelay.text = getString(R.string.total_delay_label, formatDurationShort(totalMs, this))
     }
 
     private fun renderColorSwatches() {
@@ -248,11 +273,12 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
     }
 
     private fun startPicking(stepIndex: Int) {
-        if (!ActiveTransport.lastStatus.isPairedWithExtension) {
+        if (!BluetoothBridgeClient.lastStatus.isConnected) {
             Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
             return
         }
-        val reqId = ActiveTransport.sendPickCoordinate(stepIndex)
+        cancelRemoteCapture(notifyRemote = true)
+        val reqId = BluetoothBridgeClient.sendPickCoordinate(stepIndex)
         if (reqId == null) {
             Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
             return
@@ -260,17 +286,45 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
         pickingStepIndex = stepIndex
         pickingRequestId = reqId
         tvPickingBanner.text = getString(R.string.picking_banner, stepIndex + 1)
+        btnStopRecordingBanner.visibility = View.GONE
         layoutPickingBanner.visibility = View.VISIBLE
         stepsAdapter.notifyDataSetChanged()
     }
 
-    private fun cancelPicking(notifyRemote: Boolean) {
+    private fun startRemoteRecording(mode: String) {
+        if (!BluetoothBridgeClient.lastStatus.isConnected) {
+            Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
+            return
+        }
+        cancelRemoteCapture(notifyRemote = true)
+        val reqId = BluetoothBridgeClient.sendStartRecording(mode)
+        if (reqId == null) {
+            Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
+            return
+        }
+        recordingRequestId = reqId
+        recordingMode = mode
+        tvPickingBanner.text = if (mode == "pick") {
+            getString(R.string.picking_multi_banner, 0)
+        } else {
+            getString(R.string.recording_banner, 0)
+        }
+        btnStopRecordingBanner.visibility = View.VISIBLE
+        layoutPickingBanner.visibility = View.VISIBLE
+    }
+
+    private fun cancelRemoteCapture(notifyRemote: Boolean) {
         val wasPicking = pickingStepIndex != null
+        val activeRec = recordingRequestId
         pickingStepIndex = null
         pickingRequestId = null
+        recordingRequestId = null
+        recordingMode = null
+        btnStopRecordingBanner.visibility = View.GONE
         layoutPickingBanner.visibility = View.GONE
-        if (notifyRemote && wasPicking) {
-            ActiveTransport.sendCancelPickCoordinate()
+        if (notifyRemote) {
+            if (wasPicking) BluetoothBridgeClient.sendCancelPickCoordinate()
+            if (activeRec != null) BluetoothBridgeClient.sendStopRecording(activeRec, cancel = true)
         }
         stepsAdapter.notifyDataSetChanged()
     }
@@ -292,28 +346,24 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
             name = rawName.ifBlank { "Test Macro" },
             colorHex = selectedColorHex,
             showOnOverlay = switchPinOverlay.isChecked,
-            mode = currentMode,
+            mode = if (currentMode == ButtonMode.MACRO || finalSteps.size > 1) ButtonMode.MACRO else ButtonMode.SINGLE,
             steps = finalSteps,
             updatedAt = System.currentTimeMillis(),
         )
     }
 
-    // TransportClient.Listener
+    // BluetoothBridgeClient.Listener
     override fun onCoordinatePicked(coordinate: PickedCoordinate) {
         val targetIdx = pickingStepIndex ?: coordinate.stepIndex
         if (targetIdx !in steps.indices) {
-            cancelPicking(notifyRemote = false)
+            cancelRemoteCapture(notifyRemote = false)
             return
         }
         if (pickingRequestId != null && coordinate.requestId != null && pickingRequestId != coordinate.requestId) {
             return
         }
         val current = steps[targetIdx]
-        steps[targetIdx] = current.copy(
-            x = coordinate.x,
-            y = coordinate.y,
-            selector = coordinate.selector,
-        )
+        steps[targetIdx] = current.copy(x = coordinate.x, y = coordinate.y)
         pickingStepIndex = null
         pickingRequestId = null
         layoutPickingBanner.visibility = View.GONE
@@ -327,18 +377,62 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
 
     override fun onPickerCancelled(reason: String) {
         if (pickingStepIndex != null) {
-            cancelPicking(notifyRemote = false)
+            cancelRemoteCapture(notifyRemote = false)
             Toast.makeText(this, R.string.toast_picker_cancelled, Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun formatSecondsInput(delayMs: Long): String {
-        val safe = delayMs.coerceAtLeast(0L)
-        return if (safe % 1000L == 0L) {
-            (safe / 1000L).toString()
-        } else {
-            String.format(Locale.US, "%.2f", safe / 1000.0).trimEnd('0').trimEnd('.')
+    override fun onRecordingStatus(status: RecordingStatus) {
+        if (recordingRequestId != null && status.requestId != null && recordingRequestId != status.requestId) {
+            return
         }
+        if (status.isActive) {
+            val isPick = status.mode == "pick" || status.state == "picking"
+            tvPickingBanner.text = if (isPick) {
+                getString(R.string.picking_multi_banner, status.stepCount)
+            } else {
+                getString(R.string.recording_banner, status.stepCount)
+            }
+            btnStopRecordingBanner.visibility = View.VISIBLE
+            layoutPickingBanner.visibility = View.VISIBLE
+        } else if (recordingRequestId != null) {
+            cancelRemoteCapture(notifyRemote = false)
+            val msg = status.message.ifBlank { getString(R.string.toast_recording_cancelled) }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onRecordingCompleted(result: RecordedStepsResult) {
+        if (recordingRequestId != null && result.requestId != null && recordingRequestId != result.requestId) {
+            return
+        }
+        cancelRemoteCapture(notifyRemote = false)
+        if (result.steps.isEmpty()) {
+            Toast.makeText(this, R.string.toast_recording_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Replace untouched default (0, 0) step when importing freshly captured steps.
+        if (steps.size == 1 &&
+            steps[0].type == ActionType.CLICK &&
+            steps[0].x == 0 &&
+            steps[0].y == 0 &&
+            steps[0].delayMs == 0L
+        ) {
+            steps.clear()
+        }
+        steps.addAll(result.steps)
+        if (steps.size > 1 && currentMode != ButtonMode.MACRO) {
+            currentMode = ButtonMode.MACRO
+            toggleGroupMode.check(R.id.btnModeMulti)
+            applyModeVisibility()
+        }
+        stepsAdapter.notifyDataSetChanged()
+        updateTotalDelayLabel()
+        Toast.makeText(
+            this,
+            getString(R.string.toast_recording_imported, result.steps.size),
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     private inner class StepsAdapter : RecyclerView.Adapter<StepsAdapter.StepViewHolder>() {
@@ -370,21 +464,21 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
             private val etCoordX: TextInputEditText = itemView.findViewById(R.id.etCoordX)
             private val etCoordY: TextInputEditText = itemView.findViewById(R.id.etCoordY)
             private val btnPickPoint: MaterialButton = itemView.findViewById(R.id.btnPickPoint)
-            private val etSelector: TextInputEditText = itemView.findViewById(R.id.etSelector)
-            private val tilStepText: View = itemView.findViewById(R.id.tilStepText)
+            private val tilStepText: TextInputLayout = itemView.findViewById(R.id.tilStepText)
             private val etStepText: TextInputEditText = itemView.findViewById(R.id.etStepText)
             private val layoutScroll: View = itemView.findViewById(R.id.layoutScroll)
             private val etScrollDx: TextInputEditText = itemView.findViewById(R.id.etScrollDx)
             private val etScrollDy: TextInputEditText = itemView.findViewById(R.id.etScrollDy)
+            private val etDelayMinutes: TextInputEditText = itemView.findViewById(R.id.etDelayMinutes)
             private val etDelaySeconds: TextInputEditText = itemView.findViewById(R.id.etDelaySeconds)
 
             private var xWatcher: TextWatcher? = null
             private var yWatcher: TextWatcher? = null
-            private var selWatcher: TextWatcher? = null
             private var textWatcher: TextWatcher? = null
             private var dxWatcher: TextWatcher? = null
             private var dyWatcher: TextWatcher? = null
-            private var delayWatcher: TextWatcher? = null
+            private var minWatcher: TextWatcher? = null
+            private var secWatcher: TextWatcher? = null
 
             private fun attachSimpleWatcher(
                 editText: TextInputEditText,
@@ -413,6 +507,11 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
             private fun updateFieldVisibility(type: ActionType) {
                 layoutCoordinates.visibility = if (type.supportsCoordinates()) View.VISIBLE else View.GONE
                 tilStepText.visibility = if (type.supportsText()) View.VISIBLE else View.GONE
+                if (type == ActionType.HOTKEY) {
+                    tilStepText.hint = getString(R.string.hint_hotkey_value)
+                } else {
+                    tilStepText.hint = getString(R.string.hint_text_value)
+                }
                 layoutScroll.visibility = if (type.supportsScroll()) View.VISIBLE else View.GONE
             }
 
@@ -465,7 +564,7 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
                     if (pos in steps.indices && steps.size > 1) {
                         steps.removeAt(pos)
                         if (pickingStepIndex == pos) {
-                            cancelPicking(notifyRemote = true)
+                            cancelRemoteCapture(notifyRemote = true)
                         }
                         notifyDataSetChanged()
                         updateTotalDelayLabel()
@@ -497,9 +596,6 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
                 yWatcher = attachSimpleWatcher(etCoordY, yWatcher, step.y.toString()) { pos, text ->
                     steps[pos] = steps[pos].copy(y = text.toIntOrNull() ?: 0)
                 }
-                selWatcher = attachSimpleWatcher(etSelector, selWatcher, step.selector) { pos, text ->
-                    steps[pos] = steps[pos].copy(selector = text.trim())
-                }
                 textWatcher = attachSimpleWatcher(etStepText, textWatcher, step.text) { pos, text ->
                     steps[pos] = steps[pos].copy(text = text)
                 }
@@ -509,10 +605,18 @@ class MacroEditorActivity : AppCompatActivity(), TransportClient.Listener {
                 dyWatcher = attachSimpleWatcher(etScrollDy, dyWatcher, step.scrollDy.toString()) { pos, text ->
                     steps[pos] = steps[pos].copy(scrollDy = text.toIntOrNull() ?: 0)
                 }
-                delayWatcher = attachSimpleWatcher(etDelaySeconds, delayWatcher, formatSecondsInput(step.delayMs)) { pos, text ->
-                    val normalized = text.replace(',', '.')
-                    val seconds = normalized.toDoubleOrNull()?.coerceIn(0.0, 3600.0) ?: 0.0
-                    steps[pos] = steps[pos].copy(delayMs = (seconds * 1000.0).roundToLong())
+
+                val (initMin, initSec) = splitDelayMs(step.delayMs)
+                minWatcher = attachSimpleWatcher(etDelayMinutes, minWatcher, initMin.toString()) { pos, text ->
+                    val mins = text.toIntOrNull()?.coerceIn(0, 720) ?: 0
+                    val curSec = etDelaySeconds.text?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+                    steps[pos] = steps[pos].copy(delayMs = combineDelayMs(mins, curSec))
+                    updateTotalDelayLabel()
+                }
+                secWatcher = attachSimpleWatcher(etDelaySeconds, secWatcher, formatSecondsField(initSec)) { pos, text ->
+                    val secs = text.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 3600.0) ?: 0.0
+                    val curMin = etDelayMinutes.text?.toString()?.toIntOrNull()?.coerceIn(0, 720) ?: 0
+                    steps[pos] = steps[pos].copy(delayMs = combineDelayMs(curMin, secs))
                     updateTotalDelayLabel()
                 }
 

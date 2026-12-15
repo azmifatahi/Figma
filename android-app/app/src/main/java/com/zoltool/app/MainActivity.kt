@@ -22,7 +22,6 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
@@ -30,7 +29,7 @@ import com.google.android.material.textfield.TextInputEditText
 import java.util.Locale
 import kotlin.math.roundToInt
 
-class MainActivity : AppCompatActivity(), TransportClient.Listener {
+class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
 
     companion object {
         @Volatile
@@ -47,10 +46,6 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
     private lateinit var viewStatusDot: View
     private lateinit var tvConnectionStatus: TextView
     private lateinit var tvConnectionError: TextView
-    private lateinit var toggleConnectionMode: MaterialButtonToggleGroup
-    private lateinit var layoutWifiConfig: View
-    private lateinit var layoutBluetoothConfig: View
-    private lateinit var etBridgeUrl: TextInputEditText
     private lateinit var tvSelectedBtDevice: TextView
     private lateinit var tvSelectedBtAddress: TextView
     private lateinit var btnSelectBtDevice: MaterialButton
@@ -72,7 +67,6 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
     private var macros: MutableList<CustomMacro> = mutableListOf()
     private var pendingBtAction: PendingBluetoothAction = PendingBluetoothAction.NONE
     private var pendingBtConnectPin: String = ""
-    private var updatingModeToggle: Boolean = false
 
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -85,7 +79,6 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) {
-        // Proceed starting the overlay regardless so core functionality isn't blocked.
         FloatingOverlayService.start(this)
         updateOverlayButton(true)
     }
@@ -137,7 +130,6 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         ThemeAndLocaleHelper.syncSystemBars(this)
-        ActiveTransport.ensureInitialized(this)
 
         window.decorView.layoutDirection = if (ThemeAndLocaleHelper.isRtl(this)) {
             View.LAYOUT_DIRECTION_RTL
@@ -168,19 +160,18 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
 
     override fun onStart() {
         super.onStart()
-        ActiveTransport.ensureInitialized(this)
-        ActiveTransport.addListener(this)
+        BluetoothBridgeClient.addListener(this)
         FloatingOverlayService.addStateListener(overlayStateListener)
         MacroStorage.addListener(macroStorageListener)
         renderSelectedBluetoothDevice()
-        renderConnectionStatus(ActiveTransport.lastStatus)
+        renderConnectionStatus(BluetoothBridgeClient.lastStatus)
         updateOverlayButton(FloatingOverlayService.isRunning)
-        renderMacroStatus(ActiveTransport.lastMacroStatus)
+        renderMacroStatus(BluetoothBridgeClient.lastMacroStatus)
         reloadMacros()
     }
 
     override fun onStop() {
-        ActiveTransport.removeListener(this)
+        BluetoothBridgeClient.removeListener(this)
         FloatingOverlayService.removeStateListener(overlayStateListener)
         MacroStorage.removeListener(macroStorageListener)
         super.onStop()
@@ -190,10 +181,6 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
         viewStatusDot = findViewById(R.id.viewStatusDot)
         tvConnectionStatus = findViewById(R.id.tvConnectionStatus)
         tvConnectionError = findViewById(R.id.tvConnectionError)
-        toggleConnectionMode = findViewById(R.id.toggleConnectionMode)
-        layoutWifiConfig = findViewById(R.id.layoutWifiConfig)
-        layoutBluetoothConfig = findViewById(R.id.layoutBluetoothConfig)
-        etBridgeUrl = findViewById(R.id.etBridgeUrl)
         tvSelectedBtDevice = findViewById(R.id.tvSelectedBtDevice)
         tvSelectedBtAddress = findViewById(R.id.tvSelectedBtAddress)
         btnSelectBtDevice = findViewById(R.id.btnSelectBtDevice)
@@ -213,28 +200,13 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
     }
 
     private fun hydrateSettings() {
-        val savedMode = ZolToolPrefs.getConnectionMode(this)
-        updatingModeToggle = true
-        toggleConnectionMode.check(
-            if (savedMode == ConnectionMode.BLUETOOTH) R.id.btnModeBluetooth else R.id.btnModeWifi,
-        )
-        updatingModeToggle = false
-        applyConnectionModeVisibility(savedMode)
         renderSelectedBluetoothDevice()
-
-        etBridgeUrl.setText(ZolToolPrefs.getBridgeUrl(this))
         etPin.setText(ZolToolPrefs.getPin(this))
         val sensitivity = ZolToolPrefs.getSensitivity(this)
         val tenths = (sensitivity * 10f).roundToInt().coerceIn(5, 40)
         sliderSensitivity.value = tenths.toFloat()
         sliderSensitivity.setLabelFormatter { v -> String.format(Locale.US, "%.1fx", v / 10f) }
         tvSensitivityLabel.text = getString(R.string.label_sensitivity, tenths / 10f)
-    }
-
-    private fun applyConnectionModeVisibility(mode: ConnectionMode) {
-        val isBt = mode == ConnectionMode.BLUETOOTH
-        layoutWifiConfig.visibility = if (isBt) View.GONE else View.VISIBLE
-        layoutBluetoothConfig.visibility = if (isBt) View.VISIBLE else View.GONE
     }
 
     private fun renderSelectedBluetoothDevice() {
@@ -264,19 +236,6 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
             Toast.makeText(this, ThemeAndLocaleHelper.getThemeToastRes(next), Toast.LENGTH_SHORT).show()
         }
 
-        toggleConnectionMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked || updatingModeToggle) return@addOnButtonCheckedListener
-            val nextMode = if (checkedId == R.id.btnModeBluetooth) {
-                ConnectionMode.BLUETOOTH
-            } else {
-                ConnectionMode.WIFI
-            }
-            saveConnectionInputsQuietly()
-            ActiveTransport.setMode(this, nextMode, disconnectPrevious = true)
-            applyConnectionModeVisibility(nextMode)
-            renderConnectionStatus(ActiveTransport.lastStatus)
-        }
-
         btnSelectBtDevice.setOnClickListener {
             ensureBluetoothReady(PendingBluetoothAction.PICK_DEVICE)
         }
@@ -292,13 +251,13 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
         }
 
         btnConnectToggle.setOnClickListener {
-            if (ActiveTransport.lastStatus.isActive) {
-                ActiveTransport.disconnect()
+            if (BluetoothBridgeClient.lastStatus.isActive) {
+                BluetoothBridgeClient.disconnect()
                 return@setOnClickListener
             }
 
             val pin = etPin.text?.toString()?.trim().orEmpty()
-            if (!TransportProtocol.isValidPin(pin)) {
+            if (!BluetoothBridgeClient.isValidPin(pin)) {
                 etPin.error = getString(R.string.err_invalid_pin)
                 etPin.requestFocus()
                 return@setOnClickListener
@@ -306,38 +265,22 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
             etPin.error = null
             ZolToolPrefs.setPin(this, pin)
 
-            when (ActiveTransport.mode) {
-                ConnectionMode.WIFI -> {
-                    val url = etBridgeUrl.text?.toString()?.trim().orEmpty()
-                    if (!TransportProtocol.isValidUrl(url)) {
-                        etBridgeUrl.error = getString(R.string.err_invalid_url)
-                        etBridgeUrl.requestFocus()
-                        return@setOnClickListener
-                    }
-                    etBridgeUrl.error = null
-                    ZolToolPrefs.setBridgeUrl(this, url)
-                    ActiveTransport.connect(this, url, pin)
-                }
-
-                ConnectionMode.BLUETOOTH -> {
-                    val mac = ZolToolPrefs.getBluetoothAddress(this)
-                    if (!TransportProtocol.isValidMac(mac)) {
-                        Toast.makeText(this, R.string.bt_err_no_device, Toast.LENGTH_SHORT).show()
-                        ensureBluetoothReady(PendingBluetoothAction.PICK_DEVICE)
-                        return@setOnClickListener
-                    }
-                    pendingBtConnectPin = pin
-                    ensureBluetoothReady(PendingBluetoothAction.CONNECT)
-                }
+            val mac = ZolToolPrefs.getBluetoothAddress(this)
+            if (!BluetoothBridgeClient.isValidMac(mac)) {
+                Toast.makeText(this, R.string.bt_err_no_device, Toast.LENGTH_SHORT).show()
+                ensureBluetoothReady(PendingBluetoothAction.PICK_DEVICE)
+                return@setOnClickListener
             }
+            pendingBtConnectPin = pin
+            ensureBluetoothReady(PendingBluetoothAction.CONNECT)
         }
 
         findViewById<View>(R.id.btnSyncMacros).setOnClickListener {
-            if (!ActiveTransport.lastStatus.isPairedWithExtension) {
+            if (!BluetoothBridgeClient.lastStatus.isConnected) {
                 Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            if (ActiveTransport.sendSyncMacros(MacroStorage.loadMacros(this))) {
+            if (BluetoothBridgeClient.sendSyncMacros(MacroStorage.loadMacros(this), mode = "merge")) {
                 Toast.makeText(this, R.string.toast_macros_synced, Toast.LENGTH_SHORT).show()
             }
         }
@@ -347,13 +290,13 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
                 FloatingOverlayService.stop(this)
                 updateOverlayButton(false)
             } else {
-                saveConnectionInputsQuietly()
+                savePinQuietly()
                 requestOverlayAndStart()
             }
         }
 
         findViewById<View>(R.id.btnStopActiveMacro).setOnClickListener {
-            ActiveTransport.sendStopMacro()
+            BluetoothBridgeClient.sendStopMacro()
         }
 
         findViewById<View>(R.id.btnAddMacro).setOnClickListener {
@@ -362,6 +305,13 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
 
         btnCheckUpdates.setOnClickListener {
             checkForUpdates(silent = false)
+        }
+    }
+
+    private fun savePinQuietly() {
+        val pin = etPin.text?.toString()?.trim().orEmpty()
+        if (BluetoothBridgeClient.isValidPin(pin)) {
+            ZolToolPrefs.setPin(this, pin)
         }
     }
 
@@ -427,8 +377,8 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
                 val mac = ZolToolPrefs.getBluetoothAddress(this)
                 val pin = pendingBtConnectPin.ifBlank { etPin.text?.toString()?.trim().orEmpty() }
                 pendingBtConnectPin = ""
-                if (TransportProtocol.isValidMac(mac) && TransportProtocol.isValidPin(pin)) {
-                    ActiveTransport.connect(this, mac, pin)
+                if (BluetoothBridgeClient.isValidMac(mac) && BluetoothBridgeClient.isValidPin(pin)) {
+                    BluetoothBridgeClient.connect(this, mac, pin)
                 }
             }
             PendingBluetoothAction.NONE -> Unit
@@ -454,13 +404,6 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
-    }
-
-    private fun saveConnectionInputsQuietly() {
-        val url = etBridgeUrl.text?.toString()?.trim().orEmpty()
-        val pin = etPin.text?.toString()?.trim().orEmpty()
-        if (TransportProtocol.isValidUrl(url)) ZolToolPrefs.setBridgeUrl(this, url)
-        if (TransportProtocol.isValidPin(pin)) ZolToolPrefs.setPin(this, pin)
     }
 
     private fun requestOverlayAndStart() {
@@ -503,38 +446,38 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
         btnOverlayToggle.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
     }
 
-    private fun renderConnectionStatus(snapshot: TransportClient.StatusSnapshot) {
+    private fun renderConnectionStatus(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         val colorRes: Int
         val label: String
-        when {
-            snapshot.isPairedWithExtension -> {
+        when (snapshot.state) {
+            BluetoothBridgeClient.ConnectionState.CONNECTED -> {
                 colorRes = R.color.status_connected
-                val modeTag = getString(
-                    if (snapshot.mode == ConnectionMode.BLUETOOTH) R.string.conn_mode_bluetooth else R.string.conn_mode_wifi,
-                )
-                label = "${getString(R.string.status_paired, snapshot.extensionCount)} · $modeTag"
+                val target = snapshot.desktopName?.takeIf { it.isNotBlank() }
+                    ?: snapshot.peerLabel
+                    ?: getString(R.string.app_name)
+                label = getString(R.string.status_connected_desktop, target)
             }
-            snapshot.state == TransportClient.ConnectionState.CONNECTED -> {
-                colorRes = R.color.status_waiting
-                label = getString(R.string.status_waiting_extension)
-            }
-            snapshot.state == TransportClient.ConnectionState.CONNECTING -> {
+            BluetoothBridgeClient.ConnectionState.CONNECTING -> {
                 colorRes = R.color.status_connecting
                 label = getString(R.string.status_connecting)
             }
-            snapshot.state == TransportClient.ConnectionState.AUTHENTICATING -> {
+            BluetoothBridgeClient.ConnectionState.AUTHENTICATING -> {
                 colorRes = R.color.status_connecting
                 label = getString(R.string.status_authenticating)
             }
-            snapshot.state == TransportClient.ConnectionState.AUTH_ERROR -> {
+            BluetoothBridgeClient.ConnectionState.AUTH_ERROR -> {
                 colorRes = R.color.status_error
-                label = getString(R.string.status_auth_error)
+                label = if (snapshot.errorMessage == "RATE_LIMITED") {
+                    getString(R.string.status_rate_limited)
+                } else {
+                    getString(R.string.status_auth_error)
+                }
             }
-            snapshot.state == TransportClient.ConnectionState.ERROR -> {
+            BluetoothBridgeClient.ConnectionState.ERROR -> {
                 colorRes = R.color.status_error
                 label = getString(R.string.status_error)
             }
-            else -> {
+            BluetoothBridgeClient.ConnectionState.DISCONNECTED -> {
                 colorRes = R.color.status_disconnected
                 label = getString(R.string.status_disconnected)
             }
@@ -544,12 +487,12 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
         tvConnectionStatus.text = label
 
         if (!snapshot.errorMessage.isNullOrBlank() &&
-            (snapshot.state == TransportClient.ConnectionState.ERROR ||
-                snapshot.state == TransportClient.ConnectionState.AUTH_ERROR)
+            (snapshot.state == BluetoothBridgeClient.ConnectionState.ERROR ||
+                snapshot.state == BluetoothBridgeClient.ConnectionState.AUTH_ERROR)
         ) {
             tvConnectionError.text = when (snapshot.errorMessage) {
-                "INVALID_URL" -> getString(R.string.err_invalid_url)
                 "INVALID_PIN" -> getString(R.string.err_invalid_pin)
+                "RATE_LIMITED" -> getString(R.string.status_rate_limited)
                 "BT_UNSUPPORTED" -> getString(R.string.bt_err_unsupported)
                 "BT_PERMISSION_REQUIRED" -> getString(R.string.bt_err_permission)
                 "BT_DISABLED" -> getString(R.string.bt_err_disabled)
@@ -571,12 +514,22 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
     private fun renderMacroStatus(status: MacroExecutionStatus?) {
         if (status != null && status.isRunning) {
             layoutActiveMacro.visibility = View.VISIBLE
-            tvActiveMacroLabel.text = getString(
-                R.string.macro_running_banner,
-                status.name,
-                status.stepIndex,
-                status.totalSteps,
-            )
+            tvActiveMacroLabel.text = if (status.nextDelayMs >= 500L) {
+                getString(
+                    R.string.macro_running_countdown,
+                    status.name,
+                    status.stepIndex,
+                    status.totalSteps,
+                    formatDurationShort(status.nextDelayMs, this),
+                )
+            } else {
+                getString(
+                    R.string.macro_running_banner,
+                    status.name,
+                    status.stepIndex,
+                    status.totalSteps,
+                )
+            }
         } else {
             layoutActiveMacro.visibility = View.GONE
         }
@@ -622,8 +575,8 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
         }
     }
 
-    // TransportClient.Listener
-    override fun onStatusChanged(snapshot: TransportClient.StatusSnapshot) {
+    // BluetoothBridgeClient.Listener
+    override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         renderConnectionStatus(snapshot)
     }
 
@@ -631,8 +584,12 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
         renderMacroStatus(status)
     }
 
-    override fun onPhoneCopied(phone: String) {
-        Toast.makeText(this, getString(R.string.toast_phone_copied, phone), Toast.LENGTH_SHORT).show()
+    override fun onSelectionCopied(text: String, normalized: Boolean) {
+        Toast.makeText(this, getString(R.string.toast_phone_copied, text), Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onMacrosSyncedFromDesktop(count: Int) {
+        reloadMacros()
     }
 
     override fun onCommandResult(command: String, ok: Boolean, message: String?) {
@@ -684,7 +641,7 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
                     getString(
                         R.string.macro_subtitle_steps,
                         macro.steps.size,
-                        formatDurationShort(macro.totalDelayMs()),
+                        formatDurationShort(macro.totalDelayMs(), this@MainActivity),
                     )
                 }
 
@@ -692,7 +649,7 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
                 switchOverlay.isChecked = macro.showOnOverlay
                 switchOverlay.setOnCheckedChangeListener { _, checked ->
                     val updated = MacroStorage.upsertMacro(this@MainActivity, macro.copy(showOnOverlay = checked))
-                    ActiveTransport.sendSyncMacros(updated)
+                    BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                 }
 
                 btnUp.isEnabled = position > 0
@@ -701,18 +658,18 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
                 btnDown.alpha = if (position < macros.lastIndex) 1f else 0.35f
 
                 btnRun.setOnClickListener {
-                    if (!ActiveTransport.lastStatus.isPairedWithExtension) {
+                    if (!BluetoothBridgeClient.lastStatus.isConnected) {
                         Toast.makeText(this@MainActivity, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
-                    ActiveTransport.sendRunMacro(macro)
+                    BluetoothBridgeClient.sendRunMacro(macro)
                 }
 
                 btnUp.setOnClickListener {
                     val pos = bindingAdapterPosition
                     if (pos > 0) {
                         val updated = MacroStorage.moveMacro(this@MainActivity, pos, pos - 1)
-                        ActiveTransport.sendSyncMacros(updated)
+                        BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                     }
                 }
 
@@ -720,13 +677,13 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
                     val pos = bindingAdapterPosition
                     if (pos in 0 until macros.lastIndex) {
                         val updated = MacroStorage.moveMacro(this@MainActivity, pos, pos + 1)
-                        ActiveTransport.sendSyncMacros(updated)
+                        BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                     }
                 }
 
                 btnDuplicate.setOnClickListener {
                     val updated = MacroStorage.duplicateMacro(this@MainActivity, macro.id)
-                    ActiveTransport.sendSyncMacros(updated)
+                    BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                     Toast.makeText(this@MainActivity, R.string.toast_macro_duplicated, Toast.LENGTH_SHORT).show()
                 }
 
@@ -742,7 +699,7 @@ class MainActivity : AppCompatActivity(), TransportClient.Listener {
                         .setMessage(getString(R.string.delete_macro_msg, macro.name))
                         .setPositiveButton(R.string.btn_delete) { _, _ ->
                             val updated = MacroStorage.deleteMacro(this@MainActivity, macro.id)
-                            ActiveTransport.sendSyncMacros(updated)
+                            BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                         }
                         .setNegativeButton(R.string.btn_cancel, null)
                         .show()

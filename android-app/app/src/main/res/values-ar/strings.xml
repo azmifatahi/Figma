@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ZolTool</string>
-    <string name="app_subtitle">لوحة تحكم كروم</string>
+    <string name="app_subtitle">لوحة تحكم عبر البلوتوث</string>
 
     <!-- Header & Theme/Locale -->
     <string name="lang_switch_label">EN</string>
@@ -10,7 +10,7 @@
     <string name="cd_minimize">تصغير اللوحة العائمة</string>
     <string name="cd_toggle_touchpad">إظهار أو إخفاء لوحة اللمس</string>
     <string name="cd_close_overlay">إغلاق اللوحة العائمة</string>
-    <string name="cd_sync_macros">مزامنة الماكرو مع كروم</string>
+    <string name="cd_sync_macros">مزامنة الماكرو مع اللابتوب</string>
     <string name="cd_open_overlay">توسيع لوحة التحكم العائمة</string>
     <string name="cd_run_macro">تشغيل الماكرو</string>
     <string name="cd_edit_macro">تعديل الماكرو</string>
@@ -22,26 +22,23 @@
     <string name="theme_dark">المظهر: الوضع الداكن</string>
     <string name="theme_light">المظهر: الوضع الفاتح</string>
 
-    <!-- Connection -->
-    <string name="section_connection">الاتصال بالجسر والاقتران</string>
-    <string name="conn_mode_wifi">Wi-Fi / WebSocket</string>
-    <string name="conn_mode_bluetooth">بلوتوث</string>
-    <string name="hint_bridge_url">رابط خادم WebSocket (مثال: ws://192.168.1.100:8765)</string>
-    <string name="bt_device_label">اللابتوب المقترن (بلوتوث SPP)</string>
+    <!-- Direct Bluetooth Connection -->
+    <string name="section_connection">الاقتران عبر البلوتوث (SPP مباشر)</string>
+    <string name="bt_device_label">اللابتوب المقترن (ZolTool Desktop)</string>
     <string name="bt_no_device_selected">لم يتم اختيار لابتوب مقترن</string>
     <string name="bt_btn_select_device">اختيار اللابتوب المقترن</string>
     <string name="bt_cd_refresh_devices">تحديث الأجهزة المقترنة بالبلوتوث</string>
     <string name="bt_dialog_title">اختيار اللابتوب المقترن</string>
-    <string name="bt_hint_setup">اقرن هاتفك باللابتوب أولاً من إعدادات البلوتوث، ثم شغّل bridge-server (بدون الحاجة إلى Wi-Fi).</string>
+    <string name="bt_hint_setup">اقرن هاتفك بلابتوب ويندوز من إعدادات البلوتوث، ثم افتح ZolTool Desktop وأدخل رمز PIN الظاهر (بدون Wi-Fi أو فتح منافذ).</string>
     <string name="bt_no_paired_devices">لا توجد أجهزة بلوتوث مقترنة. اقرن اللابتوب أولاً من إعدادات البلوتوث في الهاتف.</string>
     <string name="bt_devices_refreshed">تم العثور على %1$d جهاز مقترن</string>
     <string name="bt_perm_title">مطلوب إذن البلوتوث</string>
-    <string name="bt_perm_msg">اسمح لتطبيق ZolTool بالاتصال بأجهزة البلوتوث المقترنة القريبة حتى يتمكن من التحكم باللابتوب بدون Wi-Fi.</string>
+    <string name="bt_perm_msg">اسمح لتطبيق ZolTool بالاتصال بأجهزة البلوتوث المقترنة القريبة حتى يتمكن من التحكم ببرنامج ZolTool Desktop مباشرة بدون Wi-Fi.</string>
     <string name="bt_err_unsupported">البلوتوث غير مدعوم على هذا الجهاز</string>
     <string name="bt_err_permission">مطلوب إذن الاتصال بالبلوتوث</string>
     <string name="bt_err_disabled">فعّل البلوتوث أولاً للاتصال</string>
     <string name="bt_err_no_device">اختر اللابتوب المقترن أولاً</string>
-    <string name="bt_err_connect_failed">تعذر الاتصال عبر البلوتوث. تأكد من تشغيل bridge-server على منفذ SPP الوارد.</string>
+    <string name="bt_err_connect_failed">تعذر الاتصال عبر البلوتوث. تأكد من تشغيل ZolTool Desktop على اللابتوب.</string>
     <string name="bt_err_disconnected">انقطع اتصال البلوتوث. جارٍ إعادة الاتصال…</string>
     <string name="hint_pin">رمز الاقتران PIN (٤–٦ أرقام)</string>
     <string name="label_sensitivity">حساسية لوحة اللمس: %1$.1fx</string>
@@ -50,14 +47,14 @@
     <string name="status_disconnected">غير متصل</string>
     <string name="status_connecting">جارٍ الاتصال…</string>
     <string name="status_authenticating">جارٍ التحقق من الرمز…</string>
-    <string name="status_waiting_extension">متصل • بانتظار إضافة كروم</string>
-    <string name="status_paired">مقترن • %1$d إضافة كروم</string>
+    <string name="status_connected_desktop">متصل • %1$s</string>
     <string name="status_auth_error">رمز PIN غير صحيح</string>
+    <string name="status_rate_limited">محاولات خاطئة كثيرة. انتظر ٣٠ ثانية وأعد المحاولة.</string>
     <string name="status_error">خطأ في الاتصال</string>
-    <string name="err_invalid_url">أدخل رابطاً صحيحاً يبدأ بـ ws:// أو wss://</string>
     <string name="err_invalid_pin">يجب أن يتكون رمز PIN من ٤ إلى ٦ أرقام</string>
-    <string name="err_not_connected">اتصل بإضافة كروم أولاً</string>
-    <string name="toast_macros_synced">تمت مزامنة الماكرو مع كروم</string>
+    <string name="err_not_connected">اتصل ببرنامج ZolTool Desktop أولاً</string>
+    <string name="toast_macros_synced">جارٍ مزامنة الماكرو مع اللابتوب…</string>
+    <string name="toast_macros_synced_count">تمت مزامنة %1$d ماكرو</string>
     <string name="toast_phone_copied">تم النسخ: %1$s</string>
 
     <!-- Floating Overlay -->
@@ -69,22 +66,24 @@
     <string name="overlay_perm_msg">اسمح لتطبيق ZolTool بالظهور فوق التطبيقات الأخرى حتى تبقى لوحة التحكم العائمة مرئية أثناء استخدام تطبيق المكالمات.</string>
     <string name="btn_grant">فتح الإعدادات</string>
     <string name="btn_cancel">إلغاء</string>
+    <string name="btn_done">تم</string>
     <string name="notif_channel_name">لوحة التحكم العائمة</string>
     <string name="notif_channel_desc">يبقي لوحة التحكم العائمة لـ ZolTool نشطة في الخلفية.</string>
     <string name="notif_title">لوحة تحكم ZolTool نشطة</string>
-    <string name="notif_text_connected">مقترن مع كروم • اضغط للإعدادات</string>
-    <string name="notif_text_disconnected">بانتظار الاتصال • اضغط للإعدادات</string>
+    <string name="notif_text_connected">متصل عبر البلوتوث • اضغط للإعدادات</string>
+    <string name="notif_text_disconnected">بانتظار اللابتوب • اضغط للإعدادات</string>
     <string name="notif_action_stop">إيقاف</string>
 
     <!-- Overlay Buttons & Touchpad -->
     <string name="action_copy_num">نسخ الرقم</string>
-    <string name="action_details">التفاصيل</string>
-    <string name="action_call_tab">المكالمة</string>
+    <string name="action_paste">لصق</string>
+    <string name="action_switch_window">تبديل</string>
     <string name="touchpad_hint">تحريك • نقرة=يسار • 2x=يمين • إصبعان=تمرير</string>
     <string name="btn_left_click">L</string>
     <string name="btn_right_click">R</string>
     <string name="btn_stop">إيقاف</string>
     <string name="overlay_macro_running">%1$s (%2$d/%3$d)</string>
+    <string name="overlay_macro_countdown">%1$s (%2$d/%3$d) · %4$s</string>
     <string name="overlay_macro_done">تم: %1$s</string>
     <string name="overlay_macro_stopped">تم الإيقاف</string>
     <string name="overlay_macro_error">خطأ: %1$s</string>
@@ -94,11 +93,12 @@
     <string name="section_macros">الأزرار المخصصة والماكرو</string>
     <string name="btn_add_macro">إضافة ماكرو</string>
     <string name="macros_empty_title">لا توجد ماكرو مخصصة بعد</string>
-    <string name="macros_empty_desc">أنشئ أزراراً لإجراء واحد أو ماكرو نقرات متسلسلة متعددة الخطوات بمؤقت زمني وثبّتها مباشرة على اللوحة العائمة.</string>
+    <string name="macros_empty_desc">أنشئ أو سجّل ماكرو نقرات بمؤقت زمني على اللابتوب أو الهاتف. تتم مزامنة الماكرو تلقائياً مع اللوحة العائمة.</string>
     <string name="macro_subtitle_single">إجراء واحد</string>
     <string name="macro_subtitle_steps">%1$d خطوات • %2$s</string>
     <string name="label_show_overlay">العائمة</string>
     <string name="macro_running_banner">جارٍ التشغيل: %1$s (%2$d/%3$d)</string>
+    <string name="macro_running_countdown">%1$s (%2$d/%3$d) — التالية بعد %4$s</string>
     <string name="delete_macro_title">حذف الماكرو</string>
     <string name="delete_macro_msg">هل تريد حذف \"%1$s\"؟ لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="btn_delete">حذف</string>
@@ -112,6 +112,8 @@
     <string name="label_button_mode">الوضع</string>
     <string name="mode_single">إجراء واحد</string>
     <string name="mode_multi">ماكرو متعدد الخطوات</string>
+    <string name="btn_record_on_laptop">تسجيل من اللابتوب</string>
+    <string name="btn_pick_multi_on_laptop">تحديد نقاط</string>
     <string name="section_steps">الخطوات</string>
     <string name="btn_add_step">إضافة خطوة</string>
     <string name="btn_test_run">تجربة</string>
@@ -120,31 +122,44 @@
     <string name="hint_action_type">نوع الإجراء</string>
     <string name="hint_coord_x">X</string>
     <string name="hint_coord_y">Y</string>
-    <string name="btn_pick_point">التقاط من اللابتوب</string>
-    <string name="hint_selector">مُحدّد CSS (بديل اختياري)</string>
-    <string name="hint_text_value">النص للكتابة أو اللصق</string>
+    <string name="btn_pick_point">تحديد نقطة من اللابتوب</string>
+    <string name="hint_text_value">النص للكتابة أو اللصق (اختياري للصق)</string>
+    <string name="hint_hotkey_value">اختصار (مثال: alt+tab, ctrl+c, enter)</string>
     <string name="hint_scroll_dx">التمرير dX</string>
     <string name="hint_scroll_dy">التمرير dY (+أسفل / -أعلى)</string>
-    <string name="hint_delay_seconds">التأخير قبل الخطوة (بالثواني)</string>
-    <string name="picking_banner">انقر على أي نقطة في تبويب كروم على اللابتوب للخطوة %1$d…</string>
+    <string name="label_delay_before_step">التأخير قبل الخطوة</string>
+    <string name="hint_delay_minutes">الدقائق</string>
+    <string name="hint_delay_seconds">الثواني</string>
+    <string name="picking_banner">انقر على أي نقطة على شاشة اللابتوب للخطوة %1$d…</string>
+    <string name="picking_multi_banner">جارٍ تحديد النقاط على اللابتوب • %1$d نقطة</string>
+    <string name="recording_banner">جارٍ التسجيل على اللابتوب • %1$d نقرة</string>
     <string name="toast_coord_picked">تم التقاط (%1$d, %2$d) للخطوة %3$d</string>
     <string name="toast_picker_cancelled">تم إلغاء التقاط الإحداثيات</string>
+    <string name="toast_recording_cancelled">تم إلغاء التسجيل</string>
+    <string name="toast_recording_empty">لم يتم تسجيل أي نقرات</string>
+    <string name="toast_recording_imported">تم استيراد %1$d خطوة من اللابتوب</string>
     <string name="err_macro_name_required">يرجى إدخال اسم للزر</string>
     <string name="err_macro_steps_required">أضف خطوة واحدة على الأقل</string>
     <string name="toast_macro_saved">تم حفظ الماكرو ومزامنته</string>
     <string name="toast_macro_duplicated">تم تكرار الماكرو</string>
     <string name="total_delay_label">إجمالي التأخير: %1$s</string>
 
+    <!-- Duration Formatting -->
+    <string name="dur_zero">0 ث</string>
+    <string name="dur_min">%1$d د</string>
+    <string name="dur_sec">%1$s ث</string>
+    <string name="dur_min_sec">%1$d د %2$s ث</string>
+
     <!-- Action Type Labels -->
-    <string name="act_click">نقرة (X, Y / مُحدّد)</string>
-    <string name="act_double_click">نقرة مزدوجة</string>
-    <string name="act_right_click">نقرة يمين</string>
-    <string name="act_paste_clipboard">لصق من الحافظة</string>
-    <string name="act_scroll">تمرير</string>
+    <string name="act_click">نقرة يسار (X, Y)</string>
+    <string name="act_double_click">نقرة مزدوجة (X, Y)</string>
+    <string name="act_right_click">نقرة يمين (X, Y)</string>
+    <string name="act_wait">انتظار فقط</string>
+    <string name="act_copy_selection">نسخ المحدد (Ctrl+C + تنسيق)</string>
+    <string name="act_paste_text">لصق الحافظة / نص (Ctrl+V)</string>
     <string name="act_type_text">كتابة نص</string>
-    <string name="act_copy_phone">نسخ الرقم (تبويب المكالمة)</string>
-    <string name="act_open_details">فتح تفاصيل العميل</string>
-    <string name="act_back_to_call">العودة لتبويب المكالمة</string>
+    <string name="act_hotkey">اختصار لوحة مفاتيح</string>
+    <string name="act_scroll">تمرير الماوس</string>
 
     <!-- Updates -->
     <string name="section_updates">التحديثات (GitHub OTA)</string>

@@ -1,0 +1,858 @@
+"""OS-level DPI-aware input automation, clipboard phone normalization, and macro runner."""
+
+from __future__ import annotations
+
+import ctypes
+import re
+import sys
+import threading
+import time
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from macro_storage import CustomMacro, MacroStep
+
+# Matches phone-like strings with ASCII, Arabic-Indic, or Extended Arabic-Indic digits.
+_ARABIC_INDIC_TRANS = str.maketrans(
+    "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹",
+    "01234567890123456789",
+)
+_BIDI_CONTROL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+_PHONE_CANDIDATE_RE = re.compile(r"^\s*(?:\+|00)?[\d\s().\-/]{7,24}\s*$")
+_PHONE_EXTRACT_RE = re.compile(r"(?:\+|00)?\d[\d\s().\-]{6,18}\d")
+
+# Windows Virtual-Key codes for common shortcuts.
+VK_MAP: Dict[str, int] = {
+    "backspace": 0x08,
+    "bs": 0x08,
+    "tab": 0x09,
+    "enter": 0x0D,
+    "return": 0x0D,
+    "shift": 0x10,
+    "ctrl": 0x11,
+    "control": 0x11,
+    "alt": 0x12,
+    "menu": 0x12,
+    "pause": 0x13,
+    "capslock": 0x14,
+    "esc": 0x1B,
+    "escape": 0x1B,
+    "space": 0x20,
+    "pageup": 0x21,
+    "pgup": 0x21,
+    "pagedown": 0x22,
+    "pgdn": 0x22,
+    "end": 0x23,
+    "home": 0x24,
+    "left": 0x25,
+    "up": 0x26,
+    "right": 0x27,
+    "down": 0x28,
+    "printscreen": 0x2C,
+    "insert": 0x2D,
+    "ins": 0x2D,
+    "delete": 0x2E,
+    "del": 0x2E,
+    "win": 0x5B,
+    "lwin": 0x5B,
+    "super": 0x5B,
+    "meta": 0x5B,
+    "cmd": 0x5B,
+    **{f"f{i}": 0x6F + i for i in range(1, 25)},
+    **{chr(c): c for c in range(ord("0"), ord("9") + 1)},
+    **{chr(c).lower(): c for c in range(ord("A"), ord("Z") + 1)},
+    ";": 0xBA,
+    "=": 0xBB,
+    ",": 0xBC,
+    "-": 0xBD,
+    ".": 0xBE,
+    "/": 0xBF,
+    "`": 0xC0,
+    "[": 0xDB,
+    "\\": 0xDC,
+    "]": 0xDD,
+    "'": 0xDE,
+}
+
+EXTENDED_VKS = {
+    0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28,
+    0x2C, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D,
+}
+
+VK_ESCAPE = 0x1B
+
+
+def to_ascii_digits(text: str | None) -> str:
+    """Convert Arabic-Indic and Persian digits to ASCII 0-9."""
+    return str(text or "").translate(_ARABIC_INDIC_TRANS)
+
+
+def normalize_phone_number(raw: str | None, country_code: str = "249") -> str:
+    """Normalize a Sudanese/Arabic/international phone number string.
+
+    Converts Arabic-Indic digits to ASCII, strips BiDi controls and punctuation,
+    and rewrites leading +<code>, 00<code>, or bare <code> (when length fits) to 0.
+    Returns empty string if fewer than 7 digits remain.
+    """
+    cc = re.sub(r"\D", "", str(country_code or "249"))
+    cleaned = _BIDI_CONTROL_RE.sub("", to_ascii_digits(raw)).strip()
+    if not cleaned:
+        return ""
+
+    has_plus = cleaned.startswith("+")
+    digits = re.sub(r"\D", "", cleaned)
+    if len(digits) < 7:
+        return ""
+
+    if cc:
+        if has_plus and digits.startswith(cc):
+            rest = digits[len(cc):]
+            return rest if rest.startswith("0") else f"0{rest}"
+        if digits.startswith(f"00{cc}"):
+            rest = digits[len(cc) + 2:]
+            return rest if rest.startswith("0") else f"0{rest}"
+        if digits.startswith(cc) and (len(cc) + 8) <= len(digits) <= (len(cc) + 11):
+            rest = digits[len(cc):]
+            return rest if rest.startswith("0") else f"0{rest}"
+
+    return f"+{digits}" if has_plus else digits
+
+
+def normalize_clipboard_text(raw: str | None, country_code: str = "249") -> Tuple[str, bool]:
+    """Normalize copied text if it represents a phone number; otherwise preserve it unchanged."""
+    text = str(raw or "")
+    stripped = _BIDI_CONTROL_RE.sub("", to_ascii_digits(text)).strip()
+    if not stripped:
+        return "", False
+
+    if _PHONE_CANDIDATE_RE.fullmatch(stripped):
+        normalized = normalize_phone_number(stripped, country_code=country_code)
+        if normalized:
+            return normalized, True
+
+    # Also allow short labels containing a single phone number like "tel:+249912345678".
+    if stripped.lower().startswith("tel:"):
+        normalized = normalize_phone_number(stripped[4:], country_code=country_code)
+        if normalized:
+            return normalized, True
+
+    return text.strip(), False
+
+
+def extract_first_phone(text: str | None, country_code: str = "249") -> str:
+    """Extract and normalize the first phone-like sequence found inside arbitrary text."""
+    ascii_text = _BIDI_CONTROL_RE.sub("", to_ascii_digits(text))
+    for match in _PHONE_EXTRACT_RE.finditer(ascii_text):
+        normalized = normalize_phone_number(match.group(0), country_code=country_code)
+        if len(re.sub(r"\D", "", normalized)) >= 8:
+            return normalized
+    return ""
+
+
+def parse_hotkey(spec: str | Sequence[str] | None) -> List[str]:
+    """Parse a hotkey string ('ctrl+shift+tab') or sequence into normalized key names."""
+    if spec is None:
+        return []
+    if isinstance(spec, str):
+        raw_parts = [p.strip().lower() for p in re.split(r"[+,\s]+", spec) if p.strip()]
+    else:
+        raw_parts = [str(p).strip().lower() for p in spec if str(p).strip()]
+    return [part for part in raw_parts if part in VK_MAP]
+
+
+def compute_absolute_coords(
+    x: int,
+    y: int,
+    vx: int,
+    vy: int,
+    vw: int,
+    vh: int,
+) -> Tuple[int, int]:
+    """Map physical virtual-desktop pixel (x, y) to Win32 SendInput 0..65535 range."""
+    span_x = max(1, int(vw) - 1)
+    span_y = max(1, int(vh) - 1)
+    nx = int(round((int(x) - int(vx)) * 65535.0 / span_x))
+    ny = int(round((int(y) - int(vy)) * 65535.0 / span_y))
+    return max(0, min(65535, nx)), max(0, min(65535, ny))
+
+
+def sleep_interruptible(
+    delay_ms: int,
+    stop_event: threading.Event,
+    on_tick: Optional[Callable[[int], None]] = None,
+    poll_interval_ms: int = 25,
+    tick_interval_ms: int = 1000,
+    is_aborted: Optional[Callable[[], bool]] = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    monotonic_fn: Callable[[], float] = time.monotonic,
+) -> bool:
+    """Sleep for delay_ms while checking stop_event/is_aborted.
+
+    Returns True if completed without interruption, False if aborted early.
+    """
+    total_ms = max(0, int(delay_ms))
+    if total_ms == 0:
+        if stop_event.is_set() or (is_aborted is not None and is_aborted()):
+            return False
+        return True
+
+    deadline = monotonic_fn() + (total_ms / 1000.0)
+    poll_s = max(0.005, poll_interval_ms / 1000.0)
+    tick_s = max(0.05, tick_interval_ms / 1000.0)
+    next_tick = monotonic_fn()
+
+    while True:
+        if stop_event.is_set() or (is_aborted is not None and is_aborted()):
+            return False
+        now = monotonic_fn()
+        remaining_s = deadline - now
+        if remaining_s <= 0:
+            return True
+        if on_tick is not None and now >= next_tick:
+            on_tick(max(0, int(round(remaining_s * 1000.0))))
+            next_tick = now + tick_s
+        step_s = min(poll_s, remaining_s)
+        if on_tick is not None and next_tick > now:
+            step_s = min(step_s, max(0.005, next_tick - now))
+        sleep_fn(step_s)
+
+
+def enable_dpi_awareness() -> None:
+    """Enable Per-Monitor V2 DPI awareness on Windows for exact physical screen coordinates."""
+    if sys.platform != "win32":
+        return
+    try:
+        user32 = ctypes.windll.user32
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+        user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+        user32.SetProcessDpiAwarenessContext.restype = ctypes.c_bool
+        if user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+            return
+    except Exception:
+        pass
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        return
+    except Exception:
+        pass
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
+class InputBackend(ABC):
+    """Abstract OS input & clipboard backend (implemented for Win32 SendInput + Null fallback)."""
+
+    @abstractmethod
+    def get_cursor_pos(self) -> Tuple[int, int]:
+        ...
+
+    @abstractmethod
+    def get_virtual_screen_rect(self) -> Tuple[int, int, int, int]:
+        ...
+
+    @abstractmethod
+    def move_relative(self, dx: int, dy: int) -> None:
+        ...
+
+    @abstractmethod
+    def move_absolute(self, x: int, y: int) -> None:
+        ...
+
+    @abstractmethod
+    def click(self, button: str = "left", double: bool = False) -> None:
+        ...
+
+    @abstractmethod
+    def scroll(self, dx: int = 0, dy: int = 0) -> None:
+        ...
+
+    @abstractmethod
+    def hotkey(self, keys: Sequence[str]) -> None:
+        ...
+
+    @abstractmethod
+    def type_text(self, text: str) -> None:
+        ...
+
+    @abstractmethod
+    def get_clipboard(self) -> str:
+        ...
+
+    @abstractmethod
+    def set_clipboard(self, text: str) -> None:
+        ...
+
+    def is_escape_pressed(self) -> bool:
+        return False
+
+
+class NullInputBackend(InputBackend):
+    """Safe no-op backend used on non-Windows platforms or in headless tests."""
+
+    def __init__(self, width: int = 1920, height: int = 1080) -> None:
+        self.cursor_x = 0
+        self.cursor_y = 0
+        self.width = width
+        self.height = height
+        self.clipboard = ""
+        self.events: List[Tuple[object, ...]] = []
+        self.escape_pressed = False
+
+    def get_cursor_pos(self) -> Tuple[int, int]:
+        return self.cursor_x, self.cursor_y
+
+    def get_virtual_screen_rect(self) -> Tuple[int, int, int, int]:
+        return 0, 0, self.width, self.height
+
+    def move_relative(self, dx: int, dy: int) -> None:
+        self.cursor_x += int(dx)
+        self.cursor_y += int(dy)
+        self.events.append(("move_rel", int(dx), int(dy)))
+
+    def move_absolute(self, x: int, y: int) -> None:
+        self.cursor_x = int(x)
+        self.cursor_y = int(y)
+        self.events.append(("move_abs", int(x), int(y)))
+
+    def click(self, button: str = "left", double: bool = False) -> None:
+        self.events.append(("click", button, bool(double)))
+
+    def scroll(self, dx: int = 0, dy: int = 0) -> None:
+        self.events.append(("scroll", int(dx), int(dy)))
+
+    def hotkey(self, keys: Sequence[str]) -> None:
+        self.events.append(("hotkey", list(keys)))
+
+    def type_text(self, text: str) -> None:
+        self.events.append(("type_text", str(text)))
+
+    def get_clipboard(self) -> str:
+        return self.clipboard
+
+    def set_clipboard(self, text: str) -> None:
+        self.clipboard = str(text)
+        self.events.append(("set_clipboard", str(text)))
+
+    def is_escape_pressed(self) -> bool:
+        return self.escape_pressed
+
+
+class _POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+class _MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", ctypes.c_long),
+        ("dy", ctypes.c_long),
+        ("mouseData", ctypes.c_uint32),
+        ("dwFlags", ctypes.c_uint32),
+        ("time", ctypes.c_uint32),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", ctypes.c_uint16),
+        ("wScan", ctypes.c_uint16),
+        ("dwFlags", ctypes.c_uint32),
+        ("time", ctypes.c_uint32),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [
+        ("uMsg", ctypes.c_uint32),
+        ("wParamL", ctypes.c_uint16),
+        ("wParamH", ctypes.c_uint16),
+    ]
+
+
+class _INPUT_UNION(ctypes.Union):
+    _fields_ = [
+        ("mi", _MOUSEINPUT),
+        ("ki", _KEYBDINPUT),
+        ("hi", _HARDWAREINPUT),
+    ]
+
+
+class _INPUT(ctypes.Structure):
+    _anonymous_ = ("_union",)
+    _fields_ = [
+        ("type", ctypes.c_uint32),
+        ("_union", _INPUT_UNION),
+    ]
+
+
+class WindowsSendInputBackend(InputBackend):
+    """Direct user32.dll SendInput backend (DPI-aware, multi-monitor, Unicode-safe)."""
+
+    INPUT_MOUSE = 0
+    INPUT_KEYBOARD = 1
+
+    MOUSEEVENTF_MOVE = 0x0001
+    MOUSEEVENTF_LEFTDOWN = 0x0002
+    MOUSEEVENTF_LEFTUP = 0x0004
+    MOUSEEVENTF_RIGHTDOWN = 0x0008
+    MOUSEEVENTF_RIGHTUP = 0x0010
+    MOUSEEVENTF_MIDDLEDOWN = 0x0020
+    MOUSEEVENTF_MIDDLEUP = 0x0040
+    MOUSEEVENTF_WHEEL = 0x0800
+    MOUSEEVENTF_HWHEEL = 0x01000
+    MOUSEEVENTF_VIRTUALDESK = 0x4000
+    MOUSEEVENTF_ABSOLUTE = 0x8000
+
+    KEYEVENTF_EXTENDEDKEY = 0x0001
+    KEYEVENTF_KEYUP = 0x0002
+    KEYEVENTF_UNICODE = 0x0004
+
+    SM_XVIRTUALSCREEN = 76
+    SM_YVIRTUALSCREEN = 77
+    SM_CXVIRTUALSCREEN = 78
+    SM_CYVIRTUALSCREEN = 79
+
+    def __init__(self) -> None:
+        if sys.platform != "win32":
+            raise RuntimeError("WindowsSendInputBackend is only supported on Windows")
+        enable_dpi_awareness()
+        self._user32 = ctypes.windll.user32
+        self._user32.SendInput.argtypes = [ctypes.c_uint, ctypes.POINTER(_INPUT), ctypes.c_int]
+        self._user32.SendInput.restype = ctypes.c_uint
+
+    def _send_inputs(self, items: List[_INPUT]) -> None:
+        if not items:
+            return
+        arr = (_INPUT * len(items))(*items)
+        self._user32.SendInput(len(items), arr, ctypes.sizeof(_INPUT))
+
+    def get_cursor_pos(self) -> Tuple[int, int]:
+        pt = _POINT()
+        if self._user32.GetCursorPos(ctypes.byref(pt)):
+            return int(pt.x), int(pt.y)
+        return 0, 0
+
+    def get_virtual_screen_rect(self) -> Tuple[int, int, int, int]:
+        vx = int(self._user32.GetSystemMetrics(self.SM_XVIRTUALSCREEN))
+        vy = int(self._user32.GetSystemMetrics(self.SM_YVIRTUALSCREEN))
+        vw = int(self._user32.GetSystemMetrics(self.SM_CXVIRTUALSCREEN)) or 1920
+        vh = int(self._user32.GetSystemMetrics(self.SM_CYVIRTUALSCREEN)) or 1080
+        return vx, vy, vw, vh
+
+    def move_relative(self, dx: int, dy: int) -> None:
+        if dx == 0 and dy == 0:
+            return
+        inp = _INPUT(
+            type=self.INPUT_MOUSE,
+            mi=_MOUSEINPUT(dx=int(dx), dy=int(dy), dwFlags=self.MOUSEEVENTF_MOVE),
+        )
+        self._send_inputs([inp])
+
+    def move_absolute(self, x: int, y: int) -> None:
+        vx, vy, vw, vh = self.get_virtual_screen_rect()
+        nx, ny = compute_absolute_coords(x, y, vx, vy, vw, vh)
+        flags = self.MOUSEEVENTF_MOVE | self.MOUSEEVENTF_ABSOLUTE | self.MOUSEEVENTF_VIRTUALDESK
+        inp = _INPUT(type=self.INPUT_MOUSE, mi=_MOUSEINPUT(dx=nx, dy=ny, dwFlags=flags))
+        self._send_inputs([inp])
+        # Also call SetCursorPos to ensure exact pixel placement on fractional DPI scaling.
+        self._user32.SetCursorPos(int(x), int(y))
+
+    def click(self, button: str = "left", double: bool = False) -> None:
+        btn = str(button or "left").lower()
+        if btn == "right":
+            down_f, up_f = self.MOUSEEVENTF_RIGHTDOWN, self.MOUSEEVENTF_RIGHTUP
+        elif btn == "middle":
+            down_f, up_f = self.MOUSEEVENTF_MIDDLEDOWN, self.MOUSEEVENTF_MIDDLEUP
+        else:
+            down_f, up_f = self.MOUSEEVENTF_LEFTDOWN, self.MOUSEEVENTF_LEFTUP
+
+        count = 2 if double else 1
+        for i in range(count):
+            self._send_inputs([
+                _INPUT(type=self.INPUT_MOUSE, mi=_MOUSEINPUT(dwFlags=down_f)),
+                _INPUT(type=self.INPUT_MOUSE, mi=_MOUSEINPUT(dwFlags=up_f)),
+            ])
+            if i == 0 and count == 2:
+                time.sleep(0.04)
+
+    def scroll(self, dx: int = 0, dy: int = 0) -> None:
+        events: List[_INPUT] = []
+        # Android sends positive dy for "scroll down"; Win32 WHEEL_DELTA negative scrolls down.
+        if dy != 0:
+            delta_y = max(-1200, min(1200, int(round(-dy))))
+            if delta_y == 0:
+                delta_y = -120 if dy > 0 else 120
+            events.append(
+                _INPUT(
+                    type=self.INPUT_MOUSE,
+                    mi=_MOUSEINPUT(mouseData=ctypes.c_uint32(delta_y).value, dwFlags=self.MOUSEEVENTF_WHEEL),
+                )
+            )
+        if dx != 0:
+            delta_x = max(-1200, min(1200, int(round(dx))))
+            if delta_x == 0:
+                delta_x = 120 if dx > 0 else -120
+            events.append(
+                _INPUT(
+                    type=self.INPUT_MOUSE,
+                    mi=_MOUSEINPUT(mouseData=ctypes.c_uint32(delta_x).value, dwFlags=self.MOUSEEVENTF_HWHEEL),
+                )
+            )
+        self._send_inputs(events)
+
+    def hotkey(self, keys: Sequence[str]) -> None:
+        vks = [VK_MAP[k] for k in keys if k in VK_MAP]
+        if not vks:
+            return
+        down_events: List[_INPUT] = []
+        up_events: List[_INPUT] = []
+        for vk in vks:
+            ext = self.KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0
+            down_events.append(_INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=vk, dwFlags=ext)))
+        for vk in reversed(vks):
+            ext = self.KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0
+            up_events.append(
+                _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=vk, dwFlags=ext | self.KEYEVENTF_KEYUP))
+            )
+        self._send_inputs(down_events)
+        time.sleep(0.025)
+        self._send_inputs(up_events)
+
+    def type_text(self, text: str) -> None:
+        if not text:
+            return
+        encoded = str(text).replace("\r\n", "\n").encode("utf-16-le")
+        units = [int.from_bytes(encoded[i:i + 2], "little") for i in range(0, len(encoded), 2)]
+        batch: List[_INPUT] = []
+        for code_unit in units:
+            if code_unit == 0x000A:  # newline -> Enter
+                batch.append(_INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x0D)))
+                batch.append(_INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x0D, dwFlags=self.KEYEVENTF_KEYUP)))
+            else:
+                batch.append(
+                    _INPUT(
+                        type=self.INPUT_KEYBOARD,
+                        ki=_KEYBDINPUT(wScan=code_unit, dwFlags=self.KEYEVENTF_UNICODE),
+                    )
+                )
+                batch.append(
+                    _INPUT(
+                        type=self.INPUT_KEYBOARD,
+                        ki=_KEYBDINPUT(wScan=code_unit, dwFlags=self.KEYEVENTF_UNICODE | self.KEYEVENTF_KEYUP),
+                    )
+                )
+        self._send_inputs(batch)
+
+    def get_clipboard(self) -> str:
+        try:
+            import pyperclip  # type: ignore
+
+            val = pyperclip.paste()
+            return "" if val is None else str(val)
+        except Exception:
+            return ""
+
+    def set_clipboard(self, text: str) -> None:
+        try:
+            import pyperclip  # type: ignore
+
+            pyperclip.copy(str(text))
+        except Exception:
+            pass
+
+    def is_escape_pressed(self) -> bool:
+        try:
+            return bool(self._user32.GetAsyncKeyState(VK_ESCAPE) & 0x8000)
+        except Exception:
+            return False
+
+
+def create_default_backend() -> InputBackend:
+    if sys.platform == "win32":
+        return WindowsSendInputBackend()
+    return NullInputBackend()
+
+
+@dataclass
+class MacroRunStatus:
+    macro_id: str
+    name: str
+    status: str  # running | completed | stopped | error
+    step_index: int
+    total_steps: int
+    next_delay_ms: int = 0
+    message: str = ""
+
+    def to_wire_dict(self) -> Dict[str, object]:
+        return {
+            "type": "MACRO_STATUS",
+            "macroId": self.macro_id,
+            "name": self.name,
+            "status": self.status,
+            "stepIndex": self.step_index,
+            "totalSteps": self.total_steps,
+            "nextDelayMs": max(0, int(self.next_delay_ms)),
+            "message": self.message,
+        }
+
+
+class ScreenAutomator:
+    """High-level input & macro executor with interruptible delays and Esc/remote abort."""
+
+    def __init__(
+        self,
+        backend: Optional[InputBackend] = None,
+        country_code: str = "249",
+        normalize_phone: bool = True,
+        sleep_fn: Callable[[float], None] = time.sleep,
+        monotonic_fn: Callable[[], float] = time.monotonic,
+        poll_interval_ms: int = 25,
+        tick_interval_ms: int = 1000,
+    ) -> None:
+        self.backend = backend if backend is not None else create_default_backend()
+        self.country_code = country_code
+        self.normalize_phone = normalize_phone
+        self._sleep_fn = sleep_fn
+        self._monotonic_fn = monotonic_fn
+        self._poll_interval_ms = poll_interval_ms
+        self._tick_interval_ms = tick_interval_ms
+
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._worker: Optional[threading.Thread] = None
+        self._running = False
+
+    @property
+    def is_running(self) -> bool:
+        return self._running
+
+    def get_cursor_pos(self) -> Tuple[int, int]:
+        return self.backend.get_cursor_pos()
+
+    def get_screen_size(self) -> Tuple[int, int]:
+        _, _, w, h = self.backend.get_virtual_screen_rect()
+        return w, h
+
+    def move_mouse(self, dx: int, dy: int, sensitivity: float = 1.0) -> None:
+        factor = max(0.1, float(sensitivity))
+        mx = int(round(int(dx) * factor))
+        my = int(round(int(dy) * factor))
+        if mx != 0 or my != 0:
+            self.backend.move_relative(mx, my)
+
+    def click(self, button: str = "left", double: bool = False, x: Optional[int] = None, y: Optional[int] = None) -> None:
+        if x is not None and y is not None:
+            self.backend.move_absolute(int(x), int(y))
+        self.backend.click(button=button, double=double)
+
+    def scroll(self, dx: int = 0, dy: int = 0, x: Optional[int] = None, y: Optional[int] = None) -> None:
+        if x is not None and y is not None:
+            self.backend.move_absolute(int(x), int(y))
+        self.backend.scroll(dx=int(dx), dy=int(dy))
+
+    def copy_selection(
+        self,
+        country_code: Optional[str] = None,
+        normalize_phone: Optional[bool] = None,
+        wait_timeout_s: float = 0.30,
+    ) -> Dict[str, object]:
+        cc = self.country_code if country_code is None else country_code
+        do_norm = self.normalize_phone if normalize_phone is None else normalize_phone
+
+        previous = self.backend.get_clipboard()
+        self.backend.hotkey(["ctrl", "c"])
+
+        copied = previous
+        deadline = self._monotonic_fn() + max(0.0, wait_timeout_s)
+        while self._monotonic_fn() < deadline:
+            current = self.backend.get_clipboard()
+            if current != previous and current != "":
+                copied = current
+                break
+            self._sleep_fn(0.03)
+
+        if not copied.strip():
+            return {"ok": False, "text": "", "phone": "", "raw": "", "normalized": False}
+
+        if do_norm:
+            out_text, was_norm = normalize_clipboard_text(copied, country_code=cc)
+            if was_norm and out_text != copied:
+                self.backend.set_clipboard(out_text)
+        else:
+            out_text, was_norm = copied.strip(), False
+
+        phone = out_text if was_norm else extract_first_phone(out_text, country_code=cc)
+        return {
+            "ok": True,
+            "text": out_text,
+            "phone": phone,
+            "raw": copied,
+            "normalized": was_norm,
+        }
+
+    def paste_text(self, text: Optional[str] = None) -> None:
+        if text is not None and str(text) != "":
+            self.backend.set_clipboard(str(text))
+            self._sleep_fn(0.02)
+        self.backend.hotkey(["ctrl", "v"])
+
+    def type_text(self, text: str) -> None:
+        if text:
+            self.backend.type_text(str(text))
+
+    def hotkey(self, keys: str | Sequence[str]) -> List[str]:
+        parsed = parse_hotkey(keys)
+        if parsed:
+            self.backend.hotkey(parsed)
+        return parsed
+
+    def execute_step(self, step: MacroStep) -> None:
+        action = step.type.upper()
+        has_coords = (step.x != 0 or step.y != 0)
+
+        if action in ("CLICK", "LEFT_CLICK"):
+            self.click("left", double=False, x=step.x if has_coords else None, y=step.y if has_coords else None)
+        elif action == "DOUBLE_CLICK":
+            self.click("left", double=True, x=step.x if has_coords else None, y=step.y if has_coords else None)
+        elif action == "RIGHT_CLICK":
+            self.click("right", double=False, x=step.x if has_coords else None, y=step.y if has_coords else None)
+        elif action == "WAIT":
+            return
+        elif action in ("COPY_SELECTION", "COPY_PHONE"):
+            if has_coords:
+                self.click("left", double=False, x=step.x, y=step.y)
+                self._sleep_fn(0.03)
+            self.copy_selection()
+        elif action in ("PASTE_TEXT", "PASTE_CLIPBOARD"):
+            if has_coords:
+                self.click("left", double=False, x=step.x, y=step.y)
+                self._sleep_fn(0.03)
+            self.paste_text(step.text if step.text else None)
+        elif action == "TYPE_TEXT":
+            if has_coords:
+                self.click("left", double=False, x=step.x, y=step.y)
+                self._sleep_fn(0.03)
+            self.type_text(step.text)
+        elif action == "HOTKEY":
+            if has_coords:
+                self.click("left", double=False, x=step.x, y=step.y)
+                self._sleep_fn(0.02)
+            spec: str | Sequence[str] = step.keys if step.keys else step.text
+            self.hotkey(spec)
+        elif action == "SCROLL":
+            self.scroll(
+                dx=step.scroll_dx,
+                dy=step.scroll_dy,
+                x=step.x if has_coords else None,
+                y=step.y if has_coords else None,
+            )
+
+    def stop_macro(self) -> None:
+        self._stop_event.set()
+        worker = None
+        with self._lock:
+            worker = self._worker
+        if worker is not None and worker.is_alive() and worker is not threading.current_thread():
+            worker.join(timeout=1.5)
+
+    def run_macro(
+        self,
+        macro: CustomMacro,
+        on_status: Optional[Callable[[MacroRunStatus], None]] = None,
+        blocking: bool = False,
+    ) -> Optional[MacroRunStatus]:
+        self.stop_macro()
+        with self._lock:
+            stop_event = threading.Event()
+            self._stop_event = stop_event
+            self._running = True
+
+        if blocking:
+            return self._execute_macro_loop(macro, stop_event, on_status)
+
+        worker = threading.Thread(
+            target=self._execute_macro_loop,
+            args=(macro, stop_event, on_status),
+            name=f"zoltool-macro-{macro.id[:8]}",
+            daemon=True,
+        )
+        with self._lock:
+            self._worker = worker
+        worker.start()
+        return None
+
+    def _emit(
+        self,
+        callback: Optional[Callable[[MacroRunStatus], None]],
+        status: MacroRunStatus,
+    ) -> MacroRunStatus:
+        if callback is not None:
+            try:
+                callback(status)
+            except Exception:
+                pass
+        return status
+
+    def _execute_macro_loop(
+        self,
+        macro: CustomMacro,
+        stop_event: threading.Event,
+        on_status: Optional[Callable[[MacroRunStatus], None]],
+    ) -> MacroRunStatus:
+        total = len(macro.steps)
+        try:
+            for idx, step in enumerate(macro.steps, start=1):
+                if stop_event.is_set() or self.backend.is_escape_pressed():
+                    return self._emit(
+                        on_status,
+                        MacroRunStatus(macro.id, macro.name, "stopped", idx, total, 0, "Stopped"),
+                    )
+
+                delay_ms = max(0, int(step.delay_ms))
+                if delay_ms > 0:
+                    def _on_tick(rem_ms: int, _idx: int = idx) -> None:
+                        self._emit(
+                            on_status,
+                            MacroRunStatus(macro.id, macro.name, "running", _idx, total, rem_ms, "Waiting"),
+                        )
+
+                    completed = sleep_interruptible(
+                        delay_ms,
+                        stop_event=stop_event,
+                        on_tick=_on_tick,
+                        poll_interval_ms=self._poll_interval_ms,
+                        tick_interval_ms=self._tick_interval_ms,
+                        is_aborted=self.backend.is_escape_pressed,
+                        sleep_fn=self._sleep_fn,
+                        monotonic_fn=self._monotonic_fn,
+                    )
+                    if not completed:
+                        return self._emit(
+                            on_status,
+                            MacroRunStatus(macro.id, macro.name, "stopped", idx, total, 0, "Stopped"),
+                        )
+
+                self._emit(
+                    on_status,
+                    MacroRunStatus(macro.id, macro.name, "running", idx, total, 0, step.type),
+                )
+                self.execute_step(step)
+
+            return self._emit(
+                on_status,
+                MacroRunStatus(macro.id, macro.name, "completed", total, total, 0, "Completed"),
+            )
+        except Exception as exc:
+            return self._emit(
+                on_status,
+                MacroRunStatus(macro.id, macro.name, "error", 0, total, 0, str(exc)),
+            )
+        finally:
+            with self._lock:
+                if self._stop_event is stop_event:
+                    self._running = False
+                    self._worker = None
