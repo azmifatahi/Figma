@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Scale 128x128 emblem cleanly inside Android adaptive icon 66dp safe zone -->
+    <group
+        android:scaleX="0.56"
+        android:scaleY="0.56"
+        android:translateX="18.16"
+        android:translateY="18.16">
+
+        <!-- Touch ripple arcs around click origin (36, 36) -->
+        <path
+            android:pathData="M21,51 A21.2,21.2 0 1,1 51,21"
+            android:strokeAlpha="0.52"
+            android:strokeColor="#A5F3FC"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.4" />
+        <path
+            android:pathData="M27,45 A12.7,12.7 0 1,1 45,27"
+            android:strokeAlpha="0.86"
+            android:strokeColor="#67E8F9"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.4" />
+        <path
+            android:fillColor="#ECFEFF"
+            android:pathData="M36,31.8 A4.2,4.2 0 1,1 35.99,31.8 Z" />
+
+        <!-- Wireless link pulse arcs -->
+        <path
+            android:pathData="M75,28 A24,24 0 0,1 99,52"
+            android:strokeAlpha="0.95"
+            android:strokeColor="#A5F3FC"
+            android:strokeLineCap="round"
+            android:strokeWidth="5.8" />
+        <path
+            android:pathData="M75,16 A36,36 0 0,1 111,52"
+            android:strokeAlpha="0.62"
+            android:strokeColor="#67E8F9"
+            android:strokeLineCap="round"
+            android:strokeWidth="5.0" />
+
+        <!-- Soft shadow beneath cursor -->
+        <path
+            android:fillAlpha="0.32"
+            android:fillColor="#0F172A"
+            android:pathData="M41,45 L94,65 L69,74 L84,100 L71,107 L56,81 L43,100 Z"
+            android:strokeAlpha="0.32"
+            android:strokeColor="#0F172A"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4" />
+
+        <!-- Precision pointer cursor arrow -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M41,41 L94,61 L69,70 L84,96 L71,103 L56,77 L43,96 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4" />
+
+        <!-- Embedded geometric Z motif -->
+        <path
+            android:pathData="M48,57.5 H64 L49,71 H61"
+            android:strokeColor="#4338CA"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4.8" />
+
+        <!-- Link target node -->
+        <path
+            android:fillColor="#A5F3FC"
+            android:pathData="M96,88.5 A7.5,7.5 0 1,1 95.99,88.5 Z" />
+        <path
+            android:fillColor="#1E1B4B"
+            android:pathData="M96,92.6 A3.4,3.4 0 1,1 95.99,92.6 Z" />
+    </group>
+</vector>
