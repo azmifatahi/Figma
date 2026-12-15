@@ -39,7 +39,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-class FloatingOverlayService : Service(), TransportClient.Listener {
+class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
     companion object {
         const val ACTION_START = "com.zoltool.app.action.OVERLAY_START"
@@ -130,14 +130,14 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
         if (mx != 0 || my != 0) {
             pendingMoveX -= mx
             pendingMoveY -= my
-            ActiveTransport.sendMouseMove(mx, my)
+            BluetoothBridgeClient.sendMouseMove(mx, my)
         }
         val sx = pendingScrollX.roundToInt()
         val sy = pendingScrollY.roundToInt()
         if (sx != 0 || sy != 0) {
             pendingScrollX -= sx
             pendingScrollY -= sy
-            ActiveTransport.sendScroll(sx, sy)
+            BluetoothBridgeClient.sendScroll(sx, sy)
         }
     }
 
@@ -155,11 +155,10 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
         overlayContext = ThemeAndLocaleHelper.createOverlayContext(this)
         layoutParams = createLayoutParams()
 
-        ActiveTransport.ensureInitialized(this)
         createNotificationChannel()
         startInForeground()
 
-        ActiveTransport.addListener(this)
+        BluetoothBridgeClient.addListener(this)
         MacroStorage.addListener(macroStorageListener)
         notifyRunningState(true)
 
@@ -168,9 +167,8 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
             return
         }
 
-        // Auto-connect active transport (Wi-Fi or Bluetooth) using saved settings if not already active.
-        if (!ActiveTransport.lastStatus.isActive) {
-            ActiveTransport.connectWithSavedSettings(this)
+        if (!BluetoothBridgeClient.lastStatus.isActive) {
+            BluetoothBridgeClient.connectWithSavedSettings(this)
         }
 
         rebuildOverlayView()
@@ -206,7 +204,7 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
-        ActiveTransport.removeListener(this)
+        BluetoothBridgeClient.removeListener(this)
         MacroStorage.removeListener(macroStorageListener)
         removeOverlayView()
         notifyRunningState(false)
@@ -222,8 +220,7 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         )
-        // Use Gravity.LEFT so drag pixel coordinates stay rightward even in Arabic RTL;
-        // internal view layoutDirection still mirrors cleanly for RTL.
+        // Gravity.LEFT keeps drag coordinates rightward even in Arabic RTL; internal views mirror normally.
         params.gravity = Gravity.TOP or Gravity.LEFT
         params.x = ZolToolPrefs.getOverlayX(this)
         params.y = ZolToolPrefs.getOverlayY(this)
@@ -275,7 +272,7 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val contentText = if (ActiveTransport.lastStatus.isPairedWithExtension) {
+        val contentText = if (BluetoothBridgeClient.lastStatus.isConnected) {
             overlayContext.getString(R.string.notif_text_connected)
         } else {
             overlayContext.getString(R.string.notif_text_disconnected)
@@ -342,9 +339,9 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
         val btnMinimize = view.findViewById<ImageButton>(R.id.btnOverlayMinimize)
         val btnClose = view.findViewById<ImageButton>(R.id.btnOverlayClose)
 
-        val btnCopyPhone = view.findViewById<View>(R.id.btnCoreCopyPhone)
-        val btnDetails = view.findViewById<View>(R.id.btnCoreDetails)
-        val btnCallTab = view.findViewById<View>(R.id.btnCoreCallTab)
+        val btnCopy = view.findViewById<View>(R.id.btnCoreCopy)
+        val btnPaste = view.findViewById<View>(R.id.btnCorePaste)
+        val btnSwitchWin = view.findViewById<View>(R.id.btnCoreSwitchWindow)
         val btnStopMacro = view.findViewById<View>(R.id.btnOverlayStopMacro)
         val touchpad = view.findViewById<View>(R.id.viewTouchpad)
         val btnLeft = view.findViewById<View>(R.id.btnTouchpadLeft)
@@ -389,23 +386,23 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
             Toast.makeText(overlayContext, ThemeAndLocaleHelper.getThemeToastRes(next), Toast.LENGTH_SHORT).show()
         }
 
-        btnCopyPhone.setOnClickListener {
-            sendOrWarn { ActiveTransport.sendCopyPhone() }
+        btnCopy.setOnClickListener {
+            sendOrWarn { BluetoothBridgeClient.sendCopySelection() }
         }
-        btnDetails.setOnClickListener {
-            sendOrWarn { ActiveTransport.sendOpenDetails() }
+        btnPaste.setOnClickListener {
+            sendOrWarn { BluetoothBridgeClient.sendPasteText() }
         }
-        btnCallTab.setOnClickListener {
-            sendOrWarn { ActiveTransport.sendBackToCall() }
+        btnSwitchWin.setOnClickListener {
+            sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("alt", "tab")) }
         }
         btnStopMacro.setOnClickListener {
-            ActiveTransport.sendStopMacro()
+            BluetoothBridgeClient.sendStopMacro()
         }
         btnLeft.setOnClickListener {
-            sendOrWarn { ActiveTransport.sendMouseClick("left") }
+            sendOrWarn { BluetoothBridgeClient.sendMouseClick("left") }
         }
         btnRight.setOnClickListener {
-            sendOrWarn { ActiveTransport.sendMouseClick("right") }
+            sendOrWarn { BluetoothBridgeClient.sendMouseClick("right") }
         }
 
         attachTouchpadBehavior(touchpad)
@@ -416,9 +413,9 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
 
         layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
         applyExpandedState()
-        renderConnectionStatus(ActiveTransport.lastStatus)
+        renderConnectionStatus(BluetoothBridgeClient.lastStatus)
         populateCustomButtons()
-        renderMacroStatus(ActiveTransport.lastMacroStatus)
+        renderMacroStatus(BluetoothBridgeClient.lastMacroStatus)
     }
 
     private fun applyExpandedState() {
@@ -429,7 +426,7 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
     }
 
     private fun sendOrWarn(action: () -> Boolean) {
-        if (!ActiveTransport.lastStatus.isPairedWithExtension) {
+        if (!BluetoothBridgeClient.lastStatus.isConnected) {
             showFeedback(overlayContext.getString(R.string.err_not_connected), isError = true)
             return
         }
@@ -480,7 +477,7 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                maxWidth = (128 * density).roundToInt()
+                maxWidth = (132 * density).roundToInt()
                 setPadding(padH, 0, padH, 0)
                 isClickable = true
                 isFocusable = false
@@ -498,22 +495,21 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
                     }
                 }
                 setOnClickListener {
-                    sendOrWarn { ActiveTransport.sendRunMacro(macro) }
+                    sendOrWarn { BluetoothBridgeClient.sendRunMacro(macro) }
                 }
             }
             container.addView(chip)
         }
     }
 
-    private fun renderConnectionStatus(snapshot: TransportClient.StatusSnapshot) {
-        val colorRes = when {
-            snapshot.isPairedWithExtension -> R.color.status_connected
-            snapshot.state == TransportClient.ConnectionState.CONNECTED -> R.color.status_waiting
-            snapshot.state == TransportClient.ConnectionState.CONNECTING ||
-                snapshot.state == TransportClient.ConnectionState.AUTHENTICATING -> R.color.status_connecting
-            snapshot.state == TransportClient.ConnectionState.AUTH_ERROR ||
-                snapshot.state == TransportClient.ConnectionState.ERROR -> R.color.status_error
-            else -> R.color.status_disconnected
+    private fun renderConnectionStatus(snapshot: BluetoothBridgeClient.StatusSnapshot) {
+        val colorRes = when (snapshot.state) {
+            BluetoothBridgeClient.ConnectionState.CONNECTED -> R.color.status_connected
+            BluetoothBridgeClient.ConnectionState.CONNECTING,
+            BluetoothBridgeClient.ConnectionState.AUTHENTICATING -> R.color.status_connecting
+            BluetoothBridgeClient.ConnectionState.AUTH_ERROR,
+            BluetoothBridgeClient.ConnectionState.ERROR -> R.color.status_error
+            BluetoothBridgeClient.ConnectionState.DISCONNECTED -> R.color.status_disconnected
         }
         val tint = ColorStateList.valueOf(ContextCompat.getColor(overlayContext, colorRes))
         viewOverlayStatusDot?.backgroundTintList = tint
@@ -524,12 +520,22 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
         val bar = layoutMacroProgress ?: return
         if (status != null && status.isRunning) {
             bar.visibility = View.VISIBLE
-            tvMacroProgress?.text = overlayContext.getString(
-                R.string.overlay_macro_running,
-                status.name,
-                status.stepIndex,
-                status.totalSteps,
-            )
+            tvMacroProgress?.text = if (status.nextDelayMs >= 500L) {
+                overlayContext.getString(
+                    R.string.overlay_macro_countdown,
+                    status.name,
+                    status.stepIndex,
+                    status.totalSteps,
+                    formatDurationShort(status.nextDelayMs, overlayContext),
+                )
+            } else {
+                overlayContext.getString(
+                    R.string.overlay_macro_running,
+                    status.name,
+                    status.stepIndex,
+                    status.totalSteps,
+                )
+            }
         } else {
             bar.visibility = View.GONE
         }
@@ -637,9 +643,8 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
                         val dy = midY - lastMidY
                         lastMidX = midX
                         lastMidY = midY
-                        // Natural scroll direction (drag up -> scroll page down)
-                        pendingScrollX += -dx * sensitivity * 1.4f
-                        pendingScrollY += -dy * sensitivity * 1.4f
+                        pendingScrollX += -dx * sensitivity * 2.2f
+                        pendingScrollY += -dy * sensitivity * 2.2f
                         multiTouch = true
                         moved = true
                         scheduleFlush()
@@ -678,12 +683,12 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
                             mainHandler.removeCallbacks(pending)
                             pendingLeftClickRunnable = null
                             lastTapUpTime = 0L
-                            ActiveTransport.sendMouseClick("right")
+                            BluetoothBridgeClient.sendMouseClick("right")
                         } else {
                             lastTapUpTime = now
                             val clickRunnable = Runnable {
                                 pendingLeftClickRunnable = null
-                                ActiveTransport.sendMouseClick("left")
+                                BluetoothBridgeClient.sendMouseClick("left")
                             }
                             pendingLeftClickRunnable = clickRunnable
                             mainHandler.postDelayed(clickRunnable, DOUBLE_TAP_WINDOW_MS)
@@ -732,8 +737,8 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
         }
     }
 
-    // TransportClient.Listener
-    override fun onStatusChanged(snapshot: TransportClient.StatusSnapshot) {
+    // BluetoothBridgeClient.Listener
+    override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         renderConnectionStatus(snapshot)
         updateNotification()
     }
@@ -750,14 +755,19 @@ class FloatingOverlayService : Service(), TransportClient.Listener {
         }
     }
 
-    override fun onPhoneCopied(phone: String) {
-        showFeedback(overlayContext.getString(R.string.toast_phone_copied, phone))
+    override fun onSelectionCopied(text: String, normalized: Boolean) {
+        showFeedback(overlayContext.getString(R.string.toast_phone_copied, text))
+    }
+
+    override fun onMacrosSyncedFromDesktop(count: Int) {
+        populateCustomButtons()
+        showFeedback(overlayContext.getString(R.string.toast_macros_synced_count, count))
     }
 
     override fun onCommandResult(command: String, ok: Boolean, message: String?) {
         if (!ok && !message.isNullOrBlank()) {
             showFeedback(message, isError = true)
-        } else if (ok && command != "RUN_MACRO" && command != "COPY_PHONE") {
+        } else if (ok && command != "RUN_MACRO" && command != "COPY_SELECTION") {
             showFeedback(overlayContext.getString(R.string.overlay_sent))
         }
     }

@@ -89,7 +89,7 @@
             android:paddingEnd="16dp"
             android:paddingBottom="28dp">
 
-            <!-- Bridge Connection & Pairing Card -->
+            <!-- Direct Bluetooth Classic SPP Pairing Card -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ZolTool.Card"
                 android:layout_width="match_parent"
@@ -120,6 +120,8 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:text="@string/status_disconnected"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp"
@@ -133,7 +135,7 @@
                             android:contentDescription="@string/cd_sync_macros"
                             android:padding="7dp"
                             android:src="@drawable/ic_sync"
-                            app:tint="@color/text_secondary" />
+                            app:tint="@color/color_accent" />
                     </LinearLayout>
 
                     <TextView
@@ -155,165 +157,93 @@
                         android:textSize="11sp"
                         android:textStyle="bold" />
 
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleConnectionMode"
+                    <!-- Paired Laptop Selector -->
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
+                        android:background="@drawable/bg_info_banner"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingTop="10dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="10dp">
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnModeWifi"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/conn_mode_wifi"
-                            android:textSize="12sp"
-                            app:icon="@drawable/ic_wifi"
-                            app:iconGravity="textStart"
-                            app:iconSize="16dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnModeBluetooth"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/conn_mode_bluetooth"
-                            android:textSize="12sp"
-                            app:icon="@drawable/ic_bluetooth"
-                            app:iconGravity="textStart"
-                            app:iconSize="16dp" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                    <LinearLayout
-                        android:id="@+id/layoutWifiConfig"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical">
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="@string/hint_bridge_url"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
-                            app:boxCornerRadiusTopStart="12dp">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/etBridgeUrl"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:imeOptions="actionNext"
-                                android:inputType="textUri"
-                                android:maxLines="1"
-                                android:textDirection="ltr" />
-                        </com.google.android.material.textfield.TextInputLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/layoutBluetoothConfig"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical"
-                        android:visibility="gone">
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:contentDescription="@string/section_connection"
+                            android:src="@drawable/ic_bluetooth"
+                            app:tint="@color/color_accent" />
 
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:background="@drawable/bg_info_banner"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingStart="12dp"
-                            android:paddingTop="10dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="10dp">
+                            android:layout_marginStart="10dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
-                            <ImageView
-                                android:layout_width="22dp"
-                                android:layout_height="22dp"
-                                android:contentDescription="@string/conn_mode_bluetooth"
-                                android:src="@drawable/ic_bluetooth"
-                                app:tint="@color/color_accent" />
-
-                            <LinearLayout
-                                android:layout_width="0dp"
+                            <TextView
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="10dp"
-                                android:layout_marginEnd="6dp"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
+                                android:text="@string/bt_device_label"
+                                android:textColor="@color/text_muted"
+                                android:textSize="11sp" />
 
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/bt_device_label"
-                                    android:textColor="@color/text_muted"
-                                    android:textSize="11sp" />
+                            <TextView
+                                android:id="@+id/tvSelectedBtDevice"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/bt_no_device_selected"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
 
-                                <TextView
-                                    android:id="@+id/tvSelectedBtDevice"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:ellipsize="end"
-                                    android:maxLines="1"
-                                    android:text="@string/bt_no_device_selected"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="13.5sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvSelectedBtAddress"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:textColor="@color/text_secondary"
-                                    android:textDirection="ltr"
-                                    android:textSize="11sp"
-                                    android:visibility="gone" />
-                            </LinearLayout>
-
-                            <ImageButton
-                                android:id="@+id/btnRefreshBtDevices"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp"
-                                android:background="?attr/selectableItemBackgroundBorderless"
-                                android:contentDescription="@string/bt_cd_refresh_devices"
-                                android:padding="7dp"
-                                android:src="@drawable/ic_sync"
-                                app:tint="@color/color_accent" />
+                            <TextView
+                                android:id="@+id/tvSelectedBtAddress"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/text_secondary"
+                                android:textDirection="ltr"
+                                android:textSize="11sp"
+                                android:visibility="gone" />
                         </LinearLayout>
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSelectBtDevice"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="match_parent"
-                            android:layout_height="40dp"
-                            android:layout_marginTop="8dp"
-                            android:text="@string/bt_btn_select_device"
-                            android:textSize="12.5sp"
-                            app:cornerRadius="10dp"
-                            app:icon="@drawable/ic_bluetooth"
-                            app:iconSize="16dp"
-                            app:strokeColor="@color/color_accent" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:text="@string/bt_hint_setup"
-                            android:textColor="@color/text_muted"
-                            android:textSize="11sp" />
+                        <ImageButton
+                            android:id="@+id/btnRefreshBtDevices"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/bt_cd_refresh_devices"
+                            android:padding="7dp"
+                            android:src="@drawable/ic_sync"
+                            app:tint="@color/color_accent" />
                     </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSelectBtDevice"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/bt_btn_select_device"
+                        android:textSize="12.5sp"
+                        app:cornerRadius="10dp"
+                        app:icon="@drawable/ic_bluetooth"
+                        app:iconSize="16dp"
+                        app:strokeColor="@color/color_accent" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/bt_hint_setup"
+                        android:textColor="@color/text_muted"
+                        android:textSize="11sp" />
 
                     <com.google.android.material.textfield.TextInputLayout
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"

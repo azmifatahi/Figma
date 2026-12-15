@@ -1,0 +1,2225 @@
+"""ZolTool Desktop — Standalone Windows Bluetooth Classic SPP & Visual Macro Hub."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import datetime
+import socket
+import sys
+import threading
+import uuid
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+# Ensure sibling modules resolve cleanly regardless of working directory.
+_APP_DIR = Path(__file__).resolve().parent
+if str(_APP_DIR) not in sys.path:
+    sys.path.insert(0, str(_APP_DIR))
+
+from bluetooth_server import BluetoothServer, BluetoothSession, ServerStatus, list_bluetooth_com_ports
+from i18n import combine_delay_ms, format_duration, is_rtl, split_delay_ms, tr
+from macro_recorder import GlobalInputRecorder, LiveRecordingSession, build_qt_recorder_classes
+from macro_storage import (
+    ACTION_TYPES,
+    MACRO_COLOR_PALETTE,
+    CustomMacro,
+    DesktopConfig,
+    MacroStep,
+    MacroStorage,
+    generate_pin,
+    is_valid_pin,
+)
+from screen_automator import MacroRunStatus, ScreenAutomator, enable_dpi_awareness
+from updater import (
+    APP_VERSION,
+    UpdateInfo,
+    apply_update_and_restart,
+    check_for_updates,
+    download_update,
+)
+
+
+def resource_path(relative: str) -> Path:
+    base = Path(getattr(sys, "_MEIPASS", _APP_DIR))
+    return base / relative
+
+
+def build_stylesheet(theme: str) -> str:
+    dark = theme != "light"
+    if dark:
+        bg = "#0B1120"
+        surface = "#111827"
+        surface_alt = "#1E293B"
+        border = "#1F2937"
+        border_strong = "#334155"
+        text = "#F8FAFC"
+        text_sec = "#CBD5E1"
+        text_muted = "#94A3B8"
+        primary = "#6366F1"
+        primary_hover = "#4F46E5"
+        accent = "#06B6D4"
+        accent_hover = "#0891B2"
+        danger = "#DC2626"
+        danger_bg = "rgba(220, 38, 38, 0.16)"
+        badge_bg = "rgba(6, 182, 212, 0.16)"
+        badge_text = "#67E8F9"
+        pin_bg = "#0F172A"
+        scroll_handle = "#334155"
+    else:
+        bg = "#F1F5F9"
+        surface = "#FFFFFF"
+        surface_alt = "#F8FAFC"
+        border = "#E2E8F0"
+        border_strong = "#CBD5E1"
+        text = "#0F172A"
+        text_sec = "#334155"
+        text_muted = "#64748B"
+        primary = "#4F46E5"
+        primary_hover = "#4338CA"
+        accent = "#0891B2"
+        accent_hover = "#0E7490"
+        danger = "#DC2626"
+        danger_bg = "rgba(220, 38, 38, 0.10)"
+        badge_bg = "rgba(8, 145, 178, 0.12)"
+        badge_text = "#0E7490"
+        pin_bg = "#EEF2FF"
+        scroll_handle = "#CBD5E1"
+
+    return f"""
+    QMainWindow, QDialog {{
+        background-color: {bg};
+        color: {text};
+        font-family: "Segoe UI", "Cairo", "Tahoma", sans-serif;
+        font-size: 13px;
+    }}
+    QWidget {{
+        color: {text};
+        font-family: "Segoe UI", "Cairo", "Tahoma", sans-serif;
+    }}
+    QFrame#Card {{
+        background-color: {surface};
+        border: 1px solid {border};
+        border-radius: 14px;
+    }}
+    QFrame#MacroCard {{
+        background-color: {surface_alt};
+        border: 1px solid {border};
+        border-radius: 12px;
+    }}
+    QFrame#MacroCard:hover {{
+        border-color: {border_strong};
+    }}
+    QFrame#DangerBanner {{
+        background-color: {danger_bg};
+        border: 1px solid {danger};
+        border-radius: 10px;
+    }}
+    QFrame#PinBox {{
+        background-color: {pin_bg};
+        border: 1.5px solid {primary};
+        border-radius: 12px;
+    }}
+    QLabel {{
+        background: transparent;
+        border: none;
+    }}
+    QLabel#Title {{
+        font-size: 20px;
+        font-weight: 700;
+        color: {text};
+    }}
+    QLabel#Subtitle {{
+        font-size: 12px;
+        color: {text_muted};
+    }}
+    QLabel#SectionTitle {{
+        font-size: 14px;
+        font-weight: 700;
+        color: {text};
+    }}
+    QLabel#Muted {{
+        font-size: 12px;
+        color: {text_muted};
+    }}
+    QLabel#Secondary {{
+        font-size: 12.5px;
+        color: {text_sec};
+    }}
+    QLabel#Badge {{
+        background-color: {badge_bg};
+        color: {badge_text};
+        border: 1px solid {accent};
+        border-radius: 10px;
+        padding: 3px 10px;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+    QLabel#PinDigits {{
+        font-family: "Consolas", "Cascadia Mono", monospace;
+        font-size: 30px;
+        font-weight: 800;
+        letter-spacing: 8px;
+        color: {primary};
+    }}
+    QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit {{
+        background-color: {surface_alt};
+        color: {text};
+        border: 1px solid {border_strong};
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 12.5px;
+        selection-background-color: {primary};
+    }}
+    QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
+        border-color: {primary};
+    }}
+    QComboBox::drop-down {{
+        border: none;
+        width: 24px;
+    }}
+    QComboBox QAbstractItemView {{
+        background-color: {surface};
+        color: {text};
+        border: 1px solid {border_strong};
+        selection-background-color: {primary};
+        selection-color: #FFFFFF;
+    }}
+    QCheckBox {{
+        spacing: 8px;
+        color: {text_sec};
+        font-size: 12.5px;
+    }}
+    QCheckBox::indicator {{
+        width: 17px;
+        height: 17px;
+        border-radius: 5px;
+        border: 1.5px solid {border_strong};
+        background-color: {surface_alt};
+    }}
+    QCheckBox::indicator:checked {{
+        background-color: {primary};
+        border-color: {primary};
+    }}
+    QPushButton {{
+        background-color: {surface_alt};
+        color: {text};
+        border: 1px solid {border_strong};
+        border-radius: 9px;
+        padding: 7px 13px;
+        font-size: 12.5px;
+        font-weight: 600;
+    }}
+    QPushButton:hover {{
+        border-color: {primary};
+        background-color: {surface};
+    }}
+    QPushButton:disabled {{
+        opacity: 0.45;
+        color: {text_muted};
+    }}
+    QPushButton#PrimaryBtn {{
+        background-color: {primary};
+        color: #FFFFFF;
+        border: none;
+    }}
+    QPushButton#PrimaryBtn:hover {{
+        background-color: {primary_hover};
+    }}
+    QPushButton#AccentBtn {{
+        background-color: {accent};
+        color: #FFFFFF;
+        border: none;
+    }}
+    QPushButton#AccentBtn:hover {{
+        background-color: {accent_hover};
+    }}
+    QPushButton#DangerBtn {{
+        background-color: {danger};
+        color: #FFFFFF;
+        border: none;
+    }}
+    QPushButton#DangerBtn:hover {{
+        background-color: #B91C1C;
+    }}
+    QPushButton#SmallBtn {{
+        padding: 4px 9px;
+        font-size: 11.5px;
+        border-radius: 7px;
+    }}
+    QPushButton#SmallDangerBtn {{
+        padding: 4px 9px;
+        font-size: 11.5px;
+        border-radius: 7px;
+        color: {danger};
+        border-color: {border_strong};
+    }}
+    QPushButton#SmallDangerBtn:hover {{
+        border-color: {danger};
+        background-color: {danger_bg};
+    }}
+    QScrollArea {{
+        border: none;
+        background: transparent;
+    }}
+    QScrollArea > QWidget > QWidget {{
+        background: transparent;
+    }}
+    QScrollBar:vertical {{
+        width: 8px;
+        background: transparent;
+        margin: 2px;
+    }}
+    QScrollBar::handle:vertical {{
+        background: {scroll_handle};
+        border-radius: 4px;
+        min-height: 28px;
+    }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+        height: 0px;
+    }}
+    """
+
+
+def run_gui() -> int:
+    from PySide6.QtCore import QObject, QSize, Qt, Signal  # type: ignore
+    from PySide6.QtGui import QAction, QCloseEvent, QIcon, QPixmap  # type: ignore
+    from PySide6.QtWidgets import (  # type: ignore
+        QApplication,
+        QCheckBox,
+        QComboBox,
+        QDialog,
+        QDoubleSpinBox,
+        QFrame,
+        QGridLayout,
+        QHBoxLayout,
+        QLabel,
+        QLineEdit,
+        QMainWindow,
+        QMenu,
+        QMessageBox,
+        QPlainTextEdit,
+        QProgressDialog,
+        QPushButton,
+        QScrollArea,
+        QSizePolicy,
+        QSpinBox,
+        QSplitter,
+        QSystemTrayIcon,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    ManualPointPickerOverlay, LiveRecordingToolbar, MacroRunHud = build_qt_recorder_classes()
+
+    class MainBridge(QObject):
+        bt_status = Signal(object)  # ServerStatus
+        bt_auth_failed = Signal(str, str)
+        bt_ui_message = Signal(dict)
+        macro_status = Signal(object)  # MacroRunStatus
+        record_count = Signal(int)
+        record_stop_hotkey = Signal()
+        update_checked = Signal(bool, object, str)  # silent, UpdateInfo|None, error
+        update_progress = Signal(int, int)
+        update_downloaded = Signal(object, str)  # Path|None, error
+        log_line = Signal(str)
+
+    class StepRowWidget(QFrame):
+        changed = Signal()
+        move_up = Signal(object)
+        move_down = Signal(object)
+        duplicate_req = Signal(object)
+        delete_req = Signal(object)
+        pick_single_req = Signal(object)
+
+        def __init__(self, step: MacroStep, index: int, lang: str, show_controls: bool, parent=None) -> None:
+            super().__init__(parent)
+            self.setObjectName("MacroCard")
+            self.step = copy.deepcopy(step)
+            self._lang = lang
+
+            root = QVBoxLayout(self)
+            root.setContentsMargins(12, 10, 12, 10)
+            root.setSpacing(8)
+
+            header = QHBoxLayout()
+            self.lbl_title = QLabel(tr("step_title", lang, index=index + 1))
+            self.lbl_title.setStyleSheet("font-weight: 700; color: #6366F1;")
+            header.addWidget(self.lbl_title)
+            header.addStretch(1)
+
+            self.controls_widget = QWidget()
+            ctrl_layout = QHBoxLayout(self.controls_widget)
+            ctrl_layout.setContentsMargins(0, 0, 0, 0)
+            ctrl_layout.setSpacing(4)
+            self.btn_up = QPushButton("↑")
+            self.btn_down = QPushButton("↓")
+            self.btn_dup = QPushButton(tr("btn_duplicate", lang))
+            self.btn_del = QPushButton(tr("btn_delete", lang))
+            for b in (self.btn_up, self.btn_down, self.btn_dup):
+                b.setObjectName("SmallBtn")
+            self.btn_del.setObjectName("SmallDangerBtn")
+            self.btn_up.clicked.connect(lambda: self.move_up.emit(self))
+            self.btn_down.clicked.connect(lambda: self.move_down.emit(self))
+            self.btn_dup.clicked.connect(lambda: self.duplicate_req.emit(self))
+            self.btn_del.clicked.connect(lambda: self.delete_req.emit(self))
+            ctrl_layout.addWidget(self.btn_up)
+            ctrl_layout.addWidget(self.btn_down)
+            ctrl_layout.addWidget(self.btn_dup)
+            ctrl_layout.addWidget(self.btn_del)
+            self.controls_widget.setVisible(show_controls)
+            header.addWidget(self.controls_widget)
+            root.addLayout(header)
+
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(8)
+            grid.setVerticalSpacing(6)
+
+            grid.addWidget(QLabel(tr("label_action", lang)), 0, 0)
+            self.cmb_action = QComboBox()
+            for act in ACTION_TYPES:
+                self.cmb_action.addItem(tr(f"act_{act}", lang), act)
+            cur_idx = self.cmb_action.findData(self.step.type)
+            self.cmb_action.setCurrentIndex(cur_idx if cur_idx >= 0 else 0)
+            self.cmb_action.currentIndexChanged.connect(self._on_action_changed)
+            grid.addWidget(self.cmb_action, 0, 1, 1, 4)
+
+            # Coordinates row
+            self.coords_row = QWidget()
+            c_lay = QHBoxLayout(self.coords_row)
+            c_lay.setContentsMargins(0, 0, 0, 0)
+            c_lay.setSpacing(6)
+            c_lay.addWidget(QLabel(tr("label_x", lang)))
+            self.spin_x = QSpinBox()
+            self.spin_x.setRange(-10000, 10000)
+            self.spin_x.setValue(int(self.step.x))
+            self.spin_x.valueChanged.connect(self._sync_model)
+            c_lay.addWidget(self.spin_x)
+            c_lay.addWidget(QLabel(tr("label_y", lang)))
+            self.spin_y = QSpinBox()
+            self.spin_y.setRange(-10000, 10000)
+            self.spin_y.setValue(int(self.step.y))
+            self.spin_y.valueChanged.connect(self._sync_model)
+            c_lay.addWidget(self.spin_y)
+            self.btn_pick = QPushButton(tr("btn_pick_one", lang))
+            self.btn_pick.setObjectName("AccentBtn")
+            self.btn_pick.clicked.connect(lambda: self.pick_single_req.emit(self))
+            c_lay.addWidget(self.btn_pick)
+            c_lay.addStretch(1)
+            grid.addWidget(self.coords_row, 1, 0, 1, 5)
+
+            # Text / Hotkey row
+            self.text_row = QWidget()
+            t_lay = QHBoxLayout(self.text_row)
+            t_lay.setContentsMargins(0, 0, 0, 0)
+            t_lay.setSpacing(6)
+            self.lbl_text = QLabel(tr("label_text", lang))
+            self.edit_text = QLineEdit(self.step.text or ("+".join(self.step.keys) if self.step.keys else ""))
+            self.edit_text.textChanged.connect(self._sync_model)
+            t_lay.addWidget(self.lbl_text)
+            t_lay.addWidget(self.edit_text, 1)
+            grid.addWidget(self.text_row, 2, 0, 1, 5)
+
+            # Scroll row
+            self.scroll_row = QWidget()
+            s_lay = QHBoxLayout(self.scroll_row)
+            s_lay.setContentsMargins(0, 0, 0, 0)
+            s_lay.setSpacing(6)
+            s_lay.addWidget(QLabel(tr("label_scroll_dx", lang)))
+            self.spin_dx = QSpinBox()
+            self.spin_dx.setRange(-5000, 5000)
+            self.spin_dx.setValue(int(self.step.scroll_dx))
+            self.spin_dx.valueChanged.connect(self._sync_model)
+            s_lay.addWidget(self.spin_dx)
+            s_lay.addWidget(QLabel(tr("label_scroll_dy", lang)))
+            self.spin_dy = QSpinBox()
+            self.spin_dy.setRange(-5000, 5000)
+            self.spin_dy.setValue(int(self.step.scroll_dy))
+            self.spin_dy.valueChanged.connect(self._sync_model)
+            s_lay.addWidget(self.spin_dy)
+            s_lay.addStretch(1)
+            grid.addWidget(self.scroll_row, 3, 0, 1, 5)
+
+            # Delay (Minutes + Seconds)
+            mins, secs = split_delay_ms(self.step.delay_ms)
+            delay_row = QWidget()
+            d_lay = QHBoxLayout(delay_row)
+            d_lay.setContentsMargins(0, 0, 0, 0)
+            d_lay.setSpacing(6)
+            d_lbl = QLabel(tr("label_delay_before", lang))
+            d_lbl.setObjectName("Secondary")
+            d_lay.addWidget(d_lbl)
+            self.spin_min = QSpinBox()
+            self.spin_min.setRange(0, 120)
+            self.spin_min.setValue(mins)
+            self.spin_min.setSuffix(f" {tr('label_delay_min', lang)}")
+            self.spin_min.valueChanged.connect(self._sync_model)
+            self.spin_sec = QDoubleSpinBox()
+            self.spin_sec.setRange(0.0, 59.9)
+            self.spin_sec.setDecimals(1)
+            self.spin_sec.setSingleStep(0.5)
+            self.spin_sec.setValue(min(59.9, secs))
+            self.spin_sec.setSuffix(f" {tr('label_delay_sec', lang)}")
+            self.spin_sec.valueChanged.connect(self._sync_model)
+            d_lay.addWidget(self.spin_min)
+            d_lay.addWidget(self.spin_sec)
+            d_lay.addStretch(1)
+            grid.addWidget(delay_row, 4, 0, 1, 5)
+
+            root.addLayout(grid)
+            self._apply_field_visibility()
+
+        def set_index_info(self, index: int, total: int, show_controls: bool) -> None:
+            self.lbl_title.setText(tr("step_title", self._lang, index=index + 1))
+            self.controls_widget.setVisible(show_controls)
+            self.btn_up.setEnabled(index > 0)
+            self.btn_down.setEnabled(index < total - 1)
+            self.btn_del.setEnabled(total > 1)
+
+        def set_coordinates(self, x: int, y: int) -> None:
+            self.spin_x.setValue(int(x))
+            self.spin_y.setValue(int(y))
+            self._sync_model()
+
+        def _on_action_changed(self) -> None:
+            self._apply_field_visibility()
+            self._sync_model()
+
+        def _apply_field_visibility(self) -> None:
+            act = str(self.cmb_action.currentData() or "CLICK")
+            self.coords_row.setVisible(act not in ("WAIT",))
+            if act == "HOTKEY":
+                self.lbl_text.setText(tr("label_hotkey", self._lang))
+                self.text_row.setVisible(True)
+            elif act in ("TYPE_TEXT", "PASTE_TEXT"):
+                self.lbl_text.setText(tr("label_text", self._lang))
+                self.text_row.setVisible(True)
+            else:
+                self.text_row.setVisible(False)
+            self.scroll_row.setVisible(act == "SCROLL")
+
+        def _sync_model(self) -> None:
+            act = str(self.cmb_action.currentData() or "CLICK")
+            self.step.type = act
+            self.step.x = self.spin_x.value()
+            self.step.y = self.spin_y.value()
+            self.step.text = self.edit_text.text()
+            self.step.keys = []
+            self.step.scroll_dx = self.spin_dx.value()
+            self.step.scroll_dy = self.spin_dy.value()
+            self.step.delay_ms = combine_delay_ms(self.spin_min.value(), self.spin_sec.value())
+            self.changed.emit()
+
+        def build_step(self) -> MacroStep:
+            self._sync_model()
+            return copy.deepcopy(self.step)
+
+    class MacroEditorDialog(QDialog):
+        def __init__(
+            self,
+            lang: str,
+            macro: Optional[CustomMacro],
+            on_pick_single: Callable[[Callable[[int, int], None]], None],
+            on_pick_multi: Callable[[Callable[[List[MacroStep]], None]], None],
+            on_test_run: Callable[[CustomMacro], None],
+            parent=None,
+        ) -> None:
+            super().__init__(parent)
+            self._lang = lang
+            self._on_pick_single = on_pick_single
+            self._on_pick_multi = on_pick_multi
+            self._on_test_run = on_test_run
+            self._editing_id = macro.id if macro is not None else str(uuid.uuid4())
+            self._selected_color = macro.color_hex if macro is not None else MACRO_COLOR_PALETTE[0]
+            self._mode = macro.mode if macro is not None else "macro"
+            self._rows: List[StepRowWidget] = []
+            self.result_macro: Optional[CustomMacro] = None
+
+            self.setWindowTitle(tr("editor_title_edit" if macro is not None else "editor_title_new", lang))
+            self.resize(640, 680)
+            self.setMinimumWidth(540)
+
+            root = QVBoxLayout(self)
+            root.setContentsMargins(18, 16, 18, 16)
+            root.setSpacing(12)
+
+            # Metadata card
+            meta_card = QFrame()
+            meta_card.setObjectName("Card")
+            m_lay = QVBoxLayout(meta_card)
+            m_lay.setContentsMargins(14, 12, 14, 12)
+            m_lay.setSpacing(10)
+
+            m_lay.addWidget(QLabel(tr("label_macro_name", lang)))
+            self.edit_name = QLineEdit(macro.name if macro is not None else "")
+            self.edit_name.setPlaceholderText(tr("placeholder_macro_name", lang))
+            self.edit_name.setMaxLength(48)
+            m_lay.addWidget(self.edit_name)
+
+            self.chk_overlay = QCheckBox(tr("label_show_overlay", lang))
+            self.chk_overlay.setChecked(macro.show_on_overlay if macro is not None else True)
+            m_lay.addWidget(self.chk_overlay)
+
+            color_row = QHBoxLayout()
+            color_row.addWidget(QLabel(tr("label_color", lang)))
+            self._swatch_buttons: List[tuple[str, QPushButton]] = []
+            for hex_col in MACRO_COLOR_PALETTE:
+                btn = QPushButton("")
+                btn.setFixedSize(26, 26)
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.clicked.connect(lambda _=False, c=hex_col: self._select_color(c))
+                color_row.addWidget(btn)
+                self._swatch_buttons.append((hex_col, btn))
+            color_row.addStretch(1)
+            m_lay.addLayout(color_row)
+            self._refresh_swatches()
+
+            mode_row = QHBoxLayout()
+            mode_row.addWidget(QLabel(tr("label_mode", lang)))
+            self.btn_mode_single = QPushButton(tr("mode_single", lang))
+            self.btn_mode_multi = QPushButton(tr("mode_multi", lang))
+            self.btn_mode_single.setCheckable(True)
+            self.btn_mode_multi.setCheckable(True)
+            self.btn_mode_single.clicked.connect(lambda: self._set_mode("single"))
+            self.btn_mode_multi.clicked.connect(lambda: self._set_mode("macro"))
+            mode_row.addWidget(self.btn_mode_single)
+            mode_row.addWidget(self.btn_mode_multi)
+            mode_row.addStretch(1)
+            m_lay.addLayout(mode_row)
+            root.addWidget(meta_card)
+
+            # Steps header
+            steps_hdr = QHBoxLayout()
+            lbl_steps = QLabel(tr("label_steps", lang))
+            lbl_steps.setObjectName("SectionTitle")
+            steps_hdr.addWidget(lbl_steps)
+            self.lbl_total_delay = QLabel("")
+            self.lbl_total_delay.setObjectName("Muted")
+            steps_hdr.addWidget(self.lbl_total_delay)
+            steps_hdr.addStretch(1)
+
+            self.btn_pick_add = QPushButton(tr("btn_pick_add", lang))
+            self.btn_pick_add.setObjectName("AccentBtn")
+            self.btn_pick_add.clicked.connect(self._pick_multi_points)
+            steps_hdr.addWidget(self.btn_pick_add)
+
+            self.btn_add_step = QPushButton(f"+ {tr('btn_add_step', lang)}")
+            self.btn_add_step.setObjectName("PrimaryBtn")
+            self.btn_add_step.clicked.connect(lambda: self._append_step(MacroStep(type="CLICK", delay_ms=1000)))
+            steps_hdr.addWidget(self.btn_add_step)
+            root.addLayout(steps_hdr)
+
+            # Scrollable steps area
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            self._steps_container = QWidget()
+            self._steps_layout = QVBoxLayout(self._steps_container)
+            self._steps_layout.setContentsMargins(0, 0, 4, 0)
+            self._steps_layout.setSpacing(8)
+            self._steps_layout.addStretch(1)
+            scroll.setWidget(self._steps_container)
+            root.addWidget(scroll, 1)
+
+            # Footer buttons
+            footer = QHBoxLayout()
+            btn_test = QPushButton(tr("btn_test", lang))
+            btn_test.clicked.connect(self._test_macro)
+            footer.addWidget(btn_test)
+            footer.addStretch(1)
+            btn_cancel = QPushButton(tr("btn_cancel", lang))
+            btn_cancel.clicked.connect(self.reject)
+            btn_save = QPushButton(tr("btn_save", lang))
+            btn_save.setObjectName("PrimaryBtn")
+            btn_save.setMinimumWidth(120)
+            btn_save.clicked.connect(self._save_macro)
+            footer.addWidget(btn_cancel)
+            footer.addWidget(btn_save)
+            root.addLayout(footer)
+
+            initial_steps = copy.deepcopy(macro.steps) if (macro and macro.steps) else [MacroStep()]
+            for step in initial_steps:
+                self._append_step(step)
+            self._set_mode("macro" if (self._mode == "macro" or len(initial_steps) > 1) else "single")
+
+        def _select_color(self, hex_col: str) -> None:
+            self._selected_color = hex_col
+            self._refresh_swatches()
+
+        def _refresh_swatches(self) -> None:
+            for hex_col, btn in self._swatch_buttons:
+                selected = hex_col.upper() == self._selected_color.upper()
+                ring = "3px solid #F8FAFC" if selected else "1px solid rgba(148,163,184,0.4)"
+                btn.setStyleSheet(
+                    f"background-color: {hex_col}; border-radius: 13px; border: {ring}; padding: 0;"
+                )
+
+        def _set_mode(self, mode: str) -> None:
+            self._mode = "macro" if mode == "macro" else "single"
+            self.btn_mode_single.setChecked(self._mode == "single")
+            self.btn_mode_multi.setChecked(self._mode == "macro")
+            self.btn_add_step.setVisible(self._mode == "macro")
+            self.btn_pick_add.setVisible(self._mode == "macro")
+            if self._mode == "single" and len(self._rows) > 1:
+                for row in self._rows[1:]:
+                    self._steps_layout.removeWidget(row)
+                    row.deleteLater()
+                self._rows = self._rows[:1]
+            self._reindex_rows()
+
+        def _append_step(self, step: MacroStep) -> None:
+            row = StepRowWidget(step, len(self._rows), self._lang, self._mode == "macro")
+            row.changed.connect(self._update_total_delay)
+            row.move_up.connect(self._move_row_up)
+            row.move_down.connect(self._move_row_down)
+            row.duplicate_req.connect(self._duplicate_row)
+            row.delete_req.connect(self._delete_row)
+            row.pick_single_req.connect(self._pick_for_row)
+            self._steps_layout.insertWidget(len(self._rows), row)
+            self._rows.append(row)
+            self._reindex_rows()
+
+        def _reindex_rows(self) -> None:
+            total = len(self._rows)
+            show_ctrl = self._mode == "macro"
+            for idx, row in enumerate(self._rows):
+                row.set_index_info(idx, total, show_ctrl)
+            self._update_total_delay()
+
+        def _update_total_delay(self) -> None:
+            total_ms = sum(max(0, row.step.delay_ms) for row in self._rows)
+            self.lbl_total_delay.setText(tr("total_delay", self._lang, delay=format_duration(total_ms, self._lang)))
+
+        def _move_row_up(self, row: StepRowWidget) -> None:
+            idx = self._rows.index(row)
+            if idx <= 0:
+                return
+            self._rows.pop(idx)
+            self._rows.insert(idx - 1, row)
+            self._steps_layout.removeWidget(row)
+            self._steps_layout.insertWidget(idx - 1, row)
+            self._reindex_rows()
+
+        def _move_row_down(self, row: StepRowWidget) -> None:
+            idx = self._rows.index(row)
+            if idx >= len(self._rows) - 1:
+                return
+            self._rows.pop(idx)
+            self._rows.insert(idx + 1, row)
+            self._steps_layout.removeWidget(row)
+            self._steps_layout.insertWidget(idx + 1, row)
+            self._reindex_rows()
+
+        def _duplicate_row(self, row: StepRowWidget) -> None:
+            idx = self._rows.index(row)
+            cloned = row.build_step()
+            cloned.id = str(uuid.uuid4())
+            new_row = StepRowWidget(cloned, idx + 1, self._lang, self._mode == "macro")
+            new_row.changed.connect(self._update_total_delay)
+            new_row.move_up.connect(self._move_row_up)
+            new_row.move_down.connect(self._move_row_down)
+            new_row.duplicate_req.connect(self._duplicate_row)
+            new_row.delete_req.connect(self._delete_row)
+            new_row.pick_single_req.connect(self._pick_for_row)
+            self._rows.insert(idx + 1, new_row)
+            self._steps_layout.insertWidget(idx + 1, new_row)
+            self._reindex_rows()
+
+        def _delete_row(self, row: StepRowWidget) -> None:
+            if len(self._rows) <= 1:
+                return
+            self._rows.remove(row)
+            self._steps_layout.removeWidget(row)
+            row.deleteLater()
+            self._reindex_rows()
+
+        def _pick_for_row(self, row: StepRowWidget) -> None:
+            self.hide()
+
+            def _done(x: int, y: int) -> None:
+                if x is not None and y is not None and row in self._rows:
+                    row.set_coordinates(x, y)
+                self.show()
+                self.raise_()
+                self.activateWindow()
+
+            self._on_pick_single(_done)
+
+        def _pick_multi_points(self) -> None:
+            self.hide()
+
+            def _done(picked: List[MacroStep]) -> None:
+                if picked:
+                    # Replace a single untouched default (0,0) step if present.
+                    if (
+                        len(self._rows) == 1
+                        and self._rows[0].step.x == 0
+                        and self._rows[0].step.y == 0
+                        and self._rows[0].step.delay_ms == 0
+                        and self._rows[0].step.type == "CLICK"
+                    ):
+                        old = self._rows.pop()
+                        self._steps_layout.removeWidget(old)
+                        old.deleteLater()
+                    self._set_mode("macro")
+                    for st in picked:
+                        self._append_step(st)
+                self.show()
+                self.raise_()
+                self.activateWindow()
+
+            self._on_pick_multi(_done)
+
+        def _build_draft(self, require_name: bool) -> Optional[CustomMacro]:
+            name = self.edit_name.text().strip()
+            if require_name and not name:
+                QMessageBox.warning(self, tr("app_title", self._lang), tr("err_name_required", self._lang))
+                self.edit_name.setFocus()
+                return None
+            built_steps = [r.build_step() for r in self._rows]
+            if not built_steps:
+                QMessageBox.warning(self, tr("app_title", self._lang), tr("err_steps_required", self._lang))
+                return None
+            return CustomMacro(
+                id=self._editing_id,
+                name=name or "Test Macro",
+                color_hex=self._selected_color,
+                show_on_overlay=self.chk_overlay.isChecked(),
+                mode="macro" if (self._mode == "macro" or len(built_steps) > 1) else "single",
+                steps=built_steps,
+            )
+
+        def _test_macro(self) -> None:
+            draft = self._build_draft(require_name=False)
+            if draft is not None:
+                self._on_test_run(draft)
+
+        def _save_macro(self) -> None:
+            draft = self._build_draft(require_name=True)
+            if draft is not None:
+                self.result_macro = draft
+                self.accept()
+
+    class MainWindow(QMainWindow):
+        def __init__(self, app: QApplication) -> None:
+            super().__init__()
+            self._app = app
+            self._storage = MacroStorage()
+            self._config: DesktopConfig = self._storage.load_config()
+            self._macros: List[CustomMacro] = self._storage.load_macros()
+            self._bridge = MainBridge()
+            self._force_quit = False
+            self._notified_tray = False
+            self._last_bt_status = ServerStatus(state="stopped")
+
+            self._picker_overlay: Optional[ManualPointPickerOverlay] = None
+            self._rec_toolbar: Optional[LiveRecordingToolbar] = None
+            self._rec_runner: Optional[GlobalInputRecorder] = None
+            self._remote_pick_req: Optional[tuple[Optional[str], int]] = None
+            self._remote_rec_req: Optional[tuple[Optional[str], str]] = None
+            self._local_rec_callback: Optional[Callable[[List[MacroStep]], None]] = None
+            self._progress_dialog: Optional[QProgressDialog] = None
+            self._hud = MacroRunHud()
+
+            self._automator = ScreenAutomator(
+                country_code=self._config.country_code,
+                normalize_phone=self._config.normalize_phone,
+            )
+
+            self._bt_server = BluetoothServer(
+                pin_provider=lambda: self._config.pin,
+                on_message=self._handle_bt_message_thread,
+                on_status=lambda st: self._bridge.bt_status.emit(st),
+                on_auth_failed=lambda code, reason: self._bridge.bt_auth_failed.emit(code, reason),
+                desktop_info_provider=self._desktop_info,
+                mode=self._config.bluetooth_mode,
+                com_port=self._config.com_port,
+            )
+
+            icon_file = resource_path("assets/icon.png")
+            if not icon_file.exists():
+                icon_file = resource_path("assets/icon.ico")
+            self._app_icon = QIcon(str(icon_file)) if icon_file.exists() else QIcon()
+            self.setWindowIcon(self._app_icon)
+            self._app.setWindowIcon(self._app_icon)
+
+            self._connect_signals()
+            self._build_ui()
+            self._setup_tray()
+            self._apply_theme_and_locale()
+            self._refresh_com_ports()
+            self._render_macros()
+            self._append_log(tr("log_ready", self._lang))
+
+            self._bt_server.start()
+
+            if self._config.check_updates_on_start:
+                self._start_update_check(silent=True)
+
+        @property
+        def _lang(self) -> str:
+            return self._config.language
+
+        def _desktop_info(self) -> Dict[str, Any]:
+            w, h = self._automator.get_screen_size()
+            return {
+                "desktopName": socket.gethostname(),
+                "version": APP_VERSION,
+                "screenWidth": w,
+                "screenHeight": h,
+            }
+
+        def _connect_signals(self) -> None:
+            self._bridge.bt_status.connect(self._on_bt_status)
+            self._bridge.bt_auth_failed.connect(self._on_bt_auth_failed)
+            self._bridge.bt_ui_message.connect(self._on_bt_ui_message)
+            self._bridge.macro_status.connect(self._on_macro_status)
+            self._bridge.record_count.connect(self._on_record_count)
+            self._bridge.record_stop_hotkey.connect(lambda: self._finish_live_recording(cancelled=False))
+            self._bridge.update_checked.connect(self._on_update_checked)
+            self._bridge.update_progress.connect(self._on_update_progress)
+            self._bridge.update_downloaded.connect(self._on_update_downloaded)
+            self._bridge.log_line.connect(self._append_log)
+
+        def _build_ui(self) -> None:
+            self.resize(1040, 700)
+            self.setMinimumSize(860, 580)
+
+            central = QWidget()
+            self.setCentralWidget(central)
+            outer = QVBoxLayout(central)
+            outer.setContentsMargins(18, 14, 18, 14)
+            outer.setSpacing(12)
+
+            # Top Header Bar
+            header = QHBoxLayout()
+            header.setSpacing(10)
+
+            self.lbl_logo = QLabel()
+            png_path = resource_path("assets/icon.png")
+            if png_path.exists():
+                pix = QPixmap(str(png_path)).scaled(
+                    42, 42, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                )
+                self.lbl_logo.setPixmap(pix)
+            header.addWidget(self.lbl_logo)
+
+            title_col = QVBoxLayout()
+            title_col.setSpacing(1)
+            self.lbl_title = QLabel()
+            self.lbl_title.setObjectName("Title")
+            self.lbl_subtitle = QLabel()
+            self.lbl_subtitle.setObjectName("Subtitle")
+            title_col.addWidget(self.lbl_title)
+            title_col.addWidget(self.lbl_subtitle)
+            header.addLayout(title_col)
+
+            self.lbl_enterprise = QLabel()
+            self.lbl_enterprise.setObjectName("Badge")
+            header.addWidget(self.lbl_enterprise)
+            header.addStretch(1)
+
+            self.btn_lang = QPushButton()
+            self.btn_lang.clicked.connect(self._toggle_language)
+            self.btn_theme = QPushButton()
+            self.btn_theme.clicked.connect(self._toggle_theme)
+            header.addWidget(self.btn_lang)
+            header.addWidget(self.btn_theme)
+            outer.addLayout(header)
+
+            # Active Macro Banner (hidden when idle)
+            self.banner_macro = QFrame()
+            self.banner_macro.setObjectName("DangerBanner")
+            self.banner_macro.setVisible(False)
+            b_lay = QHBoxLayout(self.banner_macro)
+            b_lay.setContentsMargins(14, 8, 12, 8)
+            self.lbl_banner_macro = QLabel()
+            self.lbl_banner_macro.setStyleSheet("font-weight: 700;")
+            self.btn_banner_stop = QPushButton()
+            self.btn_banner_stop.setObjectName("DangerBtn")
+            self.btn_banner_stop.clicked.connect(self._automator.stop_macro)
+            b_lay.addWidget(self.lbl_banner_macro, 1)
+            b_lay.addWidget(self.btn_banner_stop)
+            outer.addWidget(self.banner_macro)
+
+            # Main Two-Column Splitter
+            splitter = QSplitter(Qt.Orientation.Horizontal)
+            splitter.setChildrenCollapsible(False)
+
+            # Left Sidebar: Bluetooth Pairing, Settings, Updates
+            left_scroll = QScrollArea()
+            left_scroll.setWidgetResizable(True)
+            left_scroll.setMinimumWidth(330)
+            left_scroll.setMaximumWidth(400)
+            left_widget = QWidget()
+            left_col = QVBoxLayout(left_widget)
+            left_col.setContentsMargins(0, 0, 8, 0)
+            left_col.setSpacing(12)
+
+            # Bluetooth Card
+            bt_card = QFrame()
+            bt_card.setObjectName("Card")
+            bt_lay = QVBoxLayout(bt_card)
+            bt_lay.setContentsMargins(14, 14, 14, 14)
+            bt_lay.setSpacing(10)
+
+            self.lbl_sec_bt = QLabel()
+            self.lbl_sec_bt.setObjectName("SectionTitle")
+            bt_lay.addWidget(self.lbl_sec_bt)
+
+            status_row = QHBoxLayout()
+            self.lbl_status_dot = QLabel("●")
+            self.lbl_status_dot.setStyleSheet("color: #94A3B8; font-size: 16px;")
+            self.lbl_status_text = QLabel()
+            self.lbl_status_text.setWordWrap(True)
+            self.lbl_status_text.setStyleSheet("font-weight: 600;")
+            status_row.addWidget(self.lbl_status_dot)
+            status_row.addWidget(self.lbl_status_text, 1)
+            bt_lay.addLayout(status_row)
+
+            pin_box = QFrame()
+            pin_box.setObjectName("PinBox")
+            pb_lay = QVBoxLayout(pin_box)
+            pb_lay.setContentsMargins(12, 10, 12, 10)
+            pb_lay.setSpacing(4)
+            self.lbl_pin_title = QLabel()
+            self.lbl_pin_title.setObjectName("Muted")
+            self.lbl_pin_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_pin_digits = QLabel(self._config.pin)
+            self.lbl_pin_digits.setObjectName("PinDigits")
+            self.lbl_pin_digits.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_pin_digits.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            pb_lay.addWidget(self.lbl_pin_title)
+            pb_lay.addWidget(self.lbl_pin_digits)
+
+            pin_btns = QHBoxLayout()
+            self.btn_copy_pin = QPushButton()
+            self.btn_copy_pin.setObjectName("SmallBtn")
+            self.btn_copy_pin.clicked.connect(self._copy_pin)
+            self.btn_regen_pin = QPushButton()
+            self.btn_regen_pin.setObjectName("SmallBtn")
+            self.btn_regen_pin.clicked.connect(self._regenerate_pin)
+            pin_btns.addWidget(self.btn_copy_pin)
+            pin_btns.addWidget(self.btn_regen_pin)
+            pb_lay.addLayout(pin_btns)
+            bt_lay.addWidget(pin_box)
+
+            custom_pin_row = QHBoxLayout()
+            self.edit_pin = QLineEdit(self._config.pin)
+            self.edit_pin.setMaxLength(6)
+            self.edit_pin.setPlaceholderText("4–6 digits")
+            self.edit_pin.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            self.btn_apply_pin = QPushButton()
+            self.btn_apply_pin.setObjectName("SmallBtn")
+            self.btn_apply_pin.clicked.connect(self._apply_custom_pin)
+            custom_pin_row.addWidget(self.edit_pin, 1)
+            custom_pin_row.addWidget(self.btn_apply_pin)
+            bt_lay.addLayout(custom_pin_row)
+
+            self.lbl_transport = QLabel()
+            self.lbl_transport.setObjectName("Muted")
+            self.cmb_transport = QComboBox()
+            self.cmb_transport.addItem("", "auto")
+            self.cmb_transport.addItem("", "rfcomm")
+            self.cmb_transport.addItem("", "com")
+            self.cmb_transport.setCurrentIndex(max(0, self.cmb_transport.findData(self._config.bluetooth_mode)))
+            self.cmb_transport.currentIndexChanged.connect(self._on_transport_changed)
+            bt_lay.addWidget(self.lbl_transport)
+            bt_lay.addWidget(self.cmb_transport)
+
+            self.lbl_com_port = QLabel()
+            self.lbl_com_port.setObjectName("Muted")
+            com_row = QHBoxLayout()
+            self.cmb_com_port = QComboBox()
+            self.cmb_com_port.currentIndexChanged.connect(self._on_com_changed)
+            self.btn_refresh_com = QPushButton()
+            self.btn_refresh_com.setObjectName("SmallBtn")
+            self.btn_refresh_com.clicked.connect(self._refresh_com_ports)
+            com_row.addWidget(self.cmb_com_port, 1)
+            com_row.addWidget(self.btn_refresh_com)
+            bt_lay.addWidget(self.lbl_com_port)
+            bt_lay.addLayout(com_row)
+
+            self.btn_restart_bt = QPushButton()
+            self.btn_restart_bt.clicked.connect(self._restart_bt)
+            bt_lay.addWidget(self.btn_restart_bt)
+
+            self.lbl_bt_tip = QLabel()
+            self.lbl_bt_tip.setObjectName("Muted")
+            self.lbl_bt_tip.setWordWrap(True)
+            bt_lay.addWidget(self.lbl_bt_tip)
+            left_col.addWidget(bt_card)
+
+            # Settings Card
+            set_card = QFrame()
+            set_card.setObjectName("Card")
+            set_lay = QVBoxLayout(set_card)
+            set_lay.setContentsMargins(14, 12, 14, 12)
+            set_lay.setSpacing(8)
+            self.lbl_sec_settings = QLabel()
+            self.lbl_sec_settings.setObjectName("SectionTitle")
+            set_lay.addWidget(self.lbl_sec_settings)
+
+            cc_row = QHBoxLayout()
+            self.lbl_cc = QLabel()
+            self.lbl_cc.setObjectName("Secondary")
+            self.edit_cc = QLineEdit(self._config.country_code)
+            self.edit_cc.setMaximumWidth(80)
+            self.edit_cc.setMaxLength(5)
+            self.edit_cc.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            self.edit_cc.editingFinished.connect(self._save_preferences)
+            cc_row.addWidget(self.lbl_cc, 1)
+            cc_row.addWidget(self.edit_cc)
+            set_lay.addLayout(cc_row)
+
+            self.chk_normalize = QCheckBox()
+            self.chk_normalize.setChecked(self._config.normalize_phone)
+            self.chk_normalize.stateChanged.connect(self._save_preferences)
+            set_lay.addWidget(self.chk_normalize)
+
+            self.chk_tray = QCheckBox()
+            self.chk_tray.setChecked(self._config.minimize_to_tray)
+            self.chk_tray.stateChanged.connect(self._save_preferences)
+            set_lay.addWidget(self.chk_tray)
+            left_col.addWidget(set_card)
+
+            # Updates Card
+            upd_card = QFrame()
+            upd_card.setObjectName("Card")
+            upd_lay = QVBoxLayout(upd_card)
+            upd_lay.setContentsMargins(14, 12, 14, 12)
+            upd_lay.setSpacing(6)
+            self.lbl_sec_updates = QLabel()
+            self.lbl_sec_updates.setObjectName("SectionTitle")
+            self.lbl_version = QLabel()
+            self.lbl_version.setObjectName("Muted")
+            self.lbl_update_status = QLabel("")
+            self.lbl_update_status.setObjectName("Muted")
+            self.lbl_update_status.setWordWrap(True)
+            self.lbl_update_status.setVisible(False)
+            self.btn_check_updates = QPushButton()
+            self.btn_check_updates.clicked.connect(lambda: self._start_update_check(silent=False))
+            upd_lay.addWidget(self.lbl_sec_updates)
+            upd_lay.addWidget(self.lbl_version)
+            upd_lay.addWidget(self.lbl_update_status)
+            upd_lay.addWidget(self.btn_check_updates)
+            left_col.addWidget(upd_card)
+            left_col.addStretch(1)
+
+            left_scroll.setWidget(left_widget)
+            splitter.addWidget(left_scroll)
+
+            # Right Column: Visual Macros + Activity Log
+            right_widget = QWidget()
+            right_col = QVBoxLayout(right_widget)
+            right_col.setContentsMargins(6, 0, 0, 0)
+            right_col.setSpacing(12)
+
+            macro_card = QFrame()
+            macro_card.setObjectName("Card")
+            mc_lay = QVBoxLayout(macro_card)
+            mc_lay.setContentsMargins(16, 14, 16, 14)
+            mc_lay.setSpacing(10)
+
+            self.lbl_sec_macros = QLabel()
+            self.lbl_sec_macros.setObjectName("SectionTitle")
+            self.lbl_macros_hint = QLabel()
+            self.lbl_macros_hint.setObjectName("Muted")
+            self.lbl_macros_hint.setWordWrap(True)
+            mc_lay.addWidget(self.lbl_sec_macros)
+            mc_lay.addWidget(self.lbl_macros_hint)
+
+            action_bar = QHBoxLayout()
+            action_bar.setSpacing(8)
+            self.btn_pick_points = QPushButton()
+            self.btn_pick_points.setObjectName("PrimaryBtn")
+            self.btn_pick_points.setMinimumHeight(38)
+            self.btn_pick_points.clicked.connect(self._start_local_point_picker)
+
+            self.btn_record_live = QPushButton()
+            self.btn_record_live.setObjectName("AccentBtn")
+            self.btn_record_live.setMinimumHeight(38)
+            self.btn_record_live.clicked.connect(self._start_local_live_recording)
+
+            self.btn_new_macro = QPushButton()
+            self.btn_new_macro.setMinimumHeight(38)
+            self.btn_new_macro.clicked.connect(lambda: self._open_editor(None))
+
+            self.btn_sync_phone = QPushButton()
+            self.btn_sync_phone.setMinimumHeight(38)
+            self.btn_sync_phone.clicked.connect(self._manual_sync_to_phone)
+
+            action_bar.addWidget(self.btn_pick_points)
+            action_bar.addWidget(self.btn_record_live)
+            action_bar.addWidget(self.btn_new_macro)
+            action_bar.addStretch(1)
+            action_bar.addWidget(self.btn_sync_phone)
+            mc_lay.addLayout(action_bar)
+
+            # Empty state
+            self.empty_box = QFrame()
+            self.empty_box.setObjectName("MacroCard")
+            eb_lay = QVBoxLayout(self.empty_box)
+            eb_lay.setContentsMargins(24, 30, 24, 30)
+            eb_lay.setSpacing(6)
+            self.lbl_empty_title = QLabel()
+            self.lbl_empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_empty_title.setStyleSheet("font-size: 14.5px; font-weight: 700;")
+            self.lbl_empty_desc = QLabel()
+            self.lbl_empty_desc.setObjectName("Muted")
+            self.lbl_empty_desc.setWordWrap(True)
+            self.lbl_empty_desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            eb_lay.addWidget(self.lbl_empty_title)
+            eb_lay.addWidget(self.lbl_empty_desc)
+            mc_lay.addWidget(self.empty_box)
+
+            self.macros_scroll = QScrollArea()
+            self.macros_scroll.setWidgetResizable(True)
+            self.macros_container = QWidget()
+            self.macros_layout = QVBoxLayout(self.macros_container)
+            self.macros_layout.setContentsMargins(0, 0, 4, 0)
+            self.macros_layout.setSpacing(8)
+            self.macros_layout.addStretch(1)
+            self.macros_scroll.setWidget(self.macros_container)
+            mc_lay.addWidget(self.macros_scroll, 1)
+            right_col.addWidget(macro_card, 3)
+
+            # Activity Log Card
+            log_card = QFrame()
+            log_card.setObjectName("Card")
+            log_lay = QVBoxLayout(log_card)
+            log_lay.setContentsMargins(14, 10, 14, 10)
+            log_lay.setSpacing(6)
+            self.lbl_sec_log = QLabel()
+            self.lbl_sec_log.setObjectName("SectionTitle")
+            self.txt_log = QPlainTextEdit()
+            self.txt_log.setReadOnly(True)
+            self.txt_log.setMaximumBlockCount(120)
+            self.txt_log.setMaximumHeight(125)
+            log_lay.addWidget(self.lbl_sec_log)
+            log_lay.addWidget(self.txt_log)
+            right_col.addWidget(log_card, 1)
+
+            splitter.addWidget(right_widget)
+            splitter.setStretchFactor(0, 0)
+            splitter.setStretchFactor(1, 1)
+            outer.addWidget(splitter, 1)
+
+        def _setup_tray(self) -> None:
+            self._tray: Optional[QSystemTrayIcon] = None
+            if not QSystemTrayIcon.isSystemTrayAvailable():
+                return
+            tray = QSystemTrayIcon(self._app_icon, self)
+            menu = QMenu()
+            self.act_tray_show = QAction(self)
+            self.act_tray_show.triggered.connect(self._show_from_tray)
+            self.act_tray_pick = QAction(self)
+            self.act_tray_pick.triggered.connect(self._start_local_point_picker)
+            self.act_tray_record = QAction(self)
+            self.act_tray_record.triggered.connect(self._start_local_live_recording)
+            self.act_tray_stop = QAction(self)
+            self.act_tray_stop.triggered.connect(self._automator.stop_macro)
+            self.act_tray_updates = QAction(self)
+            self.act_tray_updates.triggered.connect(lambda: self._start_update_check(silent=False))
+            self.act_tray_quit = QAction(self)
+            self.act_tray_quit.triggered.connect(self._quit_app)
+
+            menu.addAction(self.act_tray_show)
+            menu.addSeparator()
+            menu.addAction(self.act_tray_pick)
+            menu.addAction(self.act_tray_record)
+            menu.addAction(self.act_tray_stop)
+            menu.addSeparator()
+            menu.addAction(self.act_tray_updates)
+            menu.addSeparator()
+            menu.addAction(self.act_tray_quit)
+            tray.setContextMenu(menu)
+            tray.activated.connect(self._on_tray_activated)
+            tray.show()
+            self._tray = tray
+
+        def _on_tray_activated(self, reason) -> None:
+            if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
+                if self.isVisible():
+                    self.hide()
+                else:
+                    self._show_from_tray()
+
+        def _show_from_tray(self) -> None:
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+
+        def _quit_app(self) -> None:
+            self._force_quit = True
+            self._automator.stop_macro()
+            self._cleanup_recorders()
+            self._hud.hide()
+            self._bt_server.stop()
+            if self._tray is not None:
+                self._tray.hide()
+            self.close()
+            self._app.quit()
+
+        def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+            if not self._force_quit and self._config.minimize_to_tray and self._tray is not None:
+                event.ignore()
+                self.hide()
+                if not self._notified_tray:
+                    self._notified_tray = True
+                    self._tray.showMessage(
+                        tr("tray_minimized_title", self._lang),
+                        tr("tray_minimized_msg", self._lang),
+                        self._app_icon,
+                        3000,
+                    )
+                return
+            self._automator.stop_macro()
+            self._cleanup_recorders()
+            self._bt_server.stop()
+            super().closeEvent(event)
+
+        def _apply_theme_and_locale(self) -> None:
+            direction = Qt.LayoutDirection.RightToLeft if is_rtl(self._lang) else Qt.LayoutDirection.LeftToRight
+            self._app.setLayoutDirection(direction)
+            self.setLayoutDirection(direction)
+            self._app.setStyleSheet(build_stylesheet(self._config.theme))
+            self._retranslate()
+
+        def _retranslate(self) -> None:
+            lang = self._lang
+            self.setWindowTitle(f"{tr('app_title', lang)} v{APP_VERSION}")
+            self.lbl_title.setText(tr("app_title", lang))
+            self.lbl_subtitle.setText(tr("app_subtitle", lang))
+            self.lbl_enterprise.setText(tr("enterprise_badge", lang))
+            self.btn_lang.setText(tr("lang_switch", lang))
+            self.btn_lang.setToolTip(tr("lang_tooltip", lang))
+            self.btn_theme.setText(tr("theme_light" if self._config.theme == "dark" else "theme_dark", lang))
+            self.btn_theme.setToolTip(tr("theme_tooltip", lang))
+
+            self.btn_banner_stop.setText(tr("btn_stop_esc", lang))
+            self.lbl_sec_bt.setText(tr("section_bluetooth", lang))
+            self.lbl_pin_title.setText(tr("label_pin", lang))
+            self.btn_copy_pin.setText(tr("btn_copy", lang))
+            self.btn_regen_pin.setText(tr("btn_regenerate", lang))
+            self.btn_apply_pin.setText(tr("btn_save_pin", lang))
+            self.lbl_transport.setText(tr("label_transport", lang))
+            self.cmb_transport.setItemText(0, tr("mode_auto", lang))
+            self.cmb_transport.setItemText(1, tr("mode_rfcomm", lang))
+            self.cmb_transport.setItemText(2, tr("mode_com", lang))
+            self.lbl_com_port.setText(tr("label_com_port", lang))
+            if self.cmb_com_port.count() > 0:
+                self.cmb_com_port.setItemText(0, tr("com_auto", lang))
+            self.btn_refresh_com.setText(tr("btn_refresh", lang))
+            self.btn_restart_bt.setText(tr("btn_restart_bt", lang))
+            self.lbl_bt_tip.setText(tr("bt_pair_tip", lang))
+
+            self.lbl_sec_settings.setText(tr("section_settings", lang))
+            self.lbl_cc.setText(tr("label_country_code", lang))
+            self.chk_normalize.setText(tr("chk_normalize_phone", lang))
+            self.chk_tray.setText(tr("chk_minimize_tray", lang))
+
+            self.lbl_sec_updates.setText(tr("section_updates", lang))
+            self.lbl_version.setText(tr("version_label", lang, version=APP_VERSION))
+            self.btn_check_updates.setText(tr("btn_check_updates", lang))
+
+            self.lbl_sec_macros.setText(tr("section_macros", lang))
+            self.lbl_macros_hint.setText(tr("macros_hint", lang))
+            self.btn_pick_points.setText(tr("btn_pick_points", lang))
+            self.btn_record_live.setText(tr("btn_record_live", lang))
+            self.btn_new_macro.setText(tr("btn_new_macro", lang))
+            self.btn_sync_phone.setText(tr("btn_sync_phone", lang))
+            self.lbl_empty_title.setText(tr("macros_empty_title", lang))
+            self.lbl_empty_desc.setText(tr("macros_empty_desc", lang))
+            self.lbl_sec_log.setText(tr("section_log", lang))
+
+            if self._tray is not None:
+                self.act_tray_show.setText(tr("tray_show", lang))
+                self.act_tray_pick.setText(tr("tray_pick", lang))
+                self.act_tray_record.setText(tr("tray_record", lang))
+                self.act_tray_stop.setText(tr("tray_stop_macro", lang))
+                self.act_tray_updates.setText(tr("tray_updates", lang))
+                self.act_tray_quit.setText(tr("tray_quit", lang))
+
+            self._render_bt_status(self._last_bt_status)
+            self._render_macros()
+
+        def _toggle_language(self) -> None:
+            self._config.language = "en" if self._config.language == "ar" else "ar"
+            self._storage.save_config(self._config)
+            self._apply_theme_and_locale()
+
+        def _toggle_theme(self) -> None:
+            self._config.theme = "light" if self._config.theme == "dark" else "dark"
+            self._storage.save_config(self._config)
+            self._apply_theme_and_locale()
+
+        def _append_log(self, message: str) -> None:
+            stamp = datetime.datetime.now().strftime("%H:%M:%S")
+            self.txt_log.appendPlainText(f"[{stamp}] {message}")
+
+        def _copy_pin(self) -> None:
+            self._app.clipboard().setText(self._config.pin)
+            self._append_log(tr("toast_pin_copied", self._lang))
+
+        def _regenerate_pin(self) -> None:
+            self._config.pin = generate_pin(4)
+            self._storage.save_config(self._config)
+            self.lbl_pin_digits.setText(self._config.pin)
+            self.edit_pin.setText(self._config.pin)
+            self._append_log(tr("toast_pin_updated", self._lang))
+
+        def _apply_custom_pin(self) -> None:
+            candidate = self.edit_pin.text().strip()
+            if not is_valid_pin(candidate):
+                QMessageBox.warning(self, tr("app_title", self._lang), tr("toast_pin_invalid", self._lang))
+                return
+            self._config.pin = candidate
+            self._storage.save_config(self._config)
+            self.lbl_pin_digits.setText(self._config.pin)
+            self._append_log(tr("toast_pin_updated", self._lang))
+
+        def _refresh_com_ports(self) -> None:
+            self.cmb_com_port.blockSignals(True)
+            self.cmb_com_port.clear()
+            self.cmb_com_port.addItem(tr("com_auto", self._lang), "")
+            for dev, label in list_bluetooth_com_ports():
+                self.cmb_com_port.addItem(label, dev)
+            idx = self.cmb_com_port.findData(self._config.com_port)
+            if idx >= 0:
+                self.cmb_com_port.setCurrentIndex(idx)
+            elif self._config.com_port:
+                self.cmb_com_port.addItem(self._config.com_port, self._config.com_port)
+                self.cmb_com_port.setCurrentIndex(self.cmb_com_port.count() - 1)
+            self.cmb_com_port.blockSignals(False)
+
+        def _on_transport_changed(self) -> None:
+            self._config.bluetooth_mode = str(self.cmb_transport.currentData() or "auto")
+            self._storage.save_config(self._config)
+            self._bt_server.configure(self._config.bluetooth_mode, self._config.com_port)
+            self._restart_bt()
+
+        def _on_com_changed(self) -> None:
+            self._config.com_port = str(self.cmb_com_port.currentData() or "")
+            self._storage.save_config(self._config)
+            self._bt_server.configure(self._config.bluetooth_mode, self._config.com_port)
+
+        def _restart_bt(self) -> None:
+            self._bt_server.configure(self._config.bluetooth_mode, self._config.com_port)
+            threading.Thread(target=self._bt_server.restart, daemon=True).start()
+
+        def _save_preferences(self) -> None:
+            cc = "".join(ch for ch in self.edit_cc.text() if ch.isdigit()) or "249"
+            self.edit_cc.setText(cc)
+            self._config.country_code = cc
+            self._config.normalize_phone = self.chk_normalize.isChecked()
+            self._config.minimize_to_tray = self.chk_tray.isChecked()
+            self._automator.country_code = cc
+            self._automator.normalize_phone = self._config.normalize_phone
+            self._storage.save_config(self._config)
+
+        def _render_bt_status(self, status: ServerStatus) -> None:
+            lang = self._lang
+            color_map = {
+                "connected": "#22C55E",
+                "listening_rfcomm": "#38BDF8",
+                "listening_com": "#38BDF8",
+                "unavailable": "#F59E0B",
+                "error": "#EF4444",
+                "stopped": "#94A3B8",
+            }
+            dot_color = color_map.get(status.state, "#94A3B8")
+            self.lbl_status_dot.setStyleSheet(f"color: {dot_color}; font-size: 16px;")
+
+            if status.state == "connected":
+                text = tr("status_connected", lang, device=status.device_name or "Phone")
+            elif status.state == "listening_rfcomm":
+                text = tr("status_listening_rfcomm", lang, channel=status.channel)
+            elif status.state == "listening_com":
+                text = tr("status_listening_com", lang, port=status.port)
+            elif status.state == "unavailable":
+                text = tr("status_unavailable", lang)
+            elif status.state == "error":
+                text = tr("status_error", lang, detail=status.detail)
+            else:
+                text = tr("status_stopped", lang)
+            self.lbl_status_text.setText(text)
+            if self._tray is not None:
+                self._tray.setToolTip(f"ZolTool Desktop — {text}")
+
+        def _on_bt_status(self, status: ServerStatus) -> None:
+            prev_state = self._last_bt_status.state
+            self._last_bt_status = status
+            self._render_bt_status(status)
+            if status.state == prev_state:
+                return
+            if status.state == "connected":
+                self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
+            elif status.state in ("listening_rfcomm", "listening_com"):
+                if prev_state == "connected":
+                    self._append_log(tr("log_bt_disconnected", self._lang))
+                else:
+                    self._append_log(tr("log_bt_listening", self._lang, detail=status.detail))
+            elif status.state == "unavailable":
+                self._append_log(tr("log_bt_unavailable", self._lang, detail=status.detail))
+
+        def _on_bt_auth_failed(self, code: str, _reason: str) -> None:
+            self._append_log(tr("log_bt_auth_fail", self._lang, code=code))
+
+        # --- Bluetooth incoming commands ---
+        def _handle_bt_message_thread(self, msg: Dict[str, Any], session: BluetoothSession) -> None:
+            """Called from the Bluetooth worker thread. Low-latency input runs immediately."""
+            mtype = str(msg.get("type") or "").strip().upper()
+            req_id = msg.get("requestId")
+
+            if mtype == "MOUSE_MOVE":
+                self._automator.move_mouse(
+                    int(msg.get("dx") or 0),
+                    int(msg.get("dy") or 0),
+                    sensitivity=self._config.mouse_sensitivity,
+                )
+                return
+
+            if mtype in ("MOUSE_CLICK", "LEFT_CLICK", "RIGHT_CLICK", "DOUBLE_CLICK"):
+                if mtype == "RIGHT_CLICK":
+                    btn, dbl = "right", False
+                elif mtype == "DOUBLE_CLICK":
+                    btn, dbl = "left", True
+                elif mtype == "LEFT_CLICK":
+                    btn, dbl = "left", False
+                else:
+                    btn = str(msg.get("button") or "left").lower()
+                    dbl = bool(msg.get("doubleClick", False))
+                self._automator.click(button=btn, double=dbl)
+                return
+
+            if mtype == "SCROLL":
+                self._automator.scroll(dx=int(msg.get("dx") or 0), dy=int(msg.get("dy") or 0))
+                return
+
+            if mtype == "STOP_MACRO":
+                self._automator.stop_macro()
+                return
+
+            if mtype in ("COPY_SELECTION", "COPY_PHONE"):
+                result = self._automator.copy_selection()
+                if result["ok"]:
+                    session.send_json({
+                        "type": "COPY_SUCCESS",
+                        "requestId": req_id,
+                        "text": result["text"],
+                        "phone": result["phone"] or result["text"],
+                        "raw": result["raw"],
+                        "normalized": result["normalized"],
+                    })
+                    self._bridge.log_line.emit(tr("log_copied", self._lang, text=result["text"]))
+                else:
+                    session.send_json({
+                        "type": "COMMAND_RESULT",
+                        "command": "COPY_SELECTION",
+                        "requestId": req_id,
+                        "ok": False,
+                        "error": "Clipboard empty",
+                    })
+                    self._bridge.log_line.emit(tr("log_copied_empty", self._lang))
+                return
+
+            if mtype in ("PASTE_TEXT", "PASTE_CLIPBOARD"):
+                text = msg.get("text")
+                self._automator.paste_text(str(text) if text is not None and str(text) != "" else None)
+                session.send_json({"type": "COMMAND_RESULT", "command": "PASTE_TEXT", "requestId": req_id, "ok": True})
+                return
+
+            if mtype == "TYPE_TEXT":
+                self._automator.type_text(str(msg.get("text") or ""))
+                session.send_json({"type": "COMMAND_RESULT", "command": "TYPE_TEXT", "requestId": req_id, "ok": True})
+                return
+
+            if mtype == "HOTKEY":
+                keys = msg.get("keys") if isinstance(msg.get("keys"), list) else str(msg.get("text") or "")
+                self._automator.hotkey(keys)
+                session.send_json({"type": "COMMAND_RESULT", "command": "HOTKEY", "requestId": req_id, "ok": True})
+                return
+
+            # Route UI-affecting commands safely to the Qt main thread.
+            self._bridge.bt_ui_message.emit(msg)
+
+        def _on_bt_ui_message(self, msg: Dict[str, Any]) -> None:
+            mtype = str(msg.get("type") or "").strip().upper()
+            req_id = msg.get("requestId")
+
+            if mtype == "RUN_MACRO":
+                raw_macro = msg.get("macro")
+                macro = None
+                if isinstance(raw_macro, dict):
+                    macro = CustomMacro.from_dict(raw_macro)
+                else:
+                    macro_id = str(msg.get("macroId") or "")
+                    macro = self._storage.get_macro(macro_id)
+                if macro is not None:
+                    self._run_macro(macro)
+                else:
+                    self._bt_server.send({
+                        "type": "COMMAND_RESULT",
+                        "command": "RUN_MACRO",
+                        "requestId": req_id,
+                        "ok": False,
+                        "error": "Macro not found",
+                    })
+                return
+
+            if mtype == "SYNC_MACROS":
+                mode = str(msg.get("mode") or "replace").lower()
+                raw_list = msg.get("macros")
+                merged, should_reply = self._storage.apply_remote_sync(raw_list, mode=mode)
+                self._macros = merged
+                self._render_macros()
+                self._append_log(tr("log_synced_from_phone", self._lang, count=len(merged)))
+                if should_reply:
+                    self._bt_server.send(MacroStorage.build_sync_payload(self._macros, mode="replace"))
+                return
+
+            if mtype == "GET_MACROS":
+                self._bt_server.send(MacroStorage.build_sync_payload(self._macros, mode="replace"))
+                return
+
+            if mtype == "PICK_COORDINATE":
+                step_index = int(msg.get("stepIndex") or 0)
+                self._append_log(tr("log_remote_pick", self._lang, step=step_index + 1))
+                self._start_remote_single_pick(str(req_id) if req_id is not None else None, step_index)
+                return
+
+            if mtype == "CANCEL_PICK_COORDINATE":
+                if self._picker_overlay is not None:
+                    self._picker_overlay.hide()
+                    self._picker_overlay = None
+                self._remote_pick_req = None
+                return
+
+            if mtype == "START_RECORDING":
+                rec_mode = str(msg.get("mode") or "live").lower()
+                if rec_mode not in ("live", "pick"):
+                    rec_mode = "live"
+                self._append_log(tr("log_remote_record", self._lang, mode=rec_mode))
+                self._start_remote_recording(str(req_id) if req_id is not None else None, rec_mode)
+                return
+
+            if mtype == "STOP_RECORDING":
+                cancel = bool(msg.get("cancel", False))
+                if self._rec_runner is not None:
+                    self._finish_live_recording(cancelled=cancel)
+                elif self._picker_overlay is not None and self._remote_rec_req is not None:
+                    if cancel:
+                        self._picker_overlay._cancel()
+                    else:
+                        self._picker_overlay._finish()
+                return
+
+        # --- Macros CRUD & Rendering ---
+        def _push_macros_to_phone(self, mode: str = "replace") -> bool:
+            if not self._bt_server.is_connected:
+                return False
+            sent = self._bt_server.send(MacroStorage.build_sync_payload(self._macros, mode=mode))
+            if sent:
+                self._append_log(tr("log_synced_to_phone", self._lang, count=len(self._macros)))
+            return sent
+
+        def _manual_sync_to_phone(self) -> None:
+            if not self._push_macros_to_phone(mode="merge"):
+                QMessageBox.information(self, tr("app_title", self._lang), tr("err_not_connected", self._lang))
+
+        def _render_macros(self) -> None:
+            while self.macros_layout.count() > 1:
+                item = self.macros_layout.takeAt(0)
+                widget = item.widget()
+                if widget is not None:
+                    widget.deleteLater()
+
+            empty = len(self._macros) == 0
+            self.empty_box.setVisible(empty)
+            self.macros_scroll.setVisible(not empty)
+            if empty:
+                return
+
+            lang = self._lang
+            for idx, macro in enumerate(self._macros):
+                card = QFrame()
+                card.setObjectName("MacroCard")
+                row = QHBoxLayout(card)
+                row.setContentsMargins(10, 10, 10, 10)
+                row.setSpacing(10)
+
+                bar = QFrame()
+                bar.setFixedSize(6, 40)
+                bar.setStyleSheet(f"background-color: {macro.color_hex}; border-radius: 3px; border: none;")
+                row.addWidget(bar)
+
+                info = QVBoxLayout()
+                info.setSpacing(2)
+                lbl_name = QLabel(macro.name)
+                lbl_name.setStyleSheet("font-size: 13.5px; font-weight: 700;")
+                if len(macro.steps) <= 1 and macro.steps:
+                    act_label = tr(f"act_{macro.steps[0].type}", lang)
+                    meta = tr("macro_meta_single", lang, action=act_label)
+                else:
+                    meta = tr(
+                        "macro_meta_steps",
+                        lang,
+                        count=len(macro.steps),
+                        delay=format_duration(macro.total_delay_ms(), lang),
+                    )
+                lbl_meta = QLabel(meta)
+                lbl_meta.setObjectName("Muted")
+                info.addWidget(lbl_name)
+                info.addWidget(lbl_meta)
+                row.addLayout(info, 1)
+
+                badge = QLabel(tr("badge_overlay" if macro.show_on_overlay else "badge_hidden", lang))
+                badge.setObjectName("Muted")
+                row.addWidget(badge)
+
+                btn_run = QPushButton(tr("btn_run", lang))
+                btn_run.setObjectName("SmallBtn")
+                btn_run.clicked.connect(lambda _=False, m=macro: self._run_macro(m))
+
+                btn_up = QPushButton("↑")
+                btn_up.setObjectName("SmallBtn")
+                btn_up.setEnabled(idx > 0)
+                btn_up.clicked.connect(lambda _=False, i=idx: self._move_macro(i, i - 1))
+
+                btn_down = QPushButton("↓")
+                btn_down.setObjectName("SmallBtn")
+                btn_down.setEnabled(idx < len(self._macros) - 1)
+                btn_down.clicked.connect(lambda _=False, i=idx: self._move_macro(i, i + 1))
+
+                btn_edit = QPushButton(tr("btn_edit", lang))
+                btn_edit.setObjectName("SmallBtn")
+                btn_edit.clicked.connect(lambda _=False, m=macro: self._open_editor(m))
+
+                btn_dup = QPushButton(tr("btn_duplicate", lang))
+                btn_dup.setObjectName("SmallBtn")
+                btn_dup.clicked.connect(lambda _=False, mid=macro.id: self._duplicate_macro(mid))
+
+                btn_del = QPushButton(tr("btn_delete", lang))
+                btn_del.setObjectName("SmallDangerBtn")
+                btn_del.clicked.connect(lambda _=False, m=macro: self._delete_macro(m))
+
+                for b in (btn_run, btn_up, btn_down, btn_edit, btn_dup, btn_del):
+                    row.addWidget(b)
+
+                self.macros_layout.insertWidget(idx, card)
+
+        def _open_editor(self, macro: Optional[CustomMacro], prefilled: Optional[CustomMacro] = None) -> None:
+            initial = prefilled if prefilled is not None else macro
+            dlg = MacroEditorDialog(
+                lang=self._lang,
+                macro=initial,
+                on_pick_single=self._run_single_picker_callback,
+                on_pick_multi=self._run_multi_picker_callback,
+                on_test_run=self._run_macro,
+                parent=self,
+            )
+            if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_macro is not None:
+                self._macros = self._storage.upsert_macro(dlg.result_macro)
+                self._render_macros()
+                self._push_macros_to_phone(mode="replace")
+
+        def _move_macro(self, src: int, dst: int) -> None:
+            self._macros = self._storage.move_macro(src, dst)
+            self._render_macros()
+            self._push_macros_to_phone(mode="replace")
+
+        def _duplicate_macro(self, macro_id: str) -> None:
+            self._macros = self._storage.duplicate_macro(macro_id)
+            self._render_macros()
+            self._push_macros_to_phone(mode="replace")
+
+        def _delete_macro(self, macro: CustomMacro) -> None:
+            reply = QMessageBox.question(
+                self,
+                tr("delete_confirm_title", self._lang),
+                tr("delete_confirm_msg", self._lang, name=macro.name),
+            )
+            if reply == QMessageBox.StandardButton.Yes:
+                self._macros = self._storage.delete_macro(macro.id)
+                self._render_macros()
+                self._push_macros_to_phone(mode="replace")
+
+        # --- Macro Execution & HUD ---
+        def _run_macro(self, macro: CustomMacro) -> None:
+            self._append_log(tr("log_macro_started", self._lang, name=macro.name, total=len(macro.steps)))
+            self._automator.run_macro(macro, on_status=lambda st: self._bridge.macro_status.emit(st), blocking=False)
+
+        def _on_macro_status(self, status: MacroRunStatus) -> None:
+            self._bt_server.send(status.to_wire_dict())
+            if status.status == "running":
+                if status.next_delay_ms >= 500:
+                    msg = tr(
+                        "hud_waiting",
+                        self._lang,
+                        name=status.name,
+                        step=status.step_index,
+                        total=status.total_steps,
+                        remaining=format_duration(status.next_delay_ms, self._lang),
+                    )
+                else:
+                    msg = tr(
+                        "hud_running",
+                        self._lang,
+                        name=status.name,
+                        step=status.step_index,
+                        total=status.total_steps,
+                    )
+                self.lbl_banner_macro.setText(msg)
+                self.banner_macro.setVisible(True)
+                self._hud.show_status(msg, tr("hud_esc_hint", self._lang))
+            else:
+                self.banner_macro.setVisible(False)
+                self._hud.hide()
+                if status.status == "completed":
+                    self._bt_server.send({
+                        "type": "MACRO_DONE",
+                        "macroId": status.macro_id,
+                        "name": status.name,
+                        "totalSteps": status.total_steps,
+                    })
+                    self._append_log(tr("log_macro_done", self._lang, name=status.name))
+                elif status.status == "stopped":
+                    self._append_log(tr("log_macro_stopped", self._lang, name=status.name))
+                elif status.status == "error":
+                    self._append_log(tr("log_macro_error", self._lang, name=status.name, error=status.message))
+
+        # --- Visual Picker & Live Recorder ---
+        def _cleanup_recorders(self) -> None:
+            if self._picker_overlay is not None:
+                self._picker_overlay.hide()
+                self._picker_overlay = None
+            if self._rec_runner is not None:
+                self._rec_runner.stop()
+                self._rec_runner = None
+            if self._rec_toolbar is not None:
+                self._rec_toolbar.stop_timer()
+                self._rec_toolbar = None
+            self._remote_pick_req = None
+            self._remote_rec_req = None
+            self._local_rec_callback = None
+
+        def _run_single_picker_callback(self, callback: Callable[[Optional[int], Optional[int]], None]) -> None:
+            self._cleanup_recorders()
+            was_visible = self.isVisible()
+            if was_visible:
+                self.hide()
+            overlay = ManualPointPickerOverlay(self._automator.get_cursor_pos, lang=self._lang, single_point=True)
+
+            def _ok(steps: List[MacroStep]) -> None:
+                self._picker_overlay = None
+                if was_visible:
+                    self.show()
+                if steps:
+                    callback(steps[0].x, steps[0].y)
+                else:
+                    callback(None, None)
+
+            def _cancel() -> None:
+                self._picker_overlay = None
+                if was_visible:
+                    self.show()
+                callback(None, None)
+
+            overlay.completed.connect(_ok)
+            overlay.cancelled.connect(_cancel)
+            self._picker_overlay = overlay
+            overlay.start()
+
+        def _run_multi_picker_callback(self, callback: Callable[[List[MacroStep]], None]) -> None:
+            self._cleanup_recorders()
+            was_visible = self.isVisible()
+            if was_visible:
+                self.hide()
+            overlay = ManualPointPickerOverlay(self._automator.get_cursor_pos, lang=self._lang, single_point=False)
+
+            def _ok(steps: List[MacroStep]) -> None:
+                self._picker_overlay = None
+                if was_visible:
+                    self._show_from_tray()
+                callback(steps)
+
+            def _cancel() -> None:
+                self._picker_overlay = None
+                if was_visible:
+                    self._show_from_tray()
+                callback([])
+
+            overlay.completed.connect(_ok)
+            overlay.cancelled.connect(_cancel)
+            self._picker_overlay = overlay
+            overlay.start()
+
+        def _start_local_point_picker(self) -> None:
+            def _on_done(steps: List[MacroStep]) -> None:
+                if not steps:
+                    return
+                draft = CustomMacro(
+                    name=tr("default_picked_name", self._lang),
+                    mode="macro" if len(steps) > 1 else "single",
+                    steps=steps,
+                )
+                self._open_editor(None, prefilled=draft)
+
+            self._run_multi_picker_callback(_on_done)
+
+        def _start_local_live_recording(self) -> None:
+            def _on_done(steps: List[MacroStep]) -> None:
+                self._show_from_tray()
+                if not steps:
+                    return
+                draft = CustomMacro(
+                    name=tr("default_recorded_name", self._lang),
+                    mode="macro" if len(steps) > 1 else "single",
+                    steps=steps,
+                )
+                self._open_editor(None, prefilled=draft)
+
+            self._start_live_recording(remote_req=None, local_callback=_on_done)
+
+        def _start_remote_single_pick(self, req_id: Optional[str], step_index: int) -> None:
+            self._cleanup_recorders()
+            self._remote_pick_req = (req_id, step_index)
+            overlay = ManualPointPickerOverlay(self._automator.get_cursor_pos, lang=self._lang, single_point=True)
+
+            def _ok(steps: List[MacroStep]) -> None:
+                self._picker_overlay = None
+                self._remote_pick_req = None
+                if steps:
+                    self._bt_server.send({
+                        "type": "COORDINATE_PICKED",
+                        "requestId": req_id,
+                        "stepIndex": step_index,
+                        "x": steps[0].x,
+                        "y": steps[0].y,
+                    })
+                else:
+                    self._bt_server.send({"type": "PICKER_CANCELLED", "requestId": req_id, "reason": "EMPTY"})
+
+            def _cancel() -> None:
+                self._picker_overlay = None
+                self._remote_pick_req = None
+                self._bt_server.send({"type": "PICKER_CANCELLED", "requestId": req_id, "reason": "CANCELLED"})
+
+            overlay.completed.connect(_ok)
+            overlay.cancelled.connect(_cancel)
+            self._picker_overlay = overlay
+            overlay.start()
+
+        def _start_remote_recording(self, req_id: Optional[str], mode: str) -> None:
+            if mode == "pick":
+                self._cleanup_recorders()
+                self._remote_rec_req = (req_id, "pick")
+                self._bt_server.send({
+                    "type": "RECORDING_STATUS",
+                    "requestId": req_id,
+                    "state": "picking",
+                    "stepCount": 0,
+                    "mode": "pick",
+                })
+                overlay = ManualPointPickerOverlay(self._automator.get_cursor_pos, lang=self._lang, single_point=False)
+
+                def _count(n: int) -> None:
+                    self._bt_server.send({
+                        "type": "RECORDING_STATUS",
+                        "requestId": req_id,
+                        "state": "picking",
+                        "stepCount": n,
+                        "mode": "pick",
+                    })
+
+                def _ok(steps: List[MacroStep]) -> None:
+                    self._picker_overlay = None
+                    self._remote_rec_req = None
+                    self._bt_server.send({
+                        "type": "RECORDING_COMPLETED",
+                        "requestId": req_id,
+                        "mode": "pick",
+                        "steps": [s.to_dict() for s in steps],
+                    })
+
+                def _cancel() -> None:
+                    self._picker_overlay = None
+                    self._remote_rec_req = None
+                    self._bt_server.send({
+                        "type": "RECORDING_STATUS",
+                        "requestId": req_id,
+                        "state": "cancelled",
+                        "stepCount": 0,
+                        "mode": "pick",
+                    })
+
+                overlay.count_changed.connect(_count)
+                overlay.completed.connect(_ok)
+                overlay.cancelled.connect(_cancel)
+                self._picker_overlay = overlay
+                overlay.start()
+                return
+
+            self._start_live_recording(remote_req=(req_id, "live"), local_callback=None)
+
+        def _start_live_recording(
+            self,
+            remote_req: Optional[tuple[Optional[str], str]],
+            local_callback: Optional[Callable[[List[MacroStep]], None]],
+        ) -> None:
+            self._cleanup_recorders()
+            toolbar = LiveRecordingToolbar(lang=self._lang)
+            session = LiveRecordingSession(ignore_point_fn=toolbar.contains_physical_point)
+            runner = GlobalInputRecorder(
+                session=session,
+                on_step_recorded=lambda count: self._bridge.record_count.emit(count),
+                on_stop_hotkey=lambda: self._bridge.record_stop_hotkey.emit(),
+            )
+            try:
+                runner.start()
+            except Exception as exc:
+                msg = f"{tr('err_pynput_missing', self._lang)} ({exc})"
+                self._append_log(msg)
+                if remote_req is not None:
+                    self._bt_server.send({
+                        "type": "RECORDING_STATUS",
+                        "requestId": remote_req[0],
+                        "state": "cancelled",
+                        "stepCount": 0,
+                        "mode": "live",
+                        "message": msg,
+                    })
+                else:
+                    QMessageBox.warning(self, tr("app_title", self._lang), msg)
+                return
+
+            self._rec_toolbar = toolbar
+            self._rec_runner = runner
+            self._remote_rec_req = remote_req
+            self._local_rec_callback = local_callback
+            toolbar.stop_requested.connect(lambda: self._finish_live_recording(cancelled=False))
+            toolbar.cancel_requested.connect(lambda: self._finish_live_recording(cancelled=True))
+            if remote_req is None:
+                self.showMinimized()
+            else:
+                self._bt_server.send({
+                    "type": "RECORDING_STATUS",
+                    "requestId": remote_req[0],
+                    "state": "recording",
+                    "stepCount": 0,
+                    "mode": "live",
+                })
+            toolbar.start()
+
+        def _on_record_count(self, count: int) -> None:
+            if self._rec_toolbar is not None:
+                self._rec_toolbar.set_count(count)
+            if self._remote_rec_req is not None:
+                self._bt_server.send({
+                    "type": "RECORDING_STATUS",
+                    "requestId": self._remote_rec_req[0],
+                    "state": "recording",
+                    "stepCount": count,
+                    "mode": self._remote_rec_req[1],
+                })
+
+        def _finish_live_recording(self, cancelled: bool) -> None:
+            runner = self._rec_runner
+            toolbar = self._rec_toolbar
+            remote_req = self._remote_rec_req
+            local_cb = self._local_rec_callback
+            if runner is None:
+                return
+            self._rec_runner = None
+            self._rec_toolbar = None
+            self._remote_rec_req = None
+            self._local_rec_callback = None
+
+            steps = runner.stop()
+            if toolbar is not None:
+                toolbar.stop_timer()
+
+            if remote_req is not None:
+                if cancelled:
+                    self._bt_server.send({
+                        "type": "RECORDING_STATUS",
+                        "requestId": remote_req[0],
+                        "state": "cancelled",
+                        "stepCount": 0,
+                        "mode": "live",
+                    })
+                else:
+                    self._bt_server.send({
+                        "type": "RECORDING_COMPLETED",
+                        "requestId": remote_req[0],
+                        "mode": "live",
+                        "steps": [s.to_dict() for s in steps],
+                    })
+                return
+
+            if local_cb is not None:
+                local_cb([] if cancelled else steps)
+
+        # --- Updates ---
+        def _start_update_check(self, silent: bool) -> None:
+            if not silent:
+                self.btn_check_updates.setEnabled(False)
+                self.lbl_update_status.setText(tr("update_checking", self._lang))
+                self.lbl_update_status.setVisible(True)
+
+            def _worker() -> None:
+                try:
+                    info = check_for_updates(current_version=APP_VERSION)
+                    self._bridge.update_checked.emit(silent, info, "")
+                except Exception as exc:
+                    self._bridge.update_checked.emit(silent, None, str(exc))
+
+            threading.Thread(target=_worker, name="zoltool-updater", daemon=True).start()
+
+        def _on_update_checked(self, silent: bool, info: Optional[UpdateInfo], error: str) -> None:
+            self.btn_check_updates.setEnabled(True)
+            if error:
+                if not silent:
+                    self.lbl_update_status.setText(tr("update_failed", self._lang, error=error))
+                    self.lbl_update_status.setVisible(True)
+                return
+            if info is None:
+                return
+            if info.is_update_available:
+                self.lbl_update_status.setText(tr("update_available", self._lang, version=info.version))
+                self.lbl_update_status.setVisible(True)
+                box = QMessageBox(self)
+                box.setWindowTitle(tr("update_dialog_title", self._lang, version=info.version))
+                box.setText(
+                    tr(
+                        "update_dialog_body",
+                        self._lang,
+                        current=APP_VERSION,
+                        version=info.version,
+                        notes=info.changelog_for(self._lang),
+                    )
+                )
+                btn_install = box.addButton(tr("update_btn_install", self._lang), QMessageBox.ButtonRole.AcceptRole)
+                box.addButton(tr("update_btn_later", self._lang), QMessageBox.ButtonRole.RejectRole)
+                box.exec()
+                if box.clickedButton() == btn_install:
+                    self._start_update_download(info)
+            elif not silent:
+                self.lbl_update_status.setText(tr("update_up_to_date", self._lang, version=APP_VERSION))
+                self.lbl_update_status.setVisible(True)
+
+        def _start_update_download(self, info: UpdateInfo) -> None:
+            dlg = QProgressDialog(
+                tr("update_downloading", self._lang, version=info.version, percent=0),
+                "",
+                0,
+                100,
+                self,
+            )
+            dlg.setCancelButton(None)
+            dlg.setWindowTitle(tr("section_updates", self._lang))
+            dlg.setWindowModality(Qt.WindowModality.WindowModal)
+            dlg.setAutoClose(False)
+            dlg.show()
+            self._progress_dialog = dlg
+            self._downloading_version = info.version
+
+            def _worker() -> None:
+                try:
+                    path = download_update(
+                        info,
+                        on_progress=lambda done, total: self._bridge.update_progress.emit(done, total),
+                    )
+                    self._bridge.update_downloaded.emit(path, "")
+                except Exception as exc:
+                    self._bridge.update_downloaded.emit(None, str(exc))
+
+            threading.Thread(target=_worker, name="zoltool-update-dl", daemon=True).start()
+
+        def _on_update_progress(self, done: int, total: int) -> None:
+            dlg = self._progress_dialog
+            if dlg is None:
+                return
+            pct = int(round((done / total) * 100)) if total > 0 else 0
+            dlg.setValue(min(99, pct))
+            dlg.setLabelText(
+                tr("update_downloading", self._lang, version=getattr(self, "_downloading_version", ""), percent=pct)
+            )
+
+        def _on_update_downloaded(self, path: Optional[Path], error: str) -> None:
+            dlg = self._progress_dialog
+            self._progress_dialog = None
+            if dlg is not None:
+                dlg.close()
+            if error or path is None:
+                QMessageBox.warning(
+                    self,
+                    tr("section_updates", self._lang),
+                    tr("update_failed", self._lang, error=error or "download failed"),
+                )
+                return
+            launched = apply_update_and_restart(path)
+            if launched:
+                self.lbl_update_status.setText(tr("update_restarting", self._lang))
+                self._quit_app()
+            else:
+                QMessageBox.information(
+                    self,
+                    tr("section_updates", self._lang),
+                    tr("update_source_mode", self._lang, path=str(path)),
+                )
+
+    enable_dpi_awareness()
+    app = QApplication(sys.argv)
+    app.setApplicationName("ZolTool Desktop")
+    app.setApplicationVersion(APP_VERSION)
+    app.setQuitOnLastWindowClosed(False)
+
+    window = MainWindow(app)
+    window.show()
+    return app.exec()
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="ZolTool Desktop — Bluetooth Macro & Control Hub")
+    parser.add_argument("--version", action="store_true", help="Print version and exit")
+    parser.add_argument("--version-out", type=str, default="", help="Write version string to a file and exit")
+    parser.add_argument("--check-imports", action="store_true", help="Verify bundled runtime imports and exit")
+    args, _unknown = parser.parse_known_args(argv)
+
+    if args.check_imports:
+        try:
+            import PySide6.QtCore  # type: ignore  # noqa: F401
+            import PySide6.QtGui  # type: ignore  # noqa: F401
+            import PySide6.QtWidgets  # type: ignore  # noqa: F401
+            import pynput  # type: ignore  # noqa: F401
+            import pynput.keyboard  # type: ignore  # noqa: F401
+            import pynput.mouse  # type: ignore  # noqa: F401
+            import pyperclip  # type: ignore  # noqa: F401
+            import serial  # type: ignore  # noqa: F401
+            import serial.tools.list_ports  # type: ignore  # noqa: F401
+            from macro_recorder import build_qt_recorder_classes  # noqa: F401
+            build_qt_recorder_classes()
+            if not resource_path("assets/icon.ico").exists():
+                raise FileNotFoundError("Bundled assets/icon.ico is missing")
+        except Exception as exc:
+            err_msg = f"ERROR: {type(exc).__name__}: {exc}\n"
+            if args.version_out:
+                Path(args.version_out).write_text(err_msg, encoding="utf-8")
+            if sys.stderr is not None:
+                sys.stderr.write(err_msg)
+            return 1
+
+    if args.version_out:
+        Path(args.version_out).write_text(f"ZolTool Desktop {APP_VERSION}\n", encoding="utf-8")
+
+    if args.version or args.version_out or args.check_imports:
+        if sys.stdout is not None:
+            sys.stdout.write(f"ZolTool Desktop {APP_VERSION}\n")
+        return 0
+
+    return run_gui()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

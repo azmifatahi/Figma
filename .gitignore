@@ -1,10 +1,25 @@
-# Node / Bridge Server
-node_modules/
-npm-debug.log*
-package-lock.json
+# Python / Desktop App / PyInstaller
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+desktop-app/build/
+desktop-app/dist/
+desktop-app/macros.json
+desktop-app/config.json
+desktop-app/portable.flag
 
 # Build & Release Artifacts
 dist/
+build/
+*.exe
 *.apk
 *.aab
 *.zip

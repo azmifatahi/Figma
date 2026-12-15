@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.IOException
@@ -28,26 +29,67 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.random.Random
 
 /**
- * Bluetooth Classic SPP (Serial Port Profile / RFCOMM) transport client.
- * Connects to a paired laptop running `bridge-server` on the standard SPP UUID,
- * framing JSON messages with trailing `\n` and performing the exact same PIN
- * authentication handshake and exponential-backoff reconnect as [BridgeClient].
+ * Direct Bluetooth Classic SPP (RFCOMM) client communicating exclusively with ZolTool Desktop.
+ * Uses the standard SPP UUID (00001101-0000-1000-8000-00805F9B34FB), newline-delimited JSON
+ * framing, mandatory 4–6 digit PIN authentication, exponential-backoff auto-reconnect, and
+ * loop-free bidirectional macro synchronization.
  */
-object BluetoothBridgeClient : TransportClient {
+object BluetoothBridgeClient {
     val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     private const val PING_INTERVAL_MS = 15_000L
+    private val PIN_REGEX = Regex("^\\d{4,6}$")
+    private val MAC_REGEX = Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
+
+    enum class ConnectionState {
+        DISCONNECTED,
+        CONNECTING,
+        AUTHENTICATING,
+        CONNECTED,
+        AUTH_ERROR,
+        ERROR,
+    }
+
+    data class StatusSnapshot(
+        val state: ConnectionState = ConnectionState.DISCONNECTED,
+        val desktopName: String? = null,
+        val desktopVersion: String? = null,
+        val errorMessage: String? = null,
+        val peerLabel: String? = null,
+    ) {
+        val isActive: Boolean
+            get() = state == ConnectionState.CONNECTED ||
+                state == ConnectionState.CONNECTING ||
+                state == ConnectionState.AUTHENTICATING
+
+        val isConnected: Boolean
+            get() = state == ConnectionState.CONNECTED
+    }
 
     data class PairedDevice(
         val name: String,
         val address: String,
     )
 
-    override val mode: ConnectionMode = ConnectionMode.BLUETOOTH
+    interface Listener {
+        fun onStatusChanged(snapshot: StatusSnapshot) {}
+        fun onCoordinatePicked(coordinate: PickedCoordinate) {}
+        fun onPickerCancelled(reason: String) {}
+        fun onRecordingStatus(status: RecordingStatus) {}
+        fun onRecordingCompleted(result: RecordedStepsResult) {}
+        fun onMacroStatus(status: MacroExecutionStatus) {}
+        fun onSelectionCopied(text: String, normalized: Boolean) {}
+        fun onMacrosSyncedFromDesktop(count: Int) {}
+        fun onCommandResult(command: String, ok: Boolean, message: String?) {}
+        fun onError(code: String, message: String) {}
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val listeners = CopyOnWriteArraySet<TransportClient.Listener>()
+    private val listeners = CopyOnWriteArraySet<Listener>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writeExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "zoltool-bt-writer").apply { isDaemon = true }
@@ -82,13 +124,15 @@ object BluetoothBridgeClient : TransportClient {
     private var reconnectAttempt: Int = 0
 
     @Volatile
-    override var lastStatus: TransportClient.StatusSnapshot =
-        TransportClient.StatusSnapshot(mode = ConnectionMode.BLUETOOTH)
+    var lastStatus: StatusSnapshot = StatusSnapshot()
         private set
 
     @Volatile
-    override var lastMacroStatus: MacroExecutionStatus? = null
+    var lastMacroStatus: MacroExecutionStatus? = null
         private set
+
+    fun isValidPin(pin: String): Boolean = PIN_REGEX.matches(pin.trim())
+    fun isValidMac(mac: String): Boolean = MAC_REGEX.matches(mac.trim())
 
     fun hasConnectPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
@@ -98,13 +142,20 @@ object BluetoothBridgeClient : TransportClient {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    fun hasScanPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.BLUETOOTH_SCAN,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun getAdapter(context: Context): BluetoothAdapter? {
         val manager = context.applicationContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         return manager?.adapter
     }
 
     fun isBluetoothSupported(context: Context): Boolean = getAdapter(context) != null
-
     fun isBluetoothEnabled(context: Context): Boolean = getAdapter(context)?.isEnabled == true
 
     @SuppressLint("MissingPermission")
@@ -125,66 +176,27 @@ object BluetoothBridgeClient : TransportClient {
         }
     }
 
-    private val incomingCallbacks = object : TransportProtocol.IncomingCallbacks {
-        override fun onAuthOk(extensionCount: Int, phoneCount: Int) {
-            reconnectAttempt = 0
-            updateStatus(
-                TransportClient.StatusSnapshot(
-                    state = TransportClient.ConnectionState.CONNECTED,
-                    extensionCount = extensionCount,
-                    phoneCount = phoneCount,
-                    mode = ConnectionMode.BLUETOOTH,
-                    peerLabel = currentDeviceLabel.ifBlank { currentAddress },
-                ),
-            )
-            appContext?.let { ctx ->
-                sendSyncMacros(MacroStorage.loadMacros(ctx))
-            }
-        }
-
-        override fun onAuthError(message: String) {
-            shouldReconnect = false
-            updateStatus(
-                TransportClient.StatusSnapshot(
-                    state = TransportClient.ConnectionState.AUTH_ERROR,
-                    errorMessage = message,
-                    mode = ConnectionMode.BLUETOOTH,
-                    peerLabel = currentDeviceLabel.ifBlank { currentAddress },
-                ),
-            )
-            closeActiveSocket()
-        }
-
-        override fun onPeerStatus(extensionCount: Int, phoneCount: Int) {
-            val cur = lastStatus
-            if (cur.state == TransportClient.ConnectionState.CONNECTED) {
-                updateStatus(cur.copy(extensionCount = extensionCount, phoneCount = phoneCount))
-            }
-        }
-
-        override fun onGetMacros() {
-            appContext?.let { ctx ->
-                sendSyncMacros(MacroStorage.loadMacros(ctx))
-            }
-        }
-
-        override fun onMacroStatusUpdated(status: MacroExecutionStatus) {
-            lastMacroStatus = if (status.isRunning) status else null
-        }
-    }
-
-    override fun addListener(listener: TransportClient.Listener) {
+    fun addListener(listener: Listener) {
         listeners.add(listener)
     }
 
-    override fun removeListener(listener: TransportClient.Listener) {
+    fun removeListener(listener: Listener) {
         listeners.remove(listener)
     }
 
-    override fun connect(context: Context, target: String, pin: String): Boolean {
+    fun connectWithSavedSettings(context: Context): Boolean {
+        val mac = ZolToolPrefs.getBluetoothAddress(context)
+        val pin = ZolToolPrefs.getPin(context)
+        if (!isValidMac(mac) || !isValidPin(pin) || !hasConnectPermission(context) || !isBluetoothEnabled(context)) {
+            return false
+        }
+        return connect(context, mac, pin)
+    }
+
+    fun connect(context: Context, address: String, pin: String): Boolean {
         val ctx = context.applicationContext
         appContext = ctx
-        val cleanMac = target.trim().uppercase(Locale.US)
+        val cleanMac = address.trim().uppercase(Locale.US)
         val cleanPin = pin.trim()
 
         if (!isBluetoothSupported(ctx)) {
@@ -199,16 +211,15 @@ object BluetoothBridgeClient : TransportClient {
             emitErrorState("BT_DISABLED")
             return false
         }
-        if (!TransportProtocol.isValidMac(cleanMac)) {
+        if (!isValidMac(cleanMac)) {
             emitErrorState("INVALID_BT_DEVICE")
             return false
         }
-        if (!TransportProtocol.isValidPin(cleanPin)) {
+        if (!isValidPin(cleanPin)) {
             updateStatus(
-                TransportClient.StatusSnapshot(
-                    state = TransportClient.ConnectionState.AUTH_ERROR,
+                StatusSnapshot(
+                    state = ConnectionState.AUTH_ERROR,
                     errorMessage = "INVALID_PIN",
-                    mode = ConnectionMode.BLUETOOTH,
                 ),
             )
             return false
@@ -223,7 +234,7 @@ object BluetoothBridgeClient : TransportClient {
         return true
     }
 
-    override fun disconnect() {
+    fun disconnect() {
         disconnectInternal(keepIntent = false)
     }
 
@@ -234,7 +245,7 @@ object BluetoothBridgeClient : TransportClient {
         closeActiveSocket()
         if (!keepIntent) {
             lastMacroStatus = null
-            updateStatus(TransportClient.StatusSnapshot(mode = ConnectionMode.BLUETOOTH))
+            updateStatus(StatusSnapshot())
         }
     }
 
@@ -254,21 +265,30 @@ object BluetoothBridgeClient : TransportClient {
 
     private fun emitErrorState(code: String) {
         updateStatus(
-            TransportClient.StatusSnapshot(
-                state = TransportClient.ConnectionState.ERROR,
+            StatusSnapshot(
+                state = ConnectionState.ERROR,
                 errorMessage = code,
-                mode = ConnectionMode.BLUETOOTH,
                 peerLabel = currentDeviceLabel.ifBlank { currentAddress.ifBlank { null } },
             ),
         )
     }
 
+    private fun nextBackoffMs(attempt: Int): Long {
+        val base = min(1000.0 * 1.8.pow(attempt.toDouble()), 30_000.0).toLong()
+        return base + Random.nextLong(0, 300)
+    }
+
     @SuppressLint("MissingPermission")
-    private fun openRfcommSocket(adapter: BluetoothAdapter, address: String): BluetoothSocket {
+    private fun openRfcommSocket(ctx: Context, adapter: BluetoothAdapter, address: String): BluetoothSocket {
+        if (hasScanPermission(ctx)) {
+            try {
+                if (adapter.isDiscovering) adapter.cancelDiscovery()
+            } catch (_: SecurityException) {
+                // Ignore if discovery cannot be cancelled.
+            }
+        }
         val device = adapter.getRemoteDevice(address)
-        // Store the candidate socket in activeSocket before calling connect() so disconnect()
-        // can abort an in-flight RFCOMM connection immediately. Prefer encrypted SPP, falling
-        // back to insecure SPP if the desktop Bluetooth stack rejects secure handshake.
+        // Prefer encrypted SPP; fall back to insecure RFCOMM if the Windows stack rejects secure SDP.
         val secure = device.createRfcommSocketToServiceRecord(SPP_UUID)
         synchronized(socketLock) { activeSocket = secure }
         return try {
@@ -312,16 +332,15 @@ object BluetoothBridgeClient : TransportClient {
                 }
 
                 updateStatus(
-                    TransportClient.StatusSnapshot(
-                        state = TransportClient.ConnectionState.CONNECTING,
-                        mode = ConnectionMode.BLUETOOTH,
+                    StatusSnapshot(
+                        state = ConnectionState.CONNECTING,
                         peerLabel = currentDeviceLabel.ifBlank { currentAddress },
                     ),
                 )
 
                 var pingJob: Job? = null
                 try {
-                    val btSocket = openRfcommSocket(adapter, currentAddress)
+                    val btSocket = openRfcommSocket(ctx, adapter, currentAddress)
                     if (!isActive || !shouldReconnect) {
                         btSocket.close()
                         break
@@ -334,20 +353,26 @@ object BluetoothBridgeClient : TransportClient {
                     }
 
                     updateStatus(
-                        TransportClient.StatusSnapshot(
-                            state = TransportClient.ConnectionState.AUTHENTICATING,
-                            mode = ConnectionMode.BLUETOOTH,
+                        StatusSnapshot(
+                            state = ConnectionState.AUTHENTICATING,
                             peerLabel = currentDeviceLabel.ifBlank { currentAddress },
                         ),
                     )
 
-                    writeLineBlocking(output, TransportProtocol.buildAuth(currentPin).toString())
+                    val authPayload = JSONObject().apply {
+                        put("type", "AUTH")
+                        put("role", "phone")
+                        put("pin", currentPin)
+                        put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+                        put("version", BuildConfig.VERSION_NAME)
+                    }
+                    writeLineBlocking(output, authPayload.toString())
 
                     pingJob = launch {
                         while (isActive && shouldReconnect) {
                             delay(PING_INTERVAL_MS)
-                            if (lastStatus.state == TransportClient.ConnectionState.CONNECTED) {
-                                enqueueWrite(TransportProtocol.buildPing())
+                            if (lastStatus.isConnected) {
+                                enqueueWrite(JSONObject().put("type", "PING").put("ts", System.currentTimeMillis()))
                             }
                         }
                     }
@@ -357,7 +382,7 @@ object BluetoothBridgeClient : TransportClient {
                         val line = reader.readLine() ?: break
                         val trimmed = line.trim()
                         if (trimmed.isNotEmpty()) {
-                            TransportProtocol.dispatchIncoming(trimmed, mainHandler, listeners, incomingCallbacks)
+                            dispatchIncoming(trimmed)
                         }
                     }
                 } catch (e: CancellationException) {
@@ -366,51 +391,192 @@ object BluetoothBridgeClient : TransportClient {
                     shouldReconnect = false
                     emitErrorState("BT_PERMISSION_REQUIRED")
                     break
-                } catch (e: Exception) {
-                    if (shouldReconnect && lastStatus.state != TransportClient.ConnectionState.AUTH_ERROR) {
-                        updateStatus(
-                            TransportClient.StatusSnapshot(
-                                state = TransportClient.ConnectionState.ERROR,
-                                errorMessage = e.message ?: "BT_CONNECT_FAILED",
-                                mode = ConnectionMode.BLUETOOTH,
-                                peerLabel = currentDeviceLabel.ifBlank { currentAddress },
-                            ),
-                        )
+                } catch (_: Exception) {
+                    if (shouldReconnect && lastStatus.state != ConnectionState.AUTH_ERROR) {
+                        emitErrorState("BT_CONNECT_FAILED")
                     }
                 } finally {
                     pingJob?.cancel()
                     closeActiveSocket()
                 }
 
-                if (!shouldReconnect || lastStatus.state == TransportClient.ConnectionState.AUTH_ERROR) {
+                if (!shouldReconnect || lastStatus.state == ConnectionState.AUTH_ERROR) {
                     break
                 }
 
-                if (lastStatus.state != TransportClient.ConnectionState.ERROR) {
-                    updateStatus(
-                        TransportClient.StatusSnapshot(
-                            state = TransportClient.ConnectionState.ERROR,
-                            errorMessage = "BT_DISCONNECTED",
-                            mode = ConnectionMode.BLUETOOTH,
-                            peerLabel = currentDeviceLabel.ifBlank { currentAddress },
-                        ),
-                    )
+                if (lastStatus.state != ConnectionState.ERROR) {
+                    emitErrorState("BT_DISCONNECTED")
                 }
 
-                val backoff = TransportProtocol.nextBackoffMs(reconnectAttempt)
+                val backoff = nextBackoffMs(reconnectAttempt)
                 reconnectAttempt += 1
                 delay(backoff)
             }
 
             if (!shouldReconnect &&
-                lastStatus.state != TransportClient.ConnectionState.AUTH_ERROR &&
-                lastStatus.state != TransportClient.ConnectionState.ERROR
+                lastStatus.state != ConnectionState.AUTH_ERROR &&
+                lastStatus.state != ConnectionState.ERROR
             ) {
                 lastMacroStatus = null
-                updateStatus(TransportClient.StatusSnapshot(mode = ConnectionMode.BLUETOOTH))
+                updateStatus(StatusSnapshot())
             }
         }
     }
+
+    private fun dispatchIncoming(raw: String) {
+        val msg = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return
+        }
+
+        when (msg.optString("type").uppercase(Locale.US)) {
+            "AUTH_OK" -> {
+                reconnectAttempt = 0
+                val desktopName = msg.optString("desktopName").ifBlank { currentDeviceLabel.ifBlank { currentAddress } }
+                val desktopVersion = msg.optString("version").ifBlank { null }
+                updateStatus(
+                    StatusSnapshot(
+                        state = ConnectionState.CONNECTED,
+                        desktopName = desktopName,
+                        desktopVersion = desktopVersion,
+                        peerLabel = currentDeviceLabel.ifBlank { currentAddress },
+                    ),
+                )
+                // Perform a lossless LWW merge on connect so neither side overwrites the other.
+                appContext?.let { ctx ->
+                    sendSyncMacros(MacroStorage.loadMacros(ctx), mode = "merge")
+                }
+            }
+
+            "AUTH_ERROR" -> {
+                val reason = msg.optString("code", "INVALID_PIN").ifBlank { "INVALID_PIN" }
+                shouldReconnect = false
+                updateStatus(
+                    StatusSnapshot(
+                        state = ConnectionState.AUTH_ERROR,
+                        errorMessage = reason,
+                        peerLabel = currentDeviceLabel.ifBlank { currentAddress },
+                    ),
+                )
+                closeActiveSocket()
+            }
+
+            "SYNC_MACROS" -> {
+                val ctx = appContext ?: return
+                val arr = msg.optJSONArray("macros") ?: return
+                val mode = msg.optString("mode", "replace")
+                val (result, shouldReply) = MacroStorage.applyRemoteSync(ctx, arr, mode)
+                if (shouldReply) {
+                    sendSyncMacros(result, mode = "replace")
+                }
+                mainHandler.post { listeners.forEach { it.onMacrosSyncedFromDesktop(result.size) } }
+            }
+
+            "GET_MACROS" -> {
+                appContext?.let { ctx ->
+                    sendSyncMacros(MacroStorage.loadMacros(ctx), mode = "replace")
+                }
+            }
+
+            "COORDINATE_PICKED" -> {
+                val coord = PickedCoordinate(
+                    x = msg.optInt("x", 0),
+                    y = msg.optInt("y", 0),
+                    requestId = msg.optString("requestId").ifBlank { null },
+                    stepIndex = msg.optInt("stepIndex", 0),
+                )
+                mainHandler.post { listeners.forEach { it.onCoordinatePicked(coord) } }
+            }
+
+            "PICKER_CANCELLED" -> {
+                val reason = msg.optString("reason", "CANCELLED")
+                mainHandler.post { listeners.forEach { it.onPickerCancelled(reason) } }
+            }
+
+            "RECORDING_STATUS" -> {
+                val status = RecordingStatus(
+                    requestId = msg.optString("requestId").ifBlank { null },
+                    state = msg.optString("state", "cancelled"),
+                    stepCount = msg.optInt("stepCount", 0),
+                    mode = msg.optString("mode", "live"),
+                    message = msg.optString("message", ""),
+                )
+                mainHandler.post { listeners.forEach { it.onRecordingStatus(status) } }
+            }
+
+            "RECORDING_COMPLETED" -> {
+                val arr = msg.optJSONArray("steps") ?: JSONArray()
+                val parsed = mutableListOf<MacroStep>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    parsed.add(MacroStep.fromJson(obj))
+                }
+                val result = RecordedStepsResult(
+                    requestId = msg.optString("requestId").ifBlank { null },
+                    mode = msg.optString("mode", "live"),
+                    steps = parsed,
+                )
+                mainHandler.post { listeners.forEach { it.onRecordingCompleted(result) } }
+            }
+
+            "MACRO_STATUS" -> {
+                val status = MacroExecutionStatus(
+                    macroId = msg.optString("macroId", ""),
+                    name = msg.optString("name", "Macro"),
+                    status = msg.optString("status", ""),
+                    stepIndex = msg.optInt("stepIndex", 0),
+                    totalSteps = msg.optInt("totalSteps", 0),
+                    nextDelayMs = msg.optLong("nextDelayMs", 0L),
+                    message = msg.optString("message", ""),
+                )
+                lastMacroStatus = if (status.isRunning) status else null
+                mainHandler.post { listeners.forEach { it.onMacroStatus(status) } }
+            }
+
+            "MACRO_DONE" -> {
+                val alreadyDone = lastMacroStatus == null
+                lastMacroStatus = null
+                if (!alreadyDone) {
+                    val status = MacroExecutionStatus(
+                        macroId = msg.optString("macroId", ""),
+                        name = msg.optString("name", "Macro"),
+                        status = "completed",
+                        stepIndex = msg.optInt("totalSteps", 1),
+                        totalSteps = msg.optInt("totalSteps", 1),
+                    )
+                    mainHandler.post { listeners.forEach { it.onMacroStatus(status) } }
+                }
+            }
+
+            "COPY_SUCCESS", "PHONE_COPIED" -> {
+                val text = msg.optString("phone").ifBlank { msg.optString("text") }
+                val normalized = msg.optBoolean("normalized", false)
+                if (text.isNotBlank()) {
+                    mainHandler.post { listeners.forEach { it.onSelectionCopied(text, normalized) } }
+                }
+            }
+
+            "COMMAND_RESULT" -> {
+                val command = msg.optString("command", "")
+                val ok = msg.optBoolean("ok", false)
+                val detail = if (ok) {
+                    msg.optString("message").ifBlank { null }
+                } else {
+                    msg.optString("error", "Command failed")
+                }
+                mainHandler.post { listeners.forEach { it.onCommandResult(command, ok, detail) } }
+            }
+
+            "ERROR" -> {
+                val code = msg.optString("code", "ERROR")
+                val message = msg.optString("message", code)
+                mainHandler.post { listeners.forEach { it.onError(code, message) } }
+            }
+        }
+    }
+
+    private fun newRequestId(): String = UUID.randomUUID().toString().substring(0, 8)
 
     private fun writeLineBlocking(output: OutputStream, jsonLine: String) {
         val bytes = "$jsonLine\n".toByteArray(Charsets.UTF_8)
@@ -427,7 +593,6 @@ object BluetoothBridgeClient : TransportClient {
             try {
                 writeLineBlocking(output, encoded)
             } catch (_: IOException) {
-                // Closing the socket wakes the blocking reader loop to trigger reconnect.
                 closeActiveSocket()
             }
         }
@@ -435,34 +600,105 @@ object BluetoothBridgeClient : TransportClient {
     }
 
     private fun send(payload: JSONObject): Boolean {
-        if (lastStatus.state != TransportClient.ConnectionState.CONNECTED) return false
+        if (!lastStatus.isConnected) return false
         return enqueueWrite(payload)
     }
 
-    private fun updateStatus(snapshot: TransportClient.StatusSnapshot) {
+    private fun updateStatus(snapshot: StatusSnapshot) {
         lastStatus = snapshot
         mainHandler.post { listeners.forEach { it.onStatusChanged(snapshot) } }
     }
 
-    override fun sendCopyPhone(): Boolean = send(TransportProtocol.buildCopyPhone())
-    override fun sendOpenDetails(phone: String?): Boolean = send(TransportProtocol.buildOpenDetails(phone))
-    override fun sendBackToCall(): Boolean = send(TransportProtocol.buildBackToCall())
-    override fun sendMouseMove(dx: Int, dy: Int): Boolean {
+    fun sendCopySelection(): Boolean = send(
+        JSONObject().put("type", "COPY_SELECTION").put("requestId", newRequestId()),
+    )
+
+    fun sendPasteText(text: String? = null): Boolean = send(
+        JSONObject().apply {
+            put("type", "PASTE_TEXT")
+            put("requestId", newRequestId())
+            if (!text.isNullOrEmpty()) put("text", text)
+        },
+    )
+
+    fun sendTypeText(text: String): Boolean = send(
+        JSONObject().put("type", "TYPE_TEXT").put("requestId", newRequestId()).put("text", text),
+    )
+
+    fun sendHotkey(keys: List<String>): Boolean = send(
+        JSONObject().apply {
+            put("type", "HOTKEY")
+            put("requestId", newRequestId())
+            val arr = JSONArray()
+            keys.forEach { arr.put(it) }
+            put("keys", arr)
+        },
+    )
+
+    fun sendMouseMove(dx: Int, dy: Int): Boolean {
         if (dx == 0 && dy == 0) return true
-        return send(TransportProtocol.buildMouseMove(dx, dy))
+        return send(JSONObject().put("type", "MOUSE_MOVE").put("dx", dx).put("dy", dy))
     }
-    override fun sendMouseClick(button: String, doubleClick: Boolean): Boolean =
-        send(TransportProtocol.buildMouseClick(button, doubleClick))
-    override fun sendScroll(dx: Int, dy: Int): Boolean {
+
+    fun sendMouseClick(button: String = "left", doubleClick: Boolean = false): Boolean = send(
+        JSONObject().put("type", "MOUSE_CLICK").put("button", button).put("doubleClick", doubleClick),
+    )
+
+    fun sendScroll(dx: Int, dy: Int): Boolean {
         if (dx == 0 && dy == 0) return true
-        return send(TransportProtocol.buildScroll(dx, dy))
+        return send(JSONObject().put("type", "SCROLL").put("dx", dx).put("dy", dy))
     }
-    override fun sendRunMacro(macro: CustomMacro): Boolean = send(TransportProtocol.buildRunMacro(macro))
-    override fun sendStopMacro(): Boolean = send(TransportProtocol.buildStopMacro())
-    override fun sendPickCoordinate(stepIndex: Int): String? {
-        val reqId = TransportProtocol.newRequestId()
-        return if (send(TransportProtocol.buildPickCoordinate(stepIndex, reqId))) reqId else null
+
+    fun sendRunMacro(macro: CustomMacro): Boolean = send(
+        JSONObject().apply {
+            put("type", "RUN_MACRO")
+            put("requestId", newRequestId())
+            put("macroId", macro.id)
+            put("name", macro.name)
+            put("macro", macro.toJson())
+        },
+    )
+
+    fun sendStopMacro(): Boolean = send(JSONObject().put("type", "STOP_MACRO"))
+
+    fun sendPickCoordinate(stepIndex: Int): String? {
+        val reqId = newRequestId()
+        val ok = send(
+            JSONObject()
+                .put("type", "PICK_COORDINATE")
+                .put("requestId", reqId)
+                .put("stepIndex", stepIndex),
+        )
+        return if (ok) reqId else null
     }
-    override fun sendCancelPickCoordinate(): Boolean = send(TransportProtocol.buildCancelPickCoordinate())
-    override fun sendSyncMacros(macros: List<CustomMacro>): Boolean = send(TransportProtocol.buildSyncMacros(macros))
+
+    fun sendCancelPickCoordinate(): Boolean = send(JSONObject().put("type", "CANCEL_PICK_COORDINATE"))
+
+    fun sendStartRecording(mode: String = "live"): String? {
+        val reqId = newRequestId()
+        val ok = send(
+            JSONObject()
+                .put("type", "START_RECORDING")
+                .put("requestId", reqId)
+                .put("mode", if (mode == "pick") "pick" else "live"),
+        )
+        return if (ok) reqId else null
+    }
+
+    fun sendStopRecording(requestId: String? = null, cancel: Boolean = false): Boolean = send(
+        JSONObject().apply {
+            put("type", "STOP_RECORDING")
+            if (!requestId.isNullOrBlank()) put("requestId", requestId)
+            put("cancel", cancel)
+        },
+    )
+
+    fun sendSyncMacros(macros: List<CustomMacro>, mode: String = "replace"): Boolean = send(
+        JSONObject().apply {
+            put("type", "SYNC_MACROS")
+            put("mode", if (mode == "merge") "merge" else "replace")
+            put("macros", MacroStorage.toJsonArray(macros))
+            put("updatedAt", System.currentTimeMillis())
+        },
+    )
 }

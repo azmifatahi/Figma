@@ -22,7 +22,11 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 object UpdateManager {
@@ -30,6 +34,7 @@ object UpdateManager {
         val version: String,
         val versionCode: Int,
         val apkUrl: String,
+        val sha256: String,
         val releaseUrl: String,
         val changelogEn: String,
         val changelogAr: String,
@@ -37,6 +42,9 @@ object UpdateManager {
     )
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val verifyExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "zoltool-apk-verify").apply { isDaemon = true }
+    }
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
@@ -86,13 +94,25 @@ object UpdateManager {
                     }
                     try {
                         val json = JSONObject(body)
-                        val version = json.optString("version", "").trim()
-                        val versionCode = json.optInt("version_code", 0)
-                        val apkUrl = json.optString("apk_url", "").trim()
+                        val androidObj = json.optJSONObject("android")
+                        val legacyChangelog = json.optJSONObject("changelog")
+
+                        val version = (androidObj?.optString("version") ?: json.optString("version", "")).trim()
+                        val versionCode = androidObj?.optInt("version_code", json.optInt("version_code", 0))
+                            ?: json.optInt("version_code", 0)
+                        val apkUrl = (androidObj?.optString("apk_url") ?: json.optString("apk_url", "")).trim()
+                        val sha256 = (androidObj?.optString("sha256") ?: json.optString("sha256", ""))
+                            .trim()
+                            .lowercase(Locale.US)
                         val releaseUrl = json.optString("release_url", "").trim()
-                        val changelog = json.optJSONObject("changelog")
-                        val changelogEn = changelog?.optString("en", "") ?: ""
-                        val changelogAr = changelog?.optString("ar", "") ?: ""
+                        val changelogEn = (androidObj?.optString("changelog_en")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: legacyChangelog?.optString("en", "")
+                            ?: "").trim()
+                        val changelogAr = (androidObj?.optString("changelog_ar")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: legacyChangelog?.optString("ar", "")
+                            ?: "").trim()
 
                         if (version.isEmpty() || apkUrl.isEmpty()) {
                             mainHandler.post { onResult(Result.failure(IOException("Invalid update manifest"))) }
@@ -106,6 +126,7 @@ object UpdateManager {
                             version = version,
                             versionCode = versionCode,
                             apkUrl = apkUrl,
+                            sha256 = sha256,
                             releaseUrl = releaseUrl,
                             changelogEn = changelogEn,
                             changelogAr = changelogAr,
@@ -118,6 +139,19 @@ object UpdateManager {
                 }
             }
         })
+    }
+
+    private fun computeSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(64 * 1024)
+        FileInputStream(file).use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                digest.update(buf, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     fun showUpdateDialog(activity: Activity, info: UpdateInfo, onStatusText: (String) -> Unit = {}) {
@@ -211,12 +245,33 @@ object UpdateManager {
                     val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
                     val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else DownloadManager.STATUS_FAILED
                     if (status == DownloadManager.STATUS_SUCCESSFUL && targetFile != null && targetFile.exists()) {
-                        val readyMsg = appContext.getString(R.string.update_ready)
-                        mainHandler.post {
-                            onStatusText(readyMsg)
-                            Toast.makeText(appContext, readyMsg, Toast.LENGTH_SHORT).show()
+                        verifyExecutor.execute {
+                            val expected = info.sha256
+                            val checksumOk = if (expected.matches(Regex("^[0-9a-f]{64}$"))) {
+                                try {
+                                    computeSha256(targetFile) == expected
+                                } catch (_: Exception) {
+                                    false
+                                }
+                            } else {
+                                true
+                            }
+                            if (!checksumOk) {
+                                targetFile.delete()
+                                val failMsg = appContext.getString(R.string.update_failed, "SHA-256 mismatch")
+                                mainHandler.post {
+                                    onStatusText(failMsg)
+                                    Toast.makeText(appContext, failMsg, Toast.LENGTH_LONG).show()
+                                }
+                                return@execute
+                            }
+                            val readyMsg = appContext.getString(R.string.update_ready)
+                            mainHandler.post {
+                                onStatusText(readyMsg)
+                                Toast.makeText(appContext, readyMsg, Toast.LENGTH_SHORT).show()
+                                launchApkInstaller(appContext, targetFile)
+                            }
                         }
-                        launchApkInstaller(appContext, targetFile)
                     } else {
                         val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
                         val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else -1

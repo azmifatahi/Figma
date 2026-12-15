@@ -8,6 +8,9 @@ import org.json.JSONObject
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 val MACRO_COLOR_PALETTE: List<String> = listOf(
     "#4F46E5",
@@ -24,26 +27,36 @@ enum class ActionType(val wireValue: String, val labelRes: Int) {
     CLICK("CLICK", R.string.act_click),
     DOUBLE_CLICK("DOUBLE_CLICK", R.string.act_double_click),
     RIGHT_CLICK("RIGHT_CLICK", R.string.act_right_click),
-    PASTE_CLIPBOARD("PASTE_CLIPBOARD", R.string.act_paste_clipboard),
-    SCROLL("SCROLL", R.string.act_scroll),
+    WAIT("WAIT", R.string.act_wait),
+    COPY_SELECTION("COPY_SELECTION", R.string.act_copy_selection),
+    PASTE_TEXT("PASTE_TEXT", R.string.act_paste_text),
     TYPE_TEXT("TYPE_TEXT", R.string.act_type_text),
-    COPY_PHONE("COPY_PHONE", R.string.act_copy_phone),
-    OPEN_DETAILS("OPEN_DETAILS", R.string.act_open_details),
-    BACK_TO_CALL("BACK_TO_CALL", R.string.act_back_to_call);
+    HOTKEY("HOTKEY", R.string.act_hotkey),
+    SCROLL("SCROLL", R.string.act_scroll);
 
-    fun supportsCoordinates(): Boolean = when (this) {
-        CLICK, DOUBLE_CLICK, RIGHT_CLICK, PASTE_CLIPBOARD, TYPE_TEXT -> true
-        SCROLL, COPY_PHONE, OPEN_DETAILS, BACK_TO_CALL -> false
-    }
+    fun supportsCoordinates(): Boolean = this != WAIT
 
-    fun supportsText(): Boolean = this == TYPE_TEXT || this == PASTE_CLIPBOARD
+    fun supportsText(): Boolean = this == TYPE_TEXT || this == PASTE_TEXT || this == HOTKEY
 
     fun supportsScroll(): Boolean = this == SCROLL
 
     companion object {
-        fun fromWire(value: String?): ActionType {
-            val normalized = value?.trim()?.uppercase(Locale.US) ?: return CLICK
-            return entries.firstOrNull { it.wireValue == normalized } ?: CLICK
+        fun fromWire(value: String?): Pair<ActionType, String?> {
+            return when (value?.trim()?.uppercase(Locale.US)) {
+                "CLICK", "LEFT_CLICK" -> CLICK to null
+                "DOUBLE_CLICK" -> DOUBLE_CLICK to null
+                "RIGHT_CLICK" -> RIGHT_CLICK to null
+                "WAIT", "DELAY", "SLEEP" -> WAIT to null
+                "COPY_SELECTION", "COPY_PHONE", "COPY" -> COPY_SELECTION to null
+                "PASTE_TEXT", "PASTE_CLIPBOARD", "PASTE" -> PASTE_TEXT to null
+                "TYPE_TEXT", "TYPE" -> TYPE_TEXT to null
+                "HOTKEY", "KEY" -> HOTKEY to null
+                "SCROLL" -> SCROLL to null
+                // Graceful migration for legacy v1 Chrome extension macros.
+                "OPEN_DETAILS" -> HOTKEY to "ctrl+tab"
+                "BACK_TO_CALL" -> HOTKEY to "ctrl+shift+tab"
+                else -> CLICK to null
+            }
         }
     }
 }
@@ -59,57 +72,63 @@ enum class ButtonMode(val wireValue: String) {
     }
 }
 
-enum class ConnectionMode(val key: String) {
-    WIFI("wifi"),
-    BLUETOOTH("bluetooth");
-
-    companion object {
-        fun fromKey(value: String?): ConnectionMode {
-            return if (value.equals("bluetooth", ignoreCase = true)) BLUETOOTH else WIFI
-        }
-    }
-}
-
 data class MacroStep(
     val id: String = UUID.randomUUID().toString(),
     val type: ActionType = ActionType.CLICK,
     val x: Int = 0,
     val y: Int = 0,
-    val selector: String = "",
     val text: String = "",
     val scrollDx: Int = 0,
     val scrollDy: Int = 300,
     val delayMs: Long = 0L,
+    val label: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("type", type.wireValue)
         put("x", x)
         put("y", y)
-        put("selector", selector)
         put("text", text)
         put("scrollDx", scrollDx)
         put("scrollDy", scrollDy)
         put("delayMs", delayMs.coerceAtLeast(0L))
+        if (label.isNotBlank()) put("label", label)
     }
 
     companion object {
         fun fromJson(obj: JSONObject): MacroStep {
-            val rawDelayMs = if (obj.has("delayMs")) {
-                obj.optLong("delayMs", 0L)
-            } else {
-                (obj.optDouble("delaySeconds", 0.0) * 1000.0).toLong()
+            val (action, legacyHotkey) = ActionType.fromWire(obj.optString("type"))
+            val rawDelayMs = when {
+                obj.has("delayMs") -> obj.optLong("delayMs", 0L)
+                obj.has("delay_ms") -> obj.optLong("delay_ms", 0L)
+                obj.has("delaySeconds") -> (obj.optDouble("delaySeconds", 0.0) * 1000.0).roundToLong()
+                obj.has("delay_seconds") -> (obj.optDouble("delay_seconds", 0.0) * 1000.0).roundToLong()
+                else -> 0L
+            }
+            var text = obj.optString("text", "")
+            if (text.isBlank() && action == ActionType.HOTKEY) {
+                val keysArr = obj.optJSONArray("keys")
+                if (keysArr != null && keysArr.length() > 0) {
+                    val parts = mutableListOf<String>()
+                    for (i in 0 until keysArr.length()) {
+                        val k = keysArr.optString(i).trim()
+                        if (k.isNotEmpty()) parts.add(k)
+                    }
+                    text = parts.joinToString("+")
+                } else if (!legacyHotkey.isNullOrBlank()) {
+                    text = legacyHotkey
+                }
             }
             return MacroStep(
                 id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
-                type = ActionType.fromWire(obj.optString("type")),
+                type = action,
                 x = obj.optInt("x", 0),
                 y = obj.optInt("y", 0),
-                selector = obj.optString("selector", ""),
-                text = obj.optString("text", ""),
-                scrollDx = obj.optInt("scrollDx", obj.optInt("dx", 0)),
-                scrollDy = obj.optInt("scrollDy", obj.optInt("dy", 300)),
+                text = text,
+                scrollDx = obj.optInt("scrollDx", obj.optInt("scroll_dx", obj.optInt("dx", 0))),
+                scrollDy = obj.optInt("scrollDy", obj.optInt("scroll_dy", obj.optInt("dy", 0))),
                 delayMs = rawDelayMs.coerceAtLeast(0L),
+                label = obj.optString("label", ""),
             )
         }
     }
@@ -139,7 +158,7 @@ data class CustomMacro(
         put("name", name)
         put("colorHex", colorHex)
         put("showOnOverlay", showOnOverlay)
-        put("mode", mode.wireValue)
+        put("mode", if (mode == ButtonMode.MACRO || steps.size > 1) ButtonMode.MACRO.wireValue else ButtonMode.SINGLE.wireValue)
         put("updatedAt", updatedAt)
         val arr = JSONArray()
         steps.forEach { arr.put(it.toJson()) }
@@ -164,12 +183,12 @@ data class CustomMacro(
             }
             return CustomMacro(
                 id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
-                name = obj.optString("name", "Macro"),
-                colorHex = obj.optString("colorHex", "#4F46E5"),
-                showOnOverlay = obj.optBoolean("showOnOverlay", true),
+                name = obj.optString("name", "Macro").ifBlank { "Macro" },
+                colorHex = obj.optString("colorHex", obj.optString("color_hex", "#4F46E5")).uppercase(Locale.US),
+                showOnOverlay = obj.optBoolean("showOnOverlay", obj.optBoolean("show_on_overlay", true)),
                 mode = mode,
                 steps = safeSteps,
-                updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()),
+                updatedAt = obj.optLong("updatedAt", obj.optLong("updated_at", System.currentTimeMillis())),
             )
         }
     }
@@ -178,11 +197,24 @@ data class CustomMacro(
 data class PickedCoordinate(
     val x: Int,
     val y: Int,
-    val selector: String,
-    val tagName: String,
-    val textPreview: String,
     val requestId: String?,
     val stepIndex: Int,
+)
+
+data class RecordingStatus(
+    val requestId: String?,
+    val state: String, // recording | picking | stopped | cancelled
+    val stepCount: Int,
+    val mode: String, // live | pick
+    val message: String = "",
+) {
+    val isActive: Boolean get() = state == "recording" || state == "picking"
+}
+
+data class RecordedStepsResult(
+    val requestId: String?,
+    val mode: String,
+    val steps: List<MacroStep>,
 )
 
 data class MacroExecutionStatus(
@@ -191,24 +223,59 @@ data class MacroExecutionStatus(
     val status: String, // running | completed | stopped | error
     val stepIndex: Int,
     val totalSteps: Int,
+    val nextDelayMs: Long = 0L,
     val message: String = "",
 ) {
     val isRunning: Boolean get() = status == "running"
 }
 
-fun formatDurationShort(ms: Long): String {
-    val safe = ms.coerceAtLeast(0L)
-    val seconds = safe / 1000.0
-    return if (safe % 1000L == 0L) {
-        String.format(Locale.US, "%ds", safe / 1000L)
+/** Splits a non-negative delay in milliseconds into (minutes, seconds). */
+fun splitDelayMs(delayMs: Long): Pair<Int, Double> {
+    val safe = delayMs.coerceAtLeast(0L)
+    var minutes = (safe / 60_000L).toInt()
+    val remMs = safe % 60_000L
+    var seconds = (remMs / 100.0).roundToInt() / 10.0
+    if (seconds >= 60.0) {
+        minutes += 1
+        seconds = 0.0
+    }
+    return minutes to seconds
+}
+
+/** Combines minutes and seconds into a non-negative integer millisecond delay. */
+fun combineDelayMs(minutes: Int, seconds: Double): Long {
+    val safeMin = minutes.coerceIn(0, 720)
+    val safeSec = seconds.coerceIn(0.0, 3600.0)
+    return ((safeMin * 60.0 + safeSec) * 1000.0).roundToLong().coerceAtLeast(0L)
+}
+
+fun formatSecondsField(seconds: Double): String {
+    val safe = seconds.coerceAtLeast(0.0)
+    return if (abs(safe - safe.roundToInt()) < 0.05) {
+        safe.roundToInt().toString()
     } else {
-        String.format(Locale.US, "%.1fs", seconds)
+        String.format(Locale.US, "%.1f", safe)
+    }
+}
+
+/** Formats a millisecond duration as readable minutes & seconds (e.g. 0.5s, 15s, 1m 30s). */
+fun formatDurationShort(ms: Long, context: Context? = null): String {
+    val safe = ms.coerceAtLeast(0L)
+    if (safe == 0L) {
+        return context?.getString(R.string.dur_zero) ?: "0s"
+    }
+    val (minutes, seconds) = splitDelayMs(safe)
+    val secStr = formatSecondsField(seconds)
+    val hasSec = seconds >= 0.05
+    return when {
+        minutes > 0 && hasSec -> context?.getString(R.string.dur_min_sec, minutes, secStr) ?: "${minutes}m ${secStr}s"
+        minutes > 0 -> context?.getString(R.string.dur_min, minutes) ?: "${minutes}m"
+        else -> context?.getString(R.string.dur_sec, secStr) ?: "${secStr}s"
     }
 }
 
 object ZolToolPrefs {
     private const val PREFS_NAME = "zoltool_prefs"
-    private const val KEY_BRIDGE_URL = "bridge_url"
     private const val KEY_PIN = "pairing_pin"
     private const val KEY_SENSITIVITY = "touchpad_sensitivity"
     private const val KEY_OVERLAY_X = "overlay_x"
@@ -217,16 +284,12 @@ object ZolToolPrefs {
     private const val KEY_OVERLAY_SHOW_TOUCHPAD = "overlay_show_touchpad"
     private const val KEY_LANGUAGE = "app_language"
     private const val KEY_THEME = "app_theme"
-    private const val KEY_CONNECTION_MODE = "connection_mode"
     private const val KEY_BT_ADDRESS = "bluetooth_device_address"
     private const val KEY_BT_NAME = "bluetooth_device_name"
 
     fun prefs(context: Context): SharedPreferences {
         return context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
-
-    fun getBridgeUrl(context: Context): String = prefs(context).getString(KEY_BRIDGE_URL, "ws://192.168.1.100:8765") ?: "ws://192.168.1.100:8765"
-    fun setBridgeUrl(context: Context, url: String) = prefs(context).edit().putString(KEY_BRIDGE_URL, url.trim()).apply()
 
     fun getPin(context: Context): String = prefs(context).getString(KEY_PIN, "") ?: ""
     fun setPin(context: Context, pin: String) = prefs(context).edit().putString(KEY_PIN, pin.trim()).apply()
@@ -251,9 +314,6 @@ object ZolToolPrefs {
 
     fun getTheme(context: Context): String = prefs(context).getString(KEY_THEME, "system") ?: "system"
     fun setTheme(context: Context, theme: String) = prefs(context).edit().putString(KEY_THEME, theme).apply()
-
-    fun getConnectionMode(context: Context): ConnectionMode = ConnectionMode.fromKey(prefs(context).getString(KEY_CONNECTION_MODE, "wifi"))
-    fun setConnectionMode(context: Context, mode: ConnectionMode) = prefs(context).edit().putString(KEY_CONNECTION_MODE, mode.key).apply()
 
     fun getBluetoothAddress(context: Context): String = prefs(context).getString(KEY_BT_ADDRESS, "") ?: ""
     fun getBluetoothName(context: Context): String = prefs(context).getString(KEY_BT_NAME, "") ?: ""
@@ -346,6 +406,42 @@ object MacroStorage {
             saveMacros(context, list)
         }
         return list
+    }
+
+    /**
+     * Applies an incoming SYNC_MACROS payload from ZolTool Desktop.
+     * - `merge`: Last-Write-Wins merge by ID using `updatedAt`, preserving unmatched items.
+     *            Returns `shouldReplyReplace = true` so the peer converges.
+     * - `replace`: Authoritative overwrite (no echo back, avoiding sync loops).
+     */
+    fun applyRemoteSync(
+        context: Context,
+        array: JSONArray,
+        mode: String = "replace",
+    ): Pair<List<CustomMacro>, Boolean> {
+        val incoming = fromJsonArray(array)
+        return if (mode.equals("merge", ignoreCase = true)) {
+            val merged = mergeMacros(loadMacros(context), incoming)
+            saveMacros(context, merged)
+            merged to true
+        } else {
+            saveMacros(context, incoming)
+            incoming to false
+        }
+    }
+
+    fun mergeMacros(local: List<CustomMacro>, remote: List<CustomMacro>): List<CustomMacro> {
+        val byId = LinkedHashMap<String, CustomMacro>()
+        for (item in local) {
+            byId[item.id] = item
+        }
+        for (item in remote) {
+            val existing = byId[item.id]
+            if (existing == null || item.updatedAt > existing.updatedAt) {
+                byId[item.id] = item
+            }
+        }
+        return byId.values.toList()
     }
 
     fun toJsonArray(macros: List<CustomMacro>): JSONArray {

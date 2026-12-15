@@ -1,0 +1,578 @@
+"""Comprehensive unit tests for ZolTool Desktop core modules (headless, cross-platform)."""
+
+from __future__ import annotations
+
+import ast
+import ctypes
+import hashlib
+import json
+import sys
+import threading
+from pathlib import Path
+from typing import Any, Dict, List
+
+import pytest
+
+DESKTOP_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = DESKTOP_DIR.parent
+if str(DESKTOP_DIR) not in sys.path:
+    sys.path.insert(0, str(DESKTOP_DIR))
+
+from bluetooth_server import (  # noqa: E402
+    SPP_UUID,
+    BluetoothSession,
+    LineFramer,
+    PinAuthenticator,
+    _SOCKADDR_BTH,
+    is_likely_bluetooth_com_port,
+)
+from i18n import (  # noqa: E402
+    TRANSLATIONS,
+    combine_delay_ms,
+    format_duration,
+    is_rtl,
+    split_delay_ms,
+    tr,
+)
+from macro_recorder import LiveRecordingSession, ManualPickSession  # noqa: E402
+from macro_storage import (  # noqa: E402
+    CustomMacro,
+    DesktopConfig,
+    MacroStep,
+    MacroStorage,
+    generate_pin,
+    is_valid_pin,
+    merge_macro_lists,
+)
+from screen_automator import (  # noqa: E402
+    MacroRunStatus,
+    NullInputBackend,
+    ScreenAutomator,
+    compute_absolute_coords,
+    extract_first_phone,
+    normalize_clipboard_text,
+    normalize_phone_number,
+    parse_hotkey,
+    sleep_interruptible,
+    to_ascii_digits,
+)
+from updater import (  # noqa: E402
+    compare_semver,
+    compute_file_sha256,
+    create_swap_batch_script,
+    parse_update_manifest,
+    verify_sha256,
+)
+
+
+class FakeClock:
+    def __init__(self, start: float = 100.0) -> None:
+        self.now = start
+        self.slept: List[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+# ---------------------------------------------------------------------------
+# 1. JSON Line Framing & Bluetooth Protocol
+# ---------------------------------------------------------------------------
+
+
+def test_line_framer_handles_partial_and_multi_chunks() -> None:
+    framer = LineFramer()
+    assert framer.feed(b'{"type":"PI') == []
+    assert framer.feed(b'NG"}\r\n\n{"type":"STOP"}\n{"a":') == [
+        '{"type":"PING"}',
+        '{"type":"STOP"}',
+    ]
+    assert framer.feed(b"1}\n") == ['{"a":1}']
+
+
+def test_line_framer_splits_multibyte_arabic_utf8() -> None:
+    framer = LineFramer()
+    payload = '{"type":"TYPE_TEXT","text":"مرحبا زول تول"}\n'.encode("utf-8")
+    out: List[str] = []
+    # Feed one byte at a time to ensure multi-byte UTF-8 isn't corrupted across chunks.
+    for i in range(len(payload)):
+        out.extend(framer.feed(payload[i:i + 1]))
+    assert len(out) == 1
+    assert json.loads(out[0])["text"] == "مرحبا زول تول"
+
+
+def test_line_framer_overflow_discards_until_newline() -> None:
+    overflows: List[int] = []
+    framer = LineFramer(max_line_bytes=64, on_overflow=overflows.append)
+    assert framer.feed(b"x" * 100) == []
+    assert overflows == [64]
+    assert framer.feed(b"still-too-long") == []
+    assert framer.feed(b"end\n" + b'{"ok":true}\n') == ['{"ok":true}']
+
+
+def test_sockaddr_bth_packed_size_and_spp_uuid() -> None:
+    assert SPP_UUID == "00001101-0000-1000-8000-00805F9B34FB"
+    # ws2bth.h pshpack1: USHORT(2) + BTH_ADDR(8) + GUID(16) + ULONG(4) = 30 bytes
+    assert ctypes.sizeof(_SOCKADDR_BTH) == 30
+
+
+def test_bluetooth_server_opens_no_tcp_udp_sockets() -> None:
+    source = (DESKTOP_DIR / "bluetooth_server.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    forbidden_attrs = {"AF_INET", "AF_INET6", "SOCK_DGRAM", "create_server"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            assert node.attr not in forbidden_attrs, f"Forbidden socket attribute: {node.attr}"
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            # Ignore docstrings by checking actual bind literals (e.g. "127.0.0.1" standalone)
+            assert node.value not in ("127.0.0.1", "0.0.0.0"), f"Forbidden bind host literal: {node.value}"
+
+
+def test_pin_authenticator_and_rate_limiting() -> None:
+    clock = FakeClock()
+    auth = PinAuthenticator(lambda: "4829", max_failures=3, lockout_seconds=30.0, monotonic_fn=clock.monotonic)
+
+    assert auth.verify("123")[0] is False  # too short
+    assert auth.verify("0000")[1] == "INVALID_PIN"
+    assert auth.verify("9999")[1] == "INVALID_PIN"
+
+    # 4th attempt is locked out even with correct PIN.
+    ok, code, _ = auth.verify("4829")
+    assert not ok and code == "RATE_LIMITED"
+
+    # After cooldown expires, correct PIN succeeds.
+    clock.now += 31.0
+    ok, code, _ = auth.verify("4829")
+    assert ok and code == ""
+
+
+def test_bluetooth_session_handshake_and_dispatch() -> None:
+    sent: List[Dict[str, Any]] = []
+    received: List[Dict[str, Any]] = []
+    auth_events: List[str] = []
+    closed = {"flag": False}
+
+    auth = PinAuthenticator(lambda: "123456")
+    session = BluetoothSession(
+        send_bytes=lambda data: sent.append(json.loads(data.decode("utf-8"))),
+        close_fn=lambda: closed.__setitem__("flag", True),
+        authenticator=auth,
+        desktop_info_provider=lambda: {"desktopName": "LAB-PC", "version": "2.0.0", "screenWidth": 1920, "screenHeight": 1080},
+        on_authenticated=lambda _s, name: auth_events.append(f"ok:{name}"),
+        on_auth_failed=lambda code, _r: auth_events.append(f"fail:{code}"),
+        on_message=lambda msg, _s: received.append(msg),
+        peer_address="AA:BB:CC:DD:EE:FF",
+    )
+
+    # PING is allowed before AUTH.
+    assert session.feed_bytes(b'{"type":"PING","ts":42}\n') is True
+    assert sent[-1] == {"type": "PONG", "ts": 42}
+
+    # Command before AUTH is rejected.
+    assert session.feed_bytes(b'{"type":"MOUSE_MOVE","dx":5,"dy":5}\n') is False
+    assert sent[-1]["type"] == "AUTH_ERROR"
+    assert sent[-1]["code"] == "UNAUTHORIZED"
+    assert received == []
+
+    # Wrong PIN rejected.
+    assert session.feed_bytes(b'{"type":"AUTH","pin":"0000"}\n') is False
+    assert sent[-1]["type"] == "AUTH_ERROR"
+
+    # Valid PIN succeeds and unlocks message dispatch.
+    assert session.feed_bytes(b'{"type":"AUTH","pin":"123456","deviceName":"Pixel 8"}\n') is True
+    assert sent[-1]["type"] == "AUTH_OK"
+    assert sent[-1]["desktopName"] == "LAB-PC"
+    assert session.authenticated is True
+    assert auth_events[-1] == "ok:Pixel 8"
+
+    # Invalid JSON sends ERROR without killing authenticated session.
+    assert session.feed_bytes(b"{broken\n") is True
+    assert sent[-1]["type"] == "ERROR"
+    assert sent[-1]["code"] == "INVALID_JSON"
+
+    # Authenticated command reaches callback.
+    assert session.feed_bytes(b'{"type":"LEFT_CLICK"}\n') is True
+    assert received == [{"type": "LEFT_CLICK"}]
+
+
+def test_bluetooth_com_port_detection() -> None:
+    assert is_likely_bluetooth_com_port("COM5", "Standard Serial over Bluetooth link (COM5)", "BTHENUM\\{00001101}")
+    assert is_likely_bluetooth_com_port("/dev/rfcomm0")
+    assert is_likely_bluetooth_com_port("/dev/cu.Bluetooth-Incoming-Port")
+    assert not is_likely_bluetooth_com_port("COM1", "Communications Port (COM1)", "ACPI\\PNP0501")
+    assert not is_likely_bluetooth_com_port("/dev/ttyUSB0", "USB-Serial Controller")
+
+
+# ---------------------------------------------------------------------------
+# 2. Phone Number Normalization & Screen Automator
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("+249 91 234 5678", "0912345678"),
+        ("00249-912-345-678", "0912345678"),
+        ("249912345678", "0912345678"),
+        ("+2490912345678", "0912345678"),
+        ("\u200e+٢٤٩ ٩١ ٢٣٤ ٥٦٧٨\u200f", "0912345678"),
+        ("۰۹۱۲۳۴۵۶۷۸", "0912345678"),
+        ("+20 100 123 4567", "+201001234567"),
+        ("12345", ""),
+        ("", ""),
+    ],
+)
+def test_normalize_phone_number(raw: str, expected: str) -> None:
+    assert normalize_phone_number(raw, country_code="249") == expected
+
+
+def test_to_ascii_digits_and_clipboard_normalization() -> None:
+    assert to_ascii_digits("٠١٢٣٤٥٦٧٨٩") == "0123456789"
+    assert normalize_clipboard_text("tel:+249 912 345 678") == ("0912345678", True)
+    assert normalize_clipboard_text("Ticket #44120 - VIP Account") == ("Ticket #44120 - VIP Account", False)
+    assert extract_first_phone("Caller: +249 99 887 7665 (Active)") == "0998877665"
+
+
+def test_copy_selection_updates_clipboard_with_normalized_phone() -> None:
+    class CopyBackend(NullInputBackend):
+        def hotkey(self, keys: List[str]) -> None:
+            super().hotkey(keys)
+            if list(keys) == ["ctrl", "c"]:
+                self.clipboard = "+249 91 555 4433"
+
+    clock = FakeClock()
+    backend = CopyBackend()
+    backend.clipboard = "old"
+    automator = ScreenAutomator(backend=backend, country_code="249", sleep_fn=clock.sleep, monotonic_fn=clock.monotonic)
+
+    result = automator.copy_selection()
+    assert result["ok"] is True
+    assert result["phone"] == "0915554433"
+    assert result["normalized"] is True
+    assert backend.clipboard == "0915554433"
+
+
+def test_compute_absolute_coords_and_hotkeys() -> None:
+    assert compute_absolute_coords(0, 0, 0, 0, 1920, 1080) == (0, 0)
+    assert compute_absolute_coords(1919, 1079, 0, 0, 1920, 1080) == (65535, 65535)
+    # Dual monitor: left monitor spans -1920..0, total width 3840
+    assert compute_absolute_coords(-1920, 0, -1920, 0, 3840, 1080) == (0, 0)
+    assert compute_absolute_coords(1919, 1079, -1920, 0, 3840, 1080) == (65535, 65535)
+    assert parse_hotkey("Ctrl + Shift + Tab") == ["ctrl", "shift", "tab"]
+    assert parse_hotkey(["ALT", "tab", "unknown_key"]) == ["alt", "tab"]
+
+
+# ---------------------------------------------------------------------------
+# 3. Macro Delay Scheduling (Seconds & Minutes) & Abort
+# ---------------------------------------------------------------------------
+
+
+def test_delay_helpers_and_formatting() -> None:
+    assert combine_delay_ms(1, 30) == 90_000
+    assert combine_delay_ms(0, 0.5) == 500
+    assert combine_delay_ms(-2, -1) == 0
+    assert split_delay_ms(90_000) == (1, 30.0)
+    assert split_delay_ms(125_500) == (2, 5.5)
+    assert split_delay_ms(500) == (0, 0.5)
+
+    assert format_duration(0, "en") == "0s"
+    assert format_duration(500, "en") == "0.5s"
+    assert format_duration(15_000, "en") == "15s"
+    assert format_duration(90_000, "en") == "1m 30s"
+    assert format_duration(120_000, "en") == "2m"
+    assert format_duration(90_000, "ar") == "1 د 30 ث"
+    assert is_rtl("ar") is True
+    assert is_rtl("en") is False
+
+
+def test_sleep_interruptible_completes_and_emits_ticks() -> None:
+    clock = FakeClock()
+    stop = threading.Event()
+    ticks: List[int] = []
+    ok = sleep_interruptible(
+        delay_ms=2500,
+        stop_event=stop,
+        on_tick=ticks.append,
+        poll_interval_ms=250,
+        tick_interval_ms=1000,
+        sleep_fn=clock.sleep,
+        monotonic_fn=clock.monotonic,
+    )
+    assert ok is True
+    assert pytest.approx(sum(clock.slept), abs=0.01) == 2.5
+    assert len(ticks) >= 2
+    assert ticks[0] == 2500
+
+
+def test_sleep_interruptible_aborts_immediately() -> None:
+    clock = FakeClock()
+    stop = threading.Event()
+
+    def _sleep(sec: float) -> None:
+        clock.sleep(sec)
+        if clock.now >= 100.5:
+            stop.set()
+
+    ok = sleep_interruptible(
+        delay_ms=90_000,  # 1m 30s
+        stop_event=stop,
+        poll_interval_ms=100,
+        sleep_fn=_sleep,
+        monotonic_fn=clock.monotonic,
+    )
+    assert ok is False
+    assert sum(clock.slept) < 1.0
+
+
+def test_run_macro_executes_minutes_and_seconds_and_aborts_on_esc() -> None:
+    clock = FakeClock()
+    backend = NullInputBackend()
+    automator = ScreenAutomator(
+        backend=backend,
+        sleep_fn=clock.sleep,
+        monotonic_fn=clock.monotonic,
+        poll_interval_ms=500,
+        tick_interval_ms=30_000,
+    )
+    macro = CustomMacro(
+        name="Follow-Up",
+        mode="macro",
+        steps=[
+            MacroStep(type="CLICK", x=100, y=200, delay_ms=0),
+            MacroStep(type="PASTE_TEXT", x=300, y=400, text="0912345678", delay_ms=combine_delay_ms(1, 30)),
+            MacroStep(type="DOUBLE_CLICK", x=500, y=600, delay_ms=500),
+        ],
+    )
+    statuses: List[MacroRunStatus] = []
+    final = automator.run_macro(macro, on_status=statuses.append, blocking=True)
+    assert final is not None and final.status == "completed"
+    assert pytest.approx(sum(clock.slept), abs=0.2) == 90.5 + 0.05  # includes tiny paste/click settle
+    assert ("move_abs", 100, 200) in backend.events
+    assert ("move_abs", 300, 400) in backend.events
+    assert ("set_clipboard", "0912345678") in backend.events
+    assert ("click", "left", True) in backend.events
+
+    # Verify Esc aborts during a long wait.
+    backend2 = NullInputBackend()
+    backend2.escape_pressed = True
+    automator2 = ScreenAutomator(backend=backend2, sleep_fn=clock.sleep, monotonic_fn=clock.monotonic)
+    aborted = automator2.run_macro(macro, blocking=True)
+    assert aborted is not None and aborted.status == "stopped"
+    assert backend2.events == []
+
+
+# ---------------------------------------------------------------------------
+# 4. Macro Recorder (Manual Picker & Live Click Recorder)
+# ---------------------------------------------------------------------------
+
+
+def test_manual_pick_session_workflow() -> None:
+    session = ManualPickSession(default_next_delay_ms=1000)
+    session.add_point(120, 240)
+    session.add_point(480, 360)
+    session.add_point(800, 500, click_type="RIGHT_CLICK")
+    session.set_delay(1, minutes=1, seconds=15.5)
+    assert len(session.points) == 3
+    session.undo()
+    steps = session.to_macro_steps()
+    assert len(steps) == 2
+    assert steps[0].delay_ms == 0
+    assert (steps[0].x, steps[0].y) == (120, 240)
+    assert steps[1].delay_ms == 75_500
+    assert (steps[1].x, steps[1].y) == (480, 360)
+
+
+def test_live_recording_session_timing_double_click_and_ignore() -> None:
+    clock = FakeClock(start=10.0)
+    # Ignore toolbar area at top (y < 60)
+    session = LiveRecordingSession(
+        double_click_ms=400,
+        double_click_px=6,
+        monotonic_fn=clock.monotonic,
+        ignore_point_fn=lambda _x, y: y < 60,
+    )
+    session.start()
+
+    assert session.record_click(500, 20, "left") is None  # ignored toolbar click
+    session.record_click(200, 300, "left")  # first click -> delay 0
+    clock.now += 0.20  # 200ms later, same spot -> collapses into DOUBLE_CLICK
+    session.record_click(202, 301, "left")
+    clock.now += 2.50  # 2.5s later
+    session.record_click(600, 400, "right")
+    clock.now += 65.0  # 1m 5s later
+    session.record_click(600, 400, "left")
+
+    steps = session.stop()
+    assert len(steps) == 3
+    assert steps[0].type == "DOUBLE_CLICK" and steps[0].delay_ms == 0
+    assert steps[1].type == "RIGHT_CLICK" and steps[1].delay_ms == 2500
+    assert steps[2].type == "CLICK" and steps[2].delay_ms == 65_000
+
+
+# ---------------------------------------------------------------------------
+# 5. Macro Serialization, Storage & Bidirectional Sync
+# ---------------------------------------------------------------------------
+
+
+def test_macro_storage_persistence_and_legacy_migration(tmp_path: Path) -> None:
+    storage = MacroStorage(tmp_path)
+    cfg = storage.load_config()
+    assert is_valid_pin(cfg.pin)
+    cfg.pin = generate_pin(6)
+    cfg.language = "ar"
+    storage.save_config(cfg)
+    assert storage.load_config().pin == cfg.pin
+    assert storage.load_config().language == "ar"
+
+    macro = CustomMacro.from_dict({
+        "id": "m1",
+        "name": "Legacy Flow",
+        "colorHex": "#0891b2",
+        "showOnOverlay": True,
+        "mode": "macro",
+        "steps": [
+            {"type": "COPY_PHONE", "delaySeconds": 0.5},
+            {"type": "OPEN_DETAILS", "delayMs": 1000},
+            {"type": "PASTE_CLIPBOARD", "x": 400, "y": 250, "delayMs": 500},
+            {"type": "BACK_TO_CALL", "delayMs": 200},
+            {"type": "LEFT_CLICK", "x": 10, "y": 20},
+        ],
+    })
+    assert [s.type for s in macro.steps] == [
+        "COPY_SELECTION",
+        "HOTKEY",
+        "PASTE_TEXT",
+        "HOTKEY",
+        "CLICK",
+    ]
+    assert macro.steps[0].delay_ms == 500
+    assert macro.steps[1].text == "ctrl+tab"
+    assert macro.steps[3].text == "ctrl+shift+tab"
+
+    storage.upsert_macro(macro)
+    reloaded = storage.load_macros()
+    assert len(reloaded) == 1
+    assert reloaded[0].id == "m1"
+    assert reloaded[0].color_hex == "#0891B2"
+
+    storage.duplicate_macro("m1")
+    assert len(storage.load_macros()) == 2
+    storage.move_macro(1, 0)
+    assert storage.load_macros()[1].id == "m1"
+    storage.delete_macro("m1")
+    assert len(storage.load_macros()) == 1
+
+
+def test_bidirectional_sync_merge_vs_replace(tmp_path: Path) -> None:
+    storage = MacroStorage(tmp_path)
+    local_a = CustomMacro(id="a", name="Local A Old", updated_at=100)
+    local_b = CustomMacro(id="b", name="Local B Only", updated_at=200)
+    storage.save_macros([local_a, local_b])
+
+    remote = [
+        CustomMacro(id="a", name="Remote A Newer", updated_at=300).to_dict(),
+        CustomMacro(id="c", name="Remote C Only", updated_at=150).to_dict(),
+    ]
+    merged, should_reply = storage.apply_remote_sync(remote, mode="merge")
+    assert should_reply is True
+    assert [(m.id, m.name) for m in merged] == [
+        ("a", "Remote A Newer"),
+        ("b", "Local B Only"),
+        ("c", "Remote C Only"),
+    ]
+
+    # Empty merge from a brand-new phone must NOT wipe desktop macros.
+    still_there, reply = storage.apply_remote_sync([], mode="merge")
+    assert reply is True
+    assert len(still_there) == 3
+
+    # Authoritative replace updates list and does NOT echo back.
+    replaced, reply2 = storage.apply_remote_sync([local_b.to_dict()], mode="replace")
+    assert reply2 is False
+    assert [m.id for m in replaced] == ["b"]
+
+    payload = MacroStorage.build_sync_payload(replaced, mode="replace")
+    assert payload["type"] == "SYNC_MACROS"
+    assert payload["mode"] == "replace"
+    assert len(payload["macros"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# 6. Updater & version.json Comparison + i18n Parity
+# ---------------------------------------------------------------------------
+
+
+def test_semver_and_manifest_parsing(tmp_path: Path) -> None:
+    assert compare_semver("2.0.1", "2.0.0") == 1
+    assert compare_semver("2.0.0", "2.0.0") == 0
+    assert compare_semver("1.9.9", "2.0.0") == -1
+    assert compare_semver("v2.1", "2.0.9") == 1
+
+    sample_file = tmp_path / "ZolTool-Desktop.exe"
+    sample_file.write_bytes(b"MZ-test-binary-content")
+    digest = hashlib.sha256(b"MZ-test-binary-content").hexdigest()
+    assert compute_file_sha256(sample_file) == digest
+    assert verify_sha256(sample_file, digest) is True
+    assert verify_sha256(sample_file, "0" * 64) is False
+
+    manifest = {
+        "version": "2.1.0",
+        "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.1.0",
+        "desktop": {
+            "version": "2.1.0",
+            "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.1.0/ZolTool-Desktop.exe",
+            "sha256": digest,
+            "changelog_en": "New features",
+            "changelog_ar": "مزايا جديدة",
+        },
+        "android": {
+            "version": "2.1.0",
+            "version_code": 4,
+            "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.1.0/zoltool.apk",
+            "sha256": digest,
+            "changelog_en": "New features",
+            "changelog_ar": "مزايا جديدة",
+        },
+    }
+    info = parse_update_manifest(manifest, current_version="2.0.0")
+    assert info.is_update_available is True
+    assert info.changelog_for("ar") == "مزايا جديدة"
+    assert parse_update_manifest(manifest, current_version="2.1.0").is_update_available is False
+
+    # Reject non-HTTPS download URL.
+    bad = json.loads(json.dumps(manifest))
+    bad["desktop"]["exe_url"] = "http://example.com/ZolTool.exe"
+    with pytest.raises(ValueError, match="HTTPS"):
+        parse_update_manifest(bad)
+
+    # Swap batch helper script contains wait, move, rollback, start, and self-delete.
+    bat = create_swap_batch_script(sample_file, tmp_path / "target" / "ZolTool-Desktop.exe", pid=4321, script_path=tmp_path / "swap.bat")
+    bat_text = bat.read_text(encoding="utf-8")
+    assert "PID eq 4321" in bat_text
+    assert 'move /Y "%SRC%" "%DST%"' in bat_text
+    assert 'start "" "%DST%"' in bat_text
+    assert "macros.json" not in bat_text
+
+
+def test_repo_version_json_schema_is_valid() -> None:
+    manifest_path = REPO_ROOT / "updates" / "version.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    info = parse_update_manifest(data, current_version="1.1.0")
+    assert info.version == data["desktop"]["version"]
+    assert info.exe_url.endswith("/ZolTool-Desktop.exe")
+    android = data["android"]
+    assert android["apk_url"].startswith("https://") and android["apk_url"].endswith("/zoltool.apk")
+    assert isinstance(android["version_code"], int) and android["version_code"] >= 1
+    assert "sha256" in android
+    assert android["changelog_en"] and android["changelog_ar"]
+
+
+def test_i18n_en_ar_key_parity() -> None:
+    en_keys = set(TRANSLATIONS["en"].keys())
+    ar_keys = set(TRANSLATIONS["ar"].keys())
+    assert en_keys == ar_keys
+    assert tr("app_title", "en") == "ZolTool Desktop"
+    assert tr("app_title", "ar") != ""
