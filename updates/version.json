@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
-  "version_code": 2,
-  "released_at": "2026-12-15T00:00:00Z",
+  "version_code": 4,
+  "released_at": "2026-12-15T23:28:48Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.0.0/zoltool.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.0.0",
@@ -12,16 +12,16 @@
   "desktop": {
     "version": "2.0.0",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.0.0/ZolTool-Desktop.exe",
-    "sha256": "",
+    "sha256": "b7a2e2415b624b3f0eb412f2ab791d54fbeef8c7538e0ef3e6fe2b44caa4fa3d",
     "changelog_en": "ZolTool Desktop v2.0.0: Standalone Windows EXE with native Bluetooth Classic SPP/RFCOMM server (plus COM port fallback), zero TCP/UDP sockets for strict enterprise firewalls, 4–6 digit PIN handshake, DPI-aware Win32 SendInput mouse/keyboard/clipboard automation, Sudanese/Arabic phone normalization, Manual Point-by-Point Picker, Live Action & Timing Recorder, minutes+seconds delays with non-blocking countdown HUD, system tray mode, AR RTL / EN LTR, Dark/Light themes, bidirectional macro sync, and SHA-256 verified self-updater.",
     "changelog_ar": "ZolTool Desktop v2.0.0: تطبيق ويندوز مستقل (ملف EXE واحد) بخادم بلوتوث كلاسيك SPP/RFCOMM أصلي (مع بديل منفذ COM)، بدون أي منافذ TCP/UDP للعمل تحت جدران الحماية الصارمة، اقتران برمز PIN من ٤ إلى ٦ أرقام، أتمتة ماوس ولوحة مفاتيح وحافظة عبر Win32 SendInput متوافقة مع DPI، تنسيق تلقائي للأرقام السودانية والعربية، محدد نقاط يدوي، مسجّل حي للنقرات والتوقيت، تأخير بالدقائق والثواني مع شريط عد تنازلي غير حاجب، تصغير لشريط النظام، واجهة عربية RTL وإنجليزية LTR، وضع داكن وفاتح، مزامنة ثنائية للماكرو، ومحدّث ذاتي موثّق بـ SHA-256."
   },
   "android": {
     "version": "2.0.0",
-    "version_code": 2,
+    "version_code": 4,
     "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.0.0/zoltool.apk",
-    "sha256": "",
+    "sha256": "ac394e138b7ca752ee3a57ec390bd5b8b2e312a4135b9ac449c1606fb7bb1b76",
     "changelog_en": "ZolTool Android v2.0.0: Direct Bluetooth Classic SPP pairing with ZolTool Desktop (Wi-Fi/WebSocket and Chrome extension removed), paired laptop selector with 4–6 digit PIN handshake, Android 12+ & legacy Bluetooth permissions, non-blocking floating overlay pad with collapsible bubble, ~30fps mini touchpad, Minutes + Seconds macro delays, remote 'Record on Laptop' & 'Pick Point on Laptop' triggers, live macro countdown with instant Stop button, bidirectional macro sync, AR RTL / EN LTR, Dark/Light themes, and SHA-256 verified OTA APK updates.",
     "changelog_ar": "ZolTool Android v2.0.0: اتصال مباشر عبر بلوتوث كلاسيك SPP مع ZolTool Desktop (إزالة متطلب Wi-Fi/WebSocket وإضافة كروم)، اختيار اللابتوب المقترن مع اقتران PIN من ٤ إلى ٦ أرقام، دعم أذونات بلوتوث لأندرويد 12+ والإصدارات الأقدم، لوحة تحكم عائمة غير حاجبة للمس مع فقاعة قابلة للتصغير ولوحة لمس ~30fps، إدخال تأخير الماكرو بالدقائق والثواني، أزرار «تسجيل من اللابتوب» و«تحديد نقطة من اللابتوب» عن بُعد، عداد تنازلي مباشر مع زر إيقاف فوري، مزامنة ثنائية الاتجاه للماكرو، عربية RTL وإنجليزية LTR، وضع داكن وفاتح، وتحديثات APK تلقائية موثّقة بـ SHA-256."
   }
