@@ -1,7 +1,7 @@
 {
   "version": "1.1.0",
-  "version_code": 0,
-  "released_at": "2026-12-15T00:00:00Z",
+  "version_code": 2,
+  "released_at": "2026-12-15T21:57:41Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v1.1.0/zoltool.apk",
   "extension_zip_url": "https://github.com/azmifatahi/Figma/releases/download/v1.1.0/zoltool-extension.zip",
