@@ -2,6 +2,8 @@ package com.zoltool.app
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -1115,6 +1117,13 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     }
 
     override fun onSelectionCopied(text: String, normalized: Boolean) {
+        runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val existing = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+            if (cm != null && existing != text) {
+                cm.setPrimaryClip(ClipData.newPlainText("ZolTool", text))
+            }
+        }
         Toast.makeText(this, getString(R.string.toast_phone_copied, text), Toast.LENGTH_SHORT).show()
     }
 
@@ -1163,7 +1172,12 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                 tvSubtitle.text = if (macro.steps.size <= 1) {
                     val first = macro.steps.firstOrNull()
                     if (first != null) {
-                        getString(first.type.labelRes)
+                        val labelRes = if (first.type == ActionType.PASTE_TEXT && first.text.isEmpty()) {
+                            R.string.act_paste_clipboard
+                        } else {
+                            first.type.labelRes
+                        }
+                        getString(labelRes)
                     } else {
                         getString(R.string.macro_subtitle_single)
                     }

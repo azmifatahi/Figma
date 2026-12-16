@@ -474,10 +474,14 @@ class ProAutomationActivity : AppCompatActivity() {
             view.findViewById<View>(R.id.viewProItemBar).backgroundTintList =
                 ColorStateList.valueOf(ContextCompat.getColor(this, R.color.color_primary))
             view.findViewById<TextView>(R.id.tvProItemTitle).text = macro.name
-            val taps = macro.steps.count { !it.isSwipe }
-            val swipes = macro.steps.count { it.isSwipe }
-            view.findViewById<TextView>(R.id.tvProItemSubtitle).text =
+            val taps = macro.steps.count { it.actionType == GestureActionType.GESTURE && !it.isSwipe }
+            val swipes = macro.steps.count { it.actionType == GestureActionType.GESTURE && it.isSwipe }
+            val actions = macro.steps.size - taps - swipes
+            view.findViewById<TextView>(R.id.tvProItemSubtitle).text = if (actions > 0) {
+                getString(R.string.pro_gesture_summary_actions, macro.steps.size, taps, swipes, actions, macro.repeatCount)
+            } else {
                 getString(R.string.pro_gesture_summary, macro.steps.size, taps, swipes, macro.repeatCount)
+            }
 
             val btnPlay = view.findViewById<MaterialButton>(R.id.btnProItemPrimary)
             btnPlay.setText(R.string.pro_btn_play)
@@ -537,10 +541,20 @@ class ProAutomationActivity : AppCompatActivity() {
                     orientation = LinearLayout.HORIZONTAL
                     setPadding(0, (4 * dm.density).toInt(), 0, (4 * dm.density).toInt())
                 }
-                val desc = if (st.isSwipe) {
-                    "#${idx + 1} Swipe (${st.startX.roundToInt()},${st.startY.roundToInt()})→(${st.endX.roundToInt()},${st.endY.roundToInt()}) • ${st.durationMs}ms • +${st.delayBeforeMs}ms"
-                } else {
-                    "#${idx + 1} Tap (${st.startX.roundToInt()},${st.startY.roundToInt()}) • ${st.durationMs}ms • +${st.delayBeforeMs}ms"
+                val desc = when (st.actionType) {
+                    GestureActionType.TYPE_TEXT -> {
+                        val preview = st.text.replace('\n', ' ').let { if (it.length > 28) it.take(28) + "…" else it }
+                        "#${idx + 1} ${getString(R.string.pro_step_type_text)}: \"$preview\" • +${st.delayBeforeMs}ms"
+                    }
+                    GestureActionType.PASTE_CLIPBOARD ->
+                        "#${idx + 1} ${getString(R.string.pro_step_paste_clipboard)} • +${st.delayBeforeMs}ms"
+                    GestureActionType.COPY_SELECTION ->
+                        "#${idx + 1} ${getString(R.string.pro_step_copy_selection)} • +${st.delayBeforeMs}ms"
+                    GestureActionType.GESTURE -> if (st.isSwipe) {
+                        "#${idx + 1} Swipe (${st.startX.roundToInt()},${st.startY.roundToInt()})→(${st.endX.roundToInt()},${st.endY.roundToInt()}) • ${st.durationMs}ms • +${st.delayBeforeMs}ms"
+                    } else {
+                        "#${idx + 1} Tap (${st.startX.roundToInt()},${st.startY.roundToInt()}) • ${st.durationMs}ms • +${st.delayBeforeMs}ms"
+                    }
                 }
                 row.addView(TextView(this).apply {
                     text = desc
@@ -606,28 +620,98 @@ class ProAutomationActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
+        val stepTypes = listOf(
+            GestureActionType.GESTURE to getString(R.string.pro_step_gesture),
+            GestureActionType.TYPE_TEXT to getString(R.string.pro_step_type_text),
+            GestureActionType.PASTE_CLIPBOARD to getString(R.string.pro_step_paste_clipboard),
+            GestureActionType.COPY_SELECTION to getString(R.string.pro_step_copy_selection),
+        )
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@ProAutomationActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                stepTypes.map { it.second },
+            )
+        }
         val etSx = EditText(this).apply { hint = "Start X (px)"; inputType = InputType.TYPE_CLASS_NUMBER; setText((dm.widthPixels / 2).toString()) }
         val etSy = EditText(this).apply { hint = "Start Y (px)"; inputType = InputType.TYPE_CLASS_NUMBER; setText((dm.heightPixels * 0.7f).toInt().toString()) }
         val etEx = EditText(this).apply { hint = "End X (same for tap)"; inputType = InputType.TYPE_CLASS_NUMBER; setText((dm.widthPixels / 2).toString()) }
         val etEy = EditText(this).apply { hint = "End Y (same for tap)"; inputType = InputType.TYPE_CLASS_NUMBER; setText((dm.heightPixels * 0.3f).toInt().toString()) }
         val etDur = EditText(this).apply { hint = "Duration (ms)"; inputType = InputType.TYPE_CLASS_NUMBER; setText("250") }
+        val etText = EditText(this).apply {
+            hint = getString(R.string.pro_hint_exact_text)
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            maxLines = 4
+            visibility = View.GONE
+        }
+        val tvActionHint = TextView(this).apply {
+            textSize = 11.5f
+            setTextColor(ContextCompat.getColor(this@ProAutomationActivity, R.color.text_secondary))
+            setPadding(0, (4 * dm.density).toInt(), 0, (4 * dm.density).toInt())
+            visibility = View.GONE
+        }
         val etDelay = EditText(this).apply { hint = "Delay before (ms)"; inputType = InputType.TYPE_CLASS_NUMBER; setText("300") }
-        listOf(etSx, etSy, etEx, etEy, etDur, etDelay).forEach { box.addView(it) }
+        listOf(spinner, etSx, etSy, etEx, etEy, etDur, etText, tvActionHint, etDelay).forEach { box.addView(it) }
+
+        fun applyTypeVisibility(selected: GestureActionType) {
+            val isGesture = selected == GestureActionType.GESTURE
+            val gestureVis = if (isGesture) View.VISIBLE else View.GONE
+            listOf(etSx, etSy, etEx, etEy, etDur).forEach { it.visibility = gestureVis }
+            etText.visibility = if (selected == GestureActionType.TYPE_TEXT) View.VISIBLE else View.GONE
+            tvActionHint.visibility = when (selected) {
+                GestureActionType.PASTE_CLIPBOARD -> {
+                    tvActionHint.setText(R.string.pro_hint_paste_clipboard)
+                    View.VISIBLE
+                }
+                GestureActionType.COPY_SELECTION -> {
+                    tvActionHint.setText(R.string.pro_hint_copy_selection)
+                    View.VISIBLE
+                }
+                else -> View.GONE
+            }
+        }
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                applyTypeVisibility(stepTypes.getOrNull(position)?.first ?: GestureActionType.GESTURE)
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.btn_add_step)
             .setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton(R.string.btn_cancel, null)
             .setPositiveButton(R.string.btn_save) { _, _ ->
-                onAdd(
-                    GestureStep(
+                val chosen = stepTypes.getOrNull(spinner.selectedItemPosition)?.first ?: GestureActionType.GESTURE
+                val delayMs = etDelay.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                val step = when (chosen) {
+                    GestureActionType.GESTURE -> GestureStep(
                         startX = etSx.text.toString().toFloatOrNull() ?: 100f,
                         startY = etSy.text.toString().toFloatOrNull() ?: 100f,
                         endX = etEx.text.toString().toFloatOrNull() ?: 100f,
                         endY = etEy.text.toString().toFloatOrNull() ?: 100f,
                         durationMs = etDur.text.toString().toLongOrNull()?.coerceIn(20L, 10_000L) ?: 80L,
-                        delayBeforeMs = etDelay.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
-                    ),
-                )
+                        delayBeforeMs = delayMs,
+                    )
+                    GestureActionType.TYPE_TEXT -> GestureStep(
+                        durationMs = 50L,
+                        delayBeforeMs = delayMs,
+                        actionType = GestureActionType.TYPE_TEXT,
+                        text = etText.text?.toString().orEmpty(),
+                    )
+                    else -> GestureStep(
+                        durationMs = 50L,
+                        delayBeforeMs = delayMs,
+                        actionType = chosen,
+                    )
+                }
+                if (chosen == GestureActionType.TYPE_TEXT && step.text.isEmpty()) {
+                    Toast.makeText(this, R.string.pro_err_empty_text, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                onAdd(step)
             }
             .show()
     }

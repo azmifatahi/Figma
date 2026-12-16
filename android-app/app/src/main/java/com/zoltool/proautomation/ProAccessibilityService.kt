@@ -2,6 +2,8 @@ package com.zoltool.proautomation
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -24,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URLEncoder
 import java.util.concurrent.CopyOnWriteArraySet
@@ -209,7 +212,7 @@ class ProAccessibilityService : AccessibilityService() {
                                 delay(step.delayBeforeMs)
                             }
                             if (stopRequested.get()) throw CancellationException("Stopped by user")
-                            svc.dispatchStepSuspend(step)
+                            svc.executeGestureStepSuspend(step)
                             delay(40L)
                         }
                     }
@@ -366,9 +369,163 @@ class ProAccessibilityService : AccessibilityService() {
         }
     }
 
+    suspend fun executeGestureStepSuspend(step: GestureStep): Boolean {
+        return when (step.actionType) {
+            GestureActionType.GESTURE -> dispatchStepSuspend(step)
+            GestureActionType.TYPE_TEXT -> performTypeExactText(step.text)
+            GestureActionType.PASTE_CLIPBOARD -> performPasteFromClipboard()
+            GestureActionType.COPY_SELECTION -> performCopySelection()
+        }
+    }
+
+    private fun candidateAppRoots(): List<AccessibilityNodeInfo> {
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        try {
+            val winList = windows
+            if (!winList.isNullOrEmpty()) {
+                val appWindows = winList
+                    .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                    .sortedWith(
+                        compareByDescending<AccessibilityWindowInfo> { it.isActive }
+                            .thenByDescending { it.isFocused }
+                            .thenByDescending { it.layer },
+                    )
+                for (win in appWindows) {
+                    val r = win.root ?: continue
+                    val pkg = r.packageName?.toString()?.trim()
+                    if (!isIgnoredPackage(pkg)) roots.add(r)
+                }
+            }
+        } catch (_: Exception) {
+        }
+        if (roots.isEmpty()) {
+            try {
+                rootInActiveWindow?.let { r ->
+                    val pkg = r.packageName?.toString()?.trim()
+                    if (!isIgnoredPackage(pkg)) roots.add(r)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return roots
+    }
+
+    private fun findTargetNode(predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        val roots = candidateAppRoots()
+        for (root in roots) {
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (focused != null && predicate(focused)) return focused
+        }
+        for (root in roots) {
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(root)
+            var visited = 0
+            while (queue.isNotEmpty() && visited < 400) {
+                val node = queue.removeFirst()
+                visited++
+                if (predicate(node)) return node
+                val count = node.childCount.coerceAtMost(40)
+                for (i in 0 until count) {
+                    node.getChild(i)?.let { queue.add(it) }
+                }
+            }
+        }
+        return null
+    }
+
+    private suspend fun performTypeExactText(exactText: String): Boolean {
+        if (exactText.isEmpty()) return true
+        val node = findTargetNode { it.isEditable && it.isVisibleToUser }
+            ?: findTargetNode { it.isEditable }
+            ?: return false
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val curText = if (node.isShowingHintText) "" else (node.text?.toString() ?: "")
+        val rawStart = node.textSelectionStart
+        val rawEnd = node.textSelectionEnd
+        val updated = if (rawStart in 0..curText.length && rawEnd in 0..curText.length) {
+            val lo = minOf(rawStart, rawEnd)
+            val hi = maxOf(rawStart, rawEnd)
+            curText.substring(0, lo) + exactText + curText.substring(hi)
+        } else {
+            curText + exactText
+        }
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+        }
+        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            return true
+        }
+        // Fallback for WebView / custom editors that reject ACTION_SET_TEXT: paste and restore prior clip.
+        return withContext(Dispatchers.Main) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@withContext false
+            val prevClip = runCatching { cm.primaryClip }.getOrNull()
+            try {
+                cm.setPrimaryClip(ClipData.newPlainText("ZolTool", exactText))
+                delay(40L)
+                val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                if (prevClip != null) {
+                    delay(120L)
+                    runCatching { cm.setPrimaryClip(prevClip) }
+                }
+                pasted
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
+    private fun performPasteFromClipboard(): Boolean {
+        val node = findTargetNode { it.isEditable && it.isVisibleToUser }
+            ?: findTargetNode { it.isEditable }
+            ?: return false
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        return node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+    }
+
+    private suspend fun performCopySelection(): Boolean {
+        val selectedNode = findTargetNode {
+            it.textSelectionStart >= 0 && it.textSelectionEnd >= 0 && it.textSelectionStart != it.textSelectionEnd
+        }
+        if (selectedNode != null) {
+            if (selectedNode.performAction(AccessibilityNodeInfo.ACTION_COPY)) return true
+            val txt = if (selectedNode.isShowingHintText) "" else (selectedNode.text?.toString() ?: "")
+            val lo = minOf(selectedNode.textSelectionStart, selectedNode.textSelectionEnd).coerceIn(0, txt.length)
+            val hi = maxOf(selectedNode.textSelectionStart, selectedNode.textSelectionEnd).coerceIn(0, txt.length)
+            val slice = txt.substring(lo, hi)
+            if (slice.isNotEmpty()) {
+                return withContext(Dispatchers.Main) {
+                    runCatching {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("ZolTool", slice))
+                        cm != null
+                    }.getOrDefault(false)
+                }
+            }
+        }
+        val editable = findTargetNode { it.isEditable && it.isVisibleToUser }
+            ?: findTargetNode { it.isEditable }
+            ?: return false
+        if (editable.performAction(AccessibilityNodeInfo.ACTION_COPY)) return true
+        val txt = if (editable.isShowingHintText) "" else (editable.text?.toString() ?: "")
+        if (txt.isEmpty()) return false
+        val selArgs = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, txt.length)
+        }
+        editable.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs)
+        if (editable.performAction(AccessibilityNodeInfo.ACTION_COPY)) return true
+        return withContext(Dispatchers.Main) {
+            runCatching {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("ZolTool", txt))
+                cm != null
+            }.getOrDefault(false)
+        }
+    }
+
     fun dispatchStepAsync(step: GestureStep, onDone: ((Boolean) -> Unit)? = null) {
         scope.launch {
-            val ok = dispatchStepSuspend(step)
+            val ok = executeGestureStepSuspend(step)
             onDone?.invoke(ok)
         }
     }

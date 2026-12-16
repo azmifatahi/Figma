@@ -35,6 +35,7 @@ ACTION_TYPES: Tuple[str, ...] = (
     "CLICK",
     "DOUBLE_CLICK",
     "RIGHT_CLICK",
+    "DRAG",
     "WAIT",
     "COPY_SELECTION",
     "PASTE_TEXT",
@@ -48,6 +49,7 @@ _ACTION_ALIASES: Dict[str, str] = {
     "LEFT_CLICK": "CLICK",
     "DOUBLE_CLICK": "DOUBLE_CLICK",
     "RIGHT_CLICK": "RIGHT_CLICK",
+    "DRAG": "DRAG",
     "WAIT": "WAIT",
     "DELAY": "WAIT",
     "SLEEP": "WAIT",
@@ -56,6 +58,7 @@ _ACTION_ALIASES: Dict[str, str] = {
     "COPY": "COPY_SELECTION",
     "PASTE_TEXT": "PASTE_TEXT",
     "PASTE_CLIPBOARD": "PASTE_TEXT",
+    "PASTE_LAST_COPIED": "PASTE_TEXT",
     "PASTE": "PASTE_TEXT",
     "TYPE_TEXT": "TYPE_TEXT",
     "TYPE": "TYPE_TEXT",
@@ -126,6 +129,8 @@ class MacroStep:
     delay_ms: int = 0
     keys: List[str] = field(default_factory=list)
     label: str = ""
+    end_x: int = 0
+    end_y: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
@@ -138,6 +143,9 @@ class MacroStep:
             "scrollDy": int(self.scroll_dy),
             "delayMs": max(0, int(self.delay_ms)),
         }
+        if self.type == "DRAG":
+            payload["endX"] = int(self.end_x)
+            payload["endY"] = int(self.end_y)
         if self.keys:
             payload["keys"] = [str(k) for k in self.keys if str(k).strip()]
         if self.label:
@@ -146,7 +154,8 @@ class MacroStep:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "MacroStep":
-        action, legacy_hotkey = normalize_action_type(data.get("type"))
+        raw_type = str(data.get("type") or "CLICK").strip().upper()
+        action, legacy_hotkey = normalize_action_type(raw_type)
         if "delayMs" in data:
             raw_delay = int(round(float(data.get("delayMs") or 0)))
         elif "delay_ms" in data:
@@ -159,6 +168,8 @@ class MacroStep:
             raw_delay = 0
 
         text = str(data.get("text") or "")
+        if raw_type in ("PASTE_CLIPBOARD", "PASTE_LAST_COPIED"):
+            text = ""
         raw_keys = data.get("keys")
         keys = [str(k).strip() for k in raw_keys if str(k).strip()] if isinstance(raw_keys, list) else []
         if legacy_hotkey and not text and not keys:
@@ -177,6 +188,8 @@ class MacroStep:
             delay_ms=max(0, raw_delay),
             keys=keys,
             label=str(data.get("label") or ""),
+            end_x=int(round(float(data.get("endX", data.get("end_x", 0)) or 0))),
+            end_y=int(round(float(data.get("endY", data.get("end_y", 0)) or 0))),
         )
 
 

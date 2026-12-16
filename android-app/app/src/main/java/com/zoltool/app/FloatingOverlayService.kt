@@ -6,6 +6,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -1026,6 +1028,13 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     override fun onSelectionCopied(text: String, normalized: Boolean) {
+        runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val existing = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+            if (cm != null && existing != text) {
+                cm.setPrimaryClip(ClipData.newPlainText("ZolTool", text))
+            }
+        }
         showFeedback(overlayContext.getString(R.string.toast_phone_copied, text))
     }
 

@@ -199,4 +199,28 @@ class ProAutomationCoreTest {
         val offCfg = legacyCfg.copy(enabled = false)
         assertNull(VoiceCommandMatcher.match(listOf("انزل"), "com.facebook.katana", offCfg, emptyList(), true))
     }
+
+    @Test
+    fun gestureStepTextAndClipboardRoundTripPreservesLegacyJson() {
+        val tap = GestureStep(startX = 120f, startY = 240f, durationMs = 80L)
+        val tapJson = tap.toJson()
+        assertFalse(tapJson.has("actionType"))
+        assertFalse(tapJson.has("text"))
+        assertEquals(GestureActionType.GESTURE, GestureStep.fromJson(tapJson).actionType)
+
+        val typeStep = GestureStep(
+            actionType = GestureActionType.TYPE_TEXT,
+            text = "مرحبا Hello 123!",
+            delayBeforeMs = 200L,
+        )
+        assertFalse(typeStep.isSwipe)
+        val restoredType = GestureStep.fromJson(typeStep.toJson())
+        assertEquals(GestureActionType.TYPE_TEXT, restoredType.actionType)
+        assertEquals("مرحبا Hello 123!", restoredType.text)
+
+        val pasteStep = GestureStep(actionType = GestureActionType.PASTE_CLIPBOARD)
+        val copyStep = GestureStep(actionType = GestureActionType.COPY_SELECTION)
+        assertEquals(GestureActionType.PASTE_CLIPBOARD, GestureStep.fromJson(pasteStep.toJson()).actionType)
+        assertEquals(GestureActionType.COPY_SELECTION, GestureStep.fromJson(copyStep.toJson()).actionType)
+    }
 }

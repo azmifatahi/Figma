@@ -76,7 +76,7 @@
     <string name="notif_action_stop">إيقاف</string>
 
     <!-- Overlay Buttons & Touchpad -->
-    <string name="action_copy_num">نسخ الرقم</string>
+    <string name="action_copy_num">نسخ</string>
     <string name="action_paste">لصق</string>
     <string name="action_switch_window">تبديل</string>
     <string name="touchpad_hint">تحريك • نقرة=يسار • 2x=يمين • إصبعان=تمرير</string>
@@ -123,9 +123,17 @@
     <string name="hint_action_type">نوع الإجراء</string>
     <string name="hint_coord_x">X</string>
     <string name="hint_coord_y">Y</string>
+    <string name="hint_coord_end_x">نهاية X</string>
+    <string name="hint_coord_end_y">نهاية Y</string>
     <string name="btn_pick_point">تحديد نقطة من اللابتوب</string>
-    <string name="hint_text_value">النص للكتابة أو اللصق (اختياري للصق)</string>
-    <string name="hint_hotkey_value">اختصار (مثال: alt+tab, ctrl+c, enter)</string>
+    <string name="hint_text_value">النص المطابق للكتابة (عربي/إنجليزي/رموز)</string>
+    <string name="hint_paste_fixed_value">نص ثابت للصق (تُستعاد الحافظة السابقة تلقائياً)</string>
+    <string name="hint_hotkey_value">اختصار (مثال: ctrl+a, alt+tab, enter)</string>
+    <string name="hint_step_paste_clipboard">يلصق آخر عنصر قمت بنسخه في حافظة اللابتوب (X/Y اختيارية للضغط داخل الخانة أولاً).</string>
+    <string name="hint_step_paste_text">يلصق النص الثابت أعلاه ثم يستعيد محتوى حافظتك السابق تلقائياً.</string>
+    <string name="hint_step_type_text">يكتب كل حرف تماماً كما كُتب (عربي/إنجليزي) دون تأثر بلغة الكيبورد ودون مس الحافظة.</string>
+    <string name="hint_step_copy">ينسخ النص المحدد حالياً عبر Ctrl+C (X/Y اختيارية للضغط على النافذة أولاً).</string>
+    <string name="hint_step_drag">يسحب الماوس من (X, Y) إلى (نهاية X, نهاية Y) — مفيد لتحديد النص قبل النسخ.</string>
     <string name="hint_scroll_dx">التمرير dX</string>
     <string name="hint_scroll_dy">التمرير dY (+أسفل / -أعلى)</string>
     <string name="label_delay_before_step">التأخير قبل الخطوة</string>
@@ -133,11 +141,11 @@
     <string name="hint_delay_seconds">الثواني</string>
     <string name="picking_banner">انقر على أي نقطة على شاشة اللابتوب للخطوة %1$d…</string>
     <string name="picking_multi_banner">جارٍ تحديد النقاط على اللابتوب • %1$d نقطة</string>
-    <string name="recording_banner">جارٍ التسجيل على اللابتوب • %1$d نقرة</string>
+    <string name="recording_banner">جارٍ التسجيل على اللابتوب (ضغطات وكتابة) • %1$d خطوة</string>
     <string name="toast_coord_picked">تم التقاط (%1$d, %2$d) للخطوة %3$d</string>
     <string name="toast_picker_cancelled">تم إلغاء التقاط الإحداثيات</string>
     <string name="toast_recording_cancelled">تم إلغاء التسجيل</string>
-    <string name="toast_recording_empty">لم يتم تسجيل أي نقرات</string>
+    <string name="toast_recording_empty">لم يتم تسجيل أي خطوات</string>
     <string name="toast_recording_imported">تم استيراد %1$d خطوة من اللابتوب</string>
     <string name="err_macro_name_required">يرجى إدخال اسم للزر</string>
     <string name="err_macro_steps_required">أضف خطوة واحدة على الأقل</string>
@@ -155,10 +163,12 @@
     <string name="act_click">نقرة يسار (X, Y)</string>
     <string name="act_double_click">نقرة مزدوجة (X, Y)</string>
     <string name="act_right_click">نقرة يمين (X, Y)</string>
+    <string name="act_drag">سحب / تحديد نص (بداية ← نهاية)</string>
     <string name="act_wait">انتظار فقط</string>
     <string name="act_copy_selection">نسخ المحدد (Ctrl+C + تنسيق)</string>
-    <string name="act_paste_text">لصق الحافظة / نص (Ctrl+V)</string>
-    <string name="act_type_text">كتابة نص</string>
+    <string name="act_paste_clipboard">لصق آخر ما تم نسخه (من الحافظة · Ctrl+V)</string>
+    <string name="act_paste_text">لصق نص ثابت (Ctrl+V)</string>
+    <string name="act_type_text">كتابة نص مطابق تماماً</string>
     <string name="act_hotkey">اختصار لوحة مفاتيح</string>
     <string name="act_scroll">تمرير الماوس</string>
 
@@ -281,6 +291,19 @@
     <string name="pro_rec_saved">تم حفظ %1$d خطوة إيماءة.</string>
     <string name="pro_gestures_empty">لا توجد ماكروهات هاتف مسجلة بعد. اضغط «تسجيل الإيماءات» لالتقاط الضغطات والسحبات فوق أي تطبيق.</string>
     <string name="pro_gesture_summary">%1$d خطوة (%2$d ضغطة، %3$d سحبة) • تكرار ×%4$d</string>
+    <string name="pro_gesture_summary_actions">%1$d خطوة (%2$d ضغطة، %3$d سحبة، %4$d نص/حافظة) • تكرار ×%5$d</string>
+    <string name="pro_step_gesture">إيماءة (ضغط / سحب)</string>
+    <string name="pro_step_type_text">كتابة نص مطابق تماماً</string>
+    <string name="pro_step_paste_clipboard">لصق آخر ما تم نسخه (من الحافظة)</string>
+    <string name="pro_step_copy_selection">نسخ النص المحدد</string>
+    <string name="pro_hint_exact_text">النص المطابق لإدخاله في الخانة النشطة</string>
+    <string name="pro_hint_paste_clipboard">يلصق آخر عنصر تم نسخه في حافظة الهاتف داخل خانة الكتابة النشطة (أضف خطوة ضغط على الخانة أولاً عند الحاجة).</string>
+    <string name="pro_hint_copy_selection">ينسخ النص المحدد (أو نص الخانة النشطة) إلى حافظة الهاتف.</string>
+    <string name="pro_err_empty_text">يرجى إدخال النص المطلوب كتابته.</string>
+    <string name="pro_btn_rec_copy">نسخ</string>
+    <string name="pro_btn_rec_paste">لصق</string>
+    <string name="pro_toast_copy_no_field">اضغط أو حدد نصاً داخل خانة أولاً لنسخه.</string>
+    <string name="pro_toast_paste_no_field">اضغط داخل خانة كتابة أولاً للصق فيها.</string>
     <string name="pro_dlg_new_gesture">ماكرو إيماءات جديد</string>
     <string name="pro_dlg_edit_gesture">تعديل ماكرو الإيماءات</string>
     <string name="pro_field_name">الاسم</string>

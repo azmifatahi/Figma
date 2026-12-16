@@ -8,17 +8,38 @@ import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.hypot
 
+enum class GestureActionType(val wireValue: String) {
+    GESTURE("GESTURE"),
+    TYPE_TEXT("TYPE_TEXT"),
+    PASTE_CLIPBOARD("PASTE_CLIPBOARD"),
+    COPY_SELECTION("COPY_SELECTION");
+
+    companion object {
+        fun fromWire(value: String?): GestureActionType {
+            return when (value?.trim()?.uppercase(Locale.US)) {
+                "TYPE_TEXT", "TYPE" -> TYPE_TEXT
+                "PASTE_CLIPBOARD", "PASTE_LAST_COPIED", "PASTE" -> PASTE_CLIPBOARD
+                "COPY_SELECTION", "COPY" -> COPY_SELECTION
+                else -> GESTURE
+            }
+        }
+    }
+}
+
 data class GestureStep(
     val id: String = UUID.randomUUID().toString(),
-    val startX: Float,
-    val startY: Float,
+    val startX: Float = 0f,
+    val startY: Float = 0f,
     val endX: Float = startX,
     val endY: Float = startY,
     val durationMs: Long = 80L,
     val delayBeforeMs: Long = 0L,
+    val actionType: GestureActionType = GestureActionType.GESTURE,
+    val text: String = "",
 ) {
     val isSwipe: Boolean
-        get() = hypot((endX - startX).toDouble(), (endY - startY).toDouble()) >= 18.0
+        get() = actionType == GestureActionType.GESTURE &&
+            hypot((endX - startX).toDouble(), (endY - startY).toDouble()) >= 18.0
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -28,6 +49,12 @@ data class GestureStep(
         put("endY", endY.toDouble())
         put("durationMs", durationMs.coerceIn(20L, 10_000L))
         put("delayBeforeMs", delayBeforeMs.coerceAtLeast(0L))
+        if (actionType != GestureActionType.GESTURE) {
+            put("actionType", actionType.wireValue)
+        }
+        if (text.isNotEmpty()) {
+            put("text", text)
+        }
     }
 
     companion object {
@@ -44,6 +71,8 @@ data class GestureStep(
                 endY = ey,
                 durationMs = obj.optLong("durationMs", obj.optLong("duration", 80L)).coerceIn(20L, 10_000L),
                 delayBeforeMs = obj.optLong("delayBeforeMs", obj.optLong("delay", 0L)).coerceAtLeast(0L),
+                actionType = GestureActionType.fromWire(obj.optString("actionType", "")),
+                text = obj.optString("text", ""),
             )
         }
     }

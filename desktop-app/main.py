@@ -731,9 +731,28 @@ def run_gui() -> int:
 
             grid.addWidget(QLabel(tr("label_action", lang)), 0, 0)
             self.cmb_action = QComboBox()
-            for act in ACTION_TYPES:
+            ui_actions = [
+                "CLICK",
+                "DOUBLE_CLICK",
+                "RIGHT_CLICK",
+                "DRAG",
+                "WAIT",
+                "COPY_SELECTION",
+                "PASTE_CLIPBOARD",
+                "PASTE_TEXT",
+                "TYPE_TEXT",
+                "HOTKEY",
+                "SCROLL",
+            ]
+            for act in ui_actions:
                 self.cmb_action.addItem(tr(f"act_{act}", lang), act)
-            cur_idx = self.cmb_action.findData(self.step.type)
+            initial_ui_act = (
+                "PASTE_CLIPBOARD"
+                if (self.step.type == "PASTE_TEXT" and not self.step.text)
+                else self.step.type
+            )
+            self._last_ui_action = initial_ui_act
+            cur_idx = self.cmb_action.findData(initial_ui_act)
             self.cmb_action.setCurrentIndex(cur_idx if cur_idx >= 0 else 0)
             self.cmb_action.currentIndexChanged.connect(self._on_action_changed)
             grid.addWidget(self.cmb_action, 0, 1, 1, 4)
@@ -762,17 +781,51 @@ def run_gui() -> int:
             c_lay.addStretch(1)
             grid.addWidget(self.coords_row, 1, 0, 1, 5)
 
-            # Text / Hotkey row
+            # Drag end-coordinates row
+            self.drag_end_row = QWidget()
+            de_lay = QHBoxLayout(self.drag_end_row)
+            de_lay.setContentsMargins(0, 0, 0, 0)
+            de_lay.setSpacing(6)
+            de_lay.addWidget(QLabel(tr("label_end_x", lang)))
+            self.spin_end_x = QSpinBox()
+            self.spin_end_x.setRange(-10000, 10000)
+            self.spin_end_x.setValue(int(self.step.end_x))
+            self.spin_end_x.valueChanged.connect(self._sync_model)
+            de_lay.addWidget(self.spin_end_x)
+            de_lay.addWidget(QLabel(tr("label_end_y", lang)))
+            self.spin_end_y = QSpinBox()
+            self.spin_end_y.setRange(-10000, 10000)
+            self.spin_end_y.setValue(int(self.step.end_y))
+            self.spin_end_y.valueChanged.connect(self._sync_model)
+            de_lay.addWidget(self.spin_end_y)
+            de_lay.addStretch(1)
+            grid.addWidget(self.drag_end_row, 2, 0, 1, 5)
+
+            # Text / Hotkey row (QPlainTextEdit preserves exact multiline text; QLineEdit for hotkeys)
             self.text_row = QWidget()
             t_lay = QHBoxLayout(self.text_row)
             t_lay.setContentsMargins(0, 0, 0, 0)
             t_lay.setSpacing(6)
             self.lbl_text = QLabel(tr("label_text", lang))
-            self.edit_text = QLineEdit(self.step.text or ("+".join(self.step.keys) if self.step.keys else ""))
-            self.edit_text.textChanged.connect(self._sync_model)
-            t_lay.addWidget(self.lbl_text)
-            t_lay.addWidget(self.edit_text, 1)
-            grid.addWidget(self.text_row, 2, 0, 1, 5)
+            initial_text = self.step.text or ("+".join(self.step.keys) if self.step.keys else "")
+            self.edit_hotkey = QLineEdit(initial_text if initial_ui_act == "HOTKEY" else "")
+            self.edit_hotkey.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            self.edit_hotkey.textChanged.connect(self._sync_model)
+            self.edit_plain = QPlainTextEdit()
+            self.edit_plain.setPlainText(initial_text if initial_ui_act in ("TYPE_TEXT", "PASTE_TEXT") else "")
+            self.edit_plain.setFixedHeight(64)
+            self.edit_plain.setTabChangesFocus(False)
+            self.edit_plain.textChanged.connect(self._sync_model)
+            t_lay.addWidget(self.lbl_text, 0, Qt.AlignmentFlag.AlignTop)
+            t_lay.addWidget(self.edit_hotkey, 1)
+            t_lay.addWidget(self.edit_plain, 1)
+            grid.addWidget(self.text_row, 3, 0, 1, 5)
+
+            # Contextual action hint
+            self.lbl_hint = QLabel("")
+            self.lbl_hint.setObjectName("Muted")
+            self.lbl_hint.setWordWrap(True)
+            grid.addWidget(self.lbl_hint, 4, 0, 1, 5)
 
             # Scroll row
             self.scroll_row = QWidget()
@@ -792,7 +845,7 @@ def run_gui() -> int:
             self.spin_dy.valueChanged.connect(self._sync_model)
             s_lay.addWidget(self.spin_dy)
             s_lay.addStretch(1)
-            grid.addWidget(self.scroll_row, 3, 0, 1, 5)
+            grid.addWidget(self.scroll_row, 5, 0, 1, 5)
 
             # Delay (Minutes + Seconds)
             mins, secs = split_delay_ms(self.step.delay_ms)
@@ -818,7 +871,7 @@ def run_gui() -> int:
             d_lay.addWidget(self.spin_min)
             d_lay.addWidget(self.spin_sec)
             d_lay.addStretch(1)
-            grid.addWidget(delay_row, 4, 0, 1, 5)
+            grid.addWidget(delay_row, 6, 0, 1, 5)
 
             root.addLayout(grid)
             self._apply_field_visibility()
@@ -836,29 +889,89 @@ def run_gui() -> int:
             self._sync_model()
 
         def _on_action_changed(self) -> None:
+            act = str(self.cmb_action.currentData() or "CLICK")
+            if act != self._last_ui_action:
+                # Clear stale text when moving between paste-clipboard, hotkey, and text modes
+                # so a previously entered string can never override Paste Last Copied.
+                if act in ("PASTE_CLIPBOARD", "COPY_SELECTION", "CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "DRAG", "WAIT", "SCROLL"):
+                    self.edit_plain.blockSignals(True)
+                    self.edit_plain.setPlainText("")
+                    self.edit_plain.blockSignals(False)
+                    self.edit_hotkey.blockSignals(True)
+                    self.edit_hotkey.setText("")
+                    self.edit_hotkey.blockSignals(False)
+                elif act == "HOTKEY" and self._last_ui_action in ("TYPE_TEXT", "PASTE_TEXT"):
+                    self.edit_plain.blockSignals(True)
+                    self.edit_plain.setPlainText("")
+                    self.edit_plain.blockSignals(False)
+                elif act in ("TYPE_TEXT", "PASTE_TEXT") and self._last_ui_action == "HOTKEY":
+                    self.edit_hotkey.blockSignals(True)
+                    self.edit_hotkey.setText("")
+                    self.edit_hotkey.blockSignals(False)
+                self._last_ui_action = act
             self._apply_field_visibility()
             self._sync_model()
 
         def _apply_field_visibility(self) -> None:
             act = str(self.cmb_action.currentData() or "CLICK")
             self.coords_row.setVisible(act not in ("WAIT",))
+            self.drag_end_row.setVisible(act == "DRAG")
             if act == "HOTKEY":
                 self.lbl_text.setText(tr("label_hotkey", self._lang))
+                self.edit_hotkey.setVisible(True)
+                self.edit_plain.setVisible(False)
                 self.text_row.setVisible(True)
-            elif act in ("TYPE_TEXT", "PASTE_TEXT"):
+            elif act == "TYPE_TEXT":
                 self.lbl_text.setText(tr("label_text", self._lang))
+                self.edit_plain.setPlaceholderText(tr("placeholder_type_text", self._lang))
+                self.edit_hotkey.setVisible(False)
+                self.edit_plain.setVisible(True)
+                self.text_row.setVisible(True)
+            elif act == "PASTE_TEXT":
+                self.lbl_text.setText(tr("label_paste_text", self._lang))
+                self.edit_plain.setPlaceholderText(tr("placeholder_paste_text", self._lang))
+                self.edit_hotkey.setVisible(False)
+                self.edit_plain.setVisible(True)
                 self.text_row.setVisible(True)
             else:
                 self.text_row.setVisible(False)
+            hint_map = {
+                "PASTE_CLIPBOARD": "hint_step_paste_clipboard",
+                "PASTE_TEXT": "hint_step_paste_text",
+                "TYPE_TEXT": "hint_step_type_text",
+                "COPY_SELECTION": "hint_step_copy",
+                "DRAG": "hint_step_drag",
+            }
+            hint_key = hint_map.get(act)
+            if hint_key:
+                self.lbl_hint.setText(tr(hint_key, self._lang))
+                self.lbl_hint.setVisible(True)
+            else:
+                self.lbl_hint.setVisible(False)
             self.scroll_row.setVisible(act == "SCROLL")
 
         def _sync_model(self) -> None:
             act = str(self.cmb_action.currentData() or "CLICK")
-            self.step.type = act
             self.step.x = self.spin_x.value()
             self.step.y = self.spin_y.value()
-            self.step.text = self.edit_text.text()
-            self.step.keys = []
+            self.step.end_x = self.spin_end_x.value() if act == "DRAG" else 0
+            self.step.end_y = self.spin_end_y.value() if act == "DRAG" else 0
+            if act == "PASTE_CLIPBOARD":
+                self.step.type = "PASTE_TEXT"
+                self.step.text = ""
+                self.step.keys = []
+            elif act == "HOTKEY":
+                self.step.type = "HOTKEY"
+                self.step.text = self.edit_hotkey.text()
+                self.step.keys = []
+            elif act in ("TYPE_TEXT", "PASTE_TEXT"):
+                self.step.type = act
+                self.step.text = self.edit_plain.toPlainText()
+                self.step.keys = []
+            else:
+                self.step.type = act
+                self.step.text = ""
+                self.step.keys = []
             self.step.scroll_dx = self.spin_dx.value()
             self.step.scroll_dy = self.spin_dy.value()
             self.step.delay_ms = combine_delay_ms(self.spin_min.value(), self.spin_sec.value())
@@ -875,6 +988,7 @@ def run_gui() -> int:
             macro: Optional[CustomMacro],
             on_pick_single: Callable[[Callable[[int, int], None]], None],
             on_pick_multi: Callable[[Callable[[List[MacroStep]], None]], None],
+            on_record_live: Callable[[Callable[[List[MacroStep]], None]], None],
             on_test_run: Callable[[CustomMacro], None],
             parent=None,
         ) -> None:
@@ -882,6 +996,7 @@ def run_gui() -> int:
             self._lang = lang
             self._on_pick_single = on_pick_single
             self._on_pick_multi = on_pick_multi
+            self._on_record_live = on_record_live
             self._on_test_run = on_test_run
             self._editing_id = macro.id if macro is not None else str(uuid.uuid4())
             self._selected_color = macro.color_hex if macro is not None else MACRO_COLOR_PALETTE[0]
@@ -957,6 +1072,11 @@ def run_gui() -> int:
             self.btn_pick_add.clicked.connect(self._pick_multi_points)
             steps_hdr.addWidget(self.btn_pick_add)
 
+            self.btn_record_add = QPushButton(tr("btn_record_add", lang))
+            self.btn_record_add.setObjectName("AccentBtn")
+            self.btn_record_add.clicked.connect(self._record_live_steps)
+            steps_hdr.addWidget(self.btn_record_add)
+
             self.btn_add_step = QPushButton(f"+ {tr('btn_add_step', lang)}")
             self.btn_add_step.setObjectName("PrimaryBtn")
             self.btn_add_step.clicked.connect(lambda: self._append_step(MacroStep(type="CLICK", delay_ms=1000)))
@@ -1013,6 +1133,7 @@ def run_gui() -> int:
             self.btn_mode_multi.setChecked(self._mode == "macro")
             self.btn_add_step.setVisible(self._mode == "macro")
             self.btn_pick_add.setVisible(self._mode == "macro")
+            self.btn_record_add.setVisible(self._mode == "macro")
             if self._mode == "single" and len(self._rows) > 1:
                 for row in self._rows[1:]:
                     self._steps_layout.removeWidget(row)
@@ -1098,30 +1219,45 @@ def run_gui() -> int:
 
             self._on_pick_single(_done)
 
+        def _append_captured_steps(self, captured: List[MacroStep]) -> None:
+            if not captured:
+                return
+            if (
+                len(self._rows) == 1
+                and self._rows[0].step.x == 0
+                and self._rows[0].step.y == 0
+                and self._rows[0].step.delay_ms == 0
+                and self._rows[0].step.type == "CLICK"
+                and not self._rows[0].step.text
+            ):
+                old = self._rows.pop()
+                self._steps_layout.removeWidget(old)
+                old.deleteLater()
+            self._set_mode("macro")
+            for st in captured:
+                self._append_step(st)
+
         def _pick_multi_points(self) -> None:
             self.hide()
 
             def _done(picked: List[MacroStep]) -> None:
-                if picked:
-                    # Replace a single untouched default (0,0) step if present.
-                    if (
-                        len(self._rows) == 1
-                        and self._rows[0].step.x == 0
-                        and self._rows[0].step.y == 0
-                        and self._rows[0].step.delay_ms == 0
-                        and self._rows[0].step.type == "CLICK"
-                    ):
-                        old = self._rows.pop()
-                        self._steps_layout.removeWidget(old)
-                        old.deleteLater()
-                    self._set_mode("macro")
-                    for st in picked:
-                        self._append_step(st)
+                self._append_captured_steps(picked)
                 self.show()
                 self.raise_()
                 self.activateWindow()
 
             self._on_pick_multi(_done)
+
+        def _record_live_steps(self) -> None:
+            self.hide()
+
+            def _done(recorded: List[MacroStep]) -> None:
+                self._append_captured_steps(recorded)
+                self.show()
+                self.raise_()
+                self.activateWindow()
+
+            self._on_record_live(_done)
 
         def _build_draft(self, require_name: bool) -> Optional[CustomMacro]:
             name = self.edit_name.text().strip()
@@ -2086,12 +2222,18 @@ def run_gui() -> int:
                         "command": "COPY_SELECTION",
                         "requestId": req_id,
                         "ok": False,
-                        "error": "Clipboard empty",
+                        "unchanged": bool(result.get("unchanged", False)),
+                        "error": tr("log_copied_empty", self._lang),
                     })
                     self._bridge.log_line.emit(tr("log_copied_empty", self._lang))
                 return
 
-            if mtype in ("PASTE_TEXT", "PASTE_CLIPBOARD"):
+            if mtype in ("PASTE_CLIPBOARD", "PASTE_LAST_COPIED"):
+                self._automator.paste_text(None)
+                session.send_json({"type": "COMMAND_RESULT", "command": "PASTE_TEXT", "requestId": req_id, "ok": True})
+                return
+
+            if mtype == "PASTE_TEXT":
                 text = msg.get("text")
                 self._automator.paste_text(str(text) if text is not None and str(text) != "" else None)
                 session.send_json({"type": "COMMAND_RESULT", "command": "PASTE_TEXT", "requestId": req_id, "ok": True})
@@ -2233,7 +2375,13 @@ def run_gui() -> int:
                 lbl_name = QLabel(macro.name)
                 lbl_name.setStyleSheet("font-size: 13.5px; font-weight: 700;")
                 if len(macro.steps) <= 1 and macro.steps:
-                    act_label = tr(f"act_{macro.steps[0].type}", lang)
+                    first_step = macro.steps[0]
+                    act_key = (
+                        "act_PASTE_CLIPBOARD"
+                        if (first_step.type == "PASTE_TEXT" and not first_step.text)
+                        else f"act_{first_step.type}"
+                    )
+                    act_label = tr(act_key, lang)
                     meta = tr("macro_meta_single", lang, action=act_label)
                 else:
                     meta = tr(
@@ -2294,6 +2442,7 @@ def run_gui() -> int:
                 macro=initial,
                 on_pick_single=self._run_single_picker_callback,
                 on_pick_multi=self._run_multi_picker_callback,
+                on_record_live=self._run_live_record_callback,
                 on_test_run=self._run_macro,
                 parent=self,
             )
@@ -2450,6 +2599,13 @@ def run_gui() -> int:
 
             self._run_multi_picker_callback(_on_done)
 
+        def _run_live_record_callback(self, callback: Callable[[List[MacroStep]], None]) -> None:
+            def _wrapped(steps: List[MacroStep]) -> None:
+                self._show_from_tray()
+                callback(steps)
+
+            self._start_live_recording(remote_req=None, local_callback=_wrapped)
+
         def _start_local_live_recording(self) -> None:
             def _on_done(steps: List[MacroStep]) -> None:
                 self._show_from_tray()
@@ -2574,6 +2730,8 @@ def run_gui() -> int:
                     })
                 else:
                     QMessageBox.warning(self, tr("app_title", self._lang), msg)
+                    if local_callback is not None:
+                        local_callback([])
                 return
 
             self._rec_toolbar = toolbar
