@@ -7,6 +7,7 @@ cleanly under strict enterprise firewalls and Symantec Endpoint Protection.
 from __future__ import annotations
 
 import ctypes
+import errno
 import hmac
 import json
 import os
@@ -224,20 +225,26 @@ class WindowsSdpAdvertiser:
         self._refs: Tuple[Any, ...] = ()
         self._queryset: Optional[_WSAQUERYSETW] = None
 
-    def register(self, channel: int, service_name: str = "ZolTool Desktop") -> Tuple[bool, str]:
+    def register(
+        self,
+        channel: int,
+        service_name: str = "ZolTool Desktop",
+        bt_addr: int = 0,
+    ) -> Tuple[bool, str]:
         if sys.platform != "win32":
             return False, "SDP registration is only supported on Windows"
         self.unregister()
         try:
-            ws2 = ctypes.windll.ws2_32
+            ws2 = ctypes.WinDLL("ws2_32", use_last_error=True)
             ws2.WSASetServiceW.argtypes = [ctypes.POINTER(_WSAQUERYSETW), ctypes.c_int, ctypes.c_uint32]
             ws2.WSASetServiceW.restype = ctypes.c_int
+            ws2.WSAGetLastError.argtypes = []
             ws2.WSAGetLastError.restype = ctypes.c_int
 
             guid = _make_spp_guid()
             sockaddr = _SOCKADDR_BTH(
                 addressFamily=AF_BTH,
-                btAddr=0,
+                btAddr=int(bt_addr) & 0xFFFFFFFFFFFF,
                 serviceClassId=_GUID(),
                 port=int(channel),
             )
@@ -283,13 +290,29 @@ class WindowsSdpAdvertiser:
             self._queryset = None
             return
         try:
-            ctypes.windll.ws2_32.WSASetServiceW(ctypes.byref(self._queryset), RNRSERVICE_DELETE, 0)
+            ws2 = ctypes.WinDLL("ws2_32", use_last_error=True)
+            ws2.WSASetServiceW.argtypes = [ctypes.POINTER(_WSAQUERYSETW), ctypes.c_int, ctypes.c_uint32]
+            ws2.WSASetServiceW.restype = ctypes.c_int
+            ws2.WSASetServiceW(ctypes.byref(self._queryset), RNRSERVICE_DELETE, 0)
         except Exception:
             pass
         finally:
             self._registered = False
             self._refs = ()
             self._queryset = None
+
+
+_COM_NUM_RE = re.compile(r"^COM(\d+)$", re.IGNORECASE)
+_BTHENUM_MAC_SUFFIX_RE = re.compile(r"&([0-9A-F]{12})_(C?[0-9A-F]{8})\b", re.IGNORECASE)
+_BTHENUM_MAC_RE = re.compile(r"&([0-9A-F]{12})(?:_|\\|$)", re.IGNORECASE)
+
+
+def _port_sort_key(device: str) -> Tuple[int, int, str]:
+    dev = str(device or "").strip()
+    m = _COM_NUM_RE.fullmatch(dev)
+    if m:
+        return (0, int(m.group(1)), dev.upper())
+    return (1, 0, dev.lower())
 
 
 def is_likely_bluetooth_com_port(
@@ -309,23 +332,233 @@ def is_likely_bluetooth_com_port(
     return any(tok in meta for tok in ("standard serial over bluetooth", "bthenum", "bluetooth"))
 
 
-def list_bluetooth_com_ports() -> List[Tuple[str, str]]:
-    """Return list of (port_device, label) for likely Bluetooth serial ports."""
+def _read_win_bthenum_instances() -> Dict[str, str]:
+    """Map uppercase Windows COM port names (e.g. 'COM6') to full BTHENUM device instance paths."""
+    if sys.platform != "win32":
+        return {}
+    try:
+        import winreg  # type: ignore
+    except Exception:
+        return {}
+    mapping: Dict[str, str] = {}
+    root_path = r"SYSTEM\CurrentControlSet\Enum\BTHENUM"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, root_path) as root_key:
+            i = 0
+            while True:
+                try:
+                    dev_class = winreg.EnumKey(root_key, i)
+                except OSError:
+                    break
+                i += 1
+                try:
+                    with winreg.OpenKey(root_key, dev_class) as class_key:
+                        j = 0
+                        while True:
+                            try:
+                                instance_id = winreg.EnumKey(class_key, j)
+                            except OSError:
+                                break
+                            j += 1
+                            try:
+                                with winreg.OpenKey(class_key, f"{instance_id}\\Device Parameters") as dp_key:
+                                    port_name, _ = winreg.QueryValueEx(dp_key, "PortName")
+                                    key = str(port_name or "").strip().upper()
+                                    if key:
+                                        mapping[key] = f"BTHENUM\\{dev_class}\\{instance_id}"
+                            except OSError:
+                                continue
+                except OSError:
+                    continue
+    except OSError:
+        return {}
+    return mapping
+
+
+def classify_bluetooth_com_direction(
+    device: str,
+    description: str = "",
+    hwid: str = "",
+    instance_id: str = "",
+) -> str:
+    """Classify a Bluetooth SPP COM port as 'incoming', 'outgoing', or 'unknown'.
+
+    On Windows, opening an *outgoing* Bluetooth COM port as a listener blocks for ~10-15s
+    attempting to dial the remote phone and fails with WinError 121 (ERROR_SEM_TIMEOUT).
+    Windows incoming server ports use LOCALMFG&0000 with an all-zero remote MAC (000000000000)
+    and a non-client instance suffix (_00000000), whereas outgoing ports carry a non-zero
+    12-hex remote MAC, _VID&/_PID&, or a _C00000000 client suffix.
+    """
+    combined = " ".join(str(v or "") for v in (instance_id, hwid)).upper()
+    desc_lower = f"{device or ''} {description or ''}".lower()
+
+    if "bluetooth-incoming" in desc_lower or "incoming" in desc_lower or "وارد" in desc_lower:
+        return "incoming"
+    if "outgoing" in desc_lower or "صادر" in desc_lower:
+        return "outgoing"
+
+    m_full = _BTHENUM_MAC_SUFFIX_RE.search(combined)
+    if m_full:
+        mac, suffix = m_full.group(1), m_full.group(2)
+        if suffix.startswith("C") or mac != "000000000000":
+            return "outgoing"
+        if "_VID&" in combined or "_PID&" in combined:
+            return "outgoing"
+        return "incoming"
+
+    m_mac = _BTHENUM_MAC_RE.search(combined)
+    if m_mac:
+        mac = m_mac.group(1)
+        if mac != "000000000000":
+            return "outgoing"
+        if "_VID&" in combined or "_PID&" in combined:
+            return "outgoing"
+        return "incoming"
+
+    if "_VID&" in combined or "_PID&" in combined or "_C0000000" in combined:
+        return "outgoing"
+
+    return "unknown"
+
+
+def list_bluetooth_com_ports_detailed() -> List[Dict[str, str]]:
+    """Return Bluetooth serial ports sorted with incoming ports first and outgoing ports last."""
     try:
         from serial.tools import list_ports  # type: ignore
     except Exception:
         return []
-    results: List[Tuple[str, str]] = []
+    reg_instances = _read_win_bthenum_instances()
+    dir_rank = {"incoming": 0, "unknown": 1, "outgoing": 2}
+    items: List[Dict[str, str]] = []
     for info in list_ports.comports():
-        dev = getattr(info, "device", "") or ""
-        desc = getattr(info, "description", "") or ""
-        hwid = getattr(info, "hwid", "") or ""
-        mfg = getattr(info, "manufacturer", "") or ""
-        if is_likely_bluetooth_com_port(dev, desc, hwid, mfg):
-            label = f"{dev} — {desc}" if desc and desc != dev else dev
-            results.append((dev, label))
-    results.sort(key=lambda item: item[0])
-    return results
+        dev = str(getattr(info, "device", "") or "").strip()
+        desc = str(getattr(info, "description", "") or "").strip()
+        hwid = str(getattr(info, "hwid", "") or "").strip()
+        mfg = str(getattr(info, "manufacturer", "") or "").strip()
+        if not dev or not is_likely_bluetooth_com_port(dev, desc, hwid, mfg):
+            continue
+        inst = reg_instances.get(dev.upper(), "")
+        direction = classify_bluetooth_com_direction(dev, desc, hwid, instance_id=inst)
+        base_label = f"{dev} — {desc}" if desc and desc != dev else dev
+        if direction == "incoming":
+            label = f"{base_label} [Incoming]"
+        elif direction == "outgoing":
+            label = f"{base_label} [Outgoing]"
+        else:
+            label = base_label
+        items.append(
+            {
+                "device": dev,
+                "description": desc,
+                "hwid": hwid or inst,
+                "direction": direction,
+                "label": label,
+            }
+        )
+    items.sort(key=lambda item: (dir_rank.get(item["direction"], 1), _port_sort_key(item["device"])))
+    return items
+
+
+def list_bluetooth_com_ports() -> List[Tuple[str, str]]:
+    """Return list of (port_device, label) for likely Bluetooth serial ports (incoming first)."""
+    return [(item["device"], item["label"]) for item in list_bluetooth_com_ports_detailed()]
+
+
+def _is_sem_timeout_error(exc: BaseException) -> bool:
+    for err in (exc, getattr(exc, "__cause__", None), getattr(exc, "__context__", None)):
+        if err is not None and getattr(err, "winerror", None) == 121:
+            return True
+    msg = str(exc or "").lower()
+    return (
+        "semaphore timeout" in msg
+        or "winerror 121" in msg
+        or bool(re.search(r"\bnone,\s*121\b", msg))
+    )
+
+
+def _is_access_denied_error(exc: BaseException) -> bool:
+    for err in (exc, getattr(exc, "__cause__", None), getattr(exc, "__context__", None)):
+        if err is not None and getattr(err, "winerror", None) == 5:
+            return True
+    return "access is denied" in str(exc or "").lower()
+
+
+def _is_transient_accept_error(exc: BaseException) -> bool:
+    winerr = getattr(exc, "winerror", None)
+    if winerr in (10004, 10035, 10053, 10054):
+        return True
+    err_no = getattr(exc, "errno", None)
+    return err_no in (errno.EINTR, errno.EAGAIN, errno.EWOULDBLOCK, errno.ECONNRESET, errno.ECONNABORTED)
+
+
+def _mac_str_to_int(mac: str) -> int:
+    hex_only = re.sub(r"[^0-9A-Fa-f]", "", str(mac or ""))
+    if len(hex_only) != 12:
+        return 0
+    try:
+        return int(hex_only, 16)
+    except ValueError:
+        return 0
+
+
+class _BLUETOOTH_FIND_RADIO_PARAMS(ctypes.Structure):
+    _fields_ = [("dwSize", ctypes.c_uint32)]
+
+
+class _BLUETOOTH_RADIO_INFO(ctypes.Structure):
+    _fields_ = [
+        ("dwSize", ctypes.c_uint32),
+        ("address", ctypes.c_uint64),
+        ("szName", ctypes.c_wchar * 248),
+        ("ulClassofDevice", ctypes.c_uint32),
+        ("lmpSubversion", ctypes.c_uint16),
+        ("manufacturer", ctypes.c_uint16),
+    ]
+
+
+def _list_local_bluetooth_addresses() -> List[str]:
+    """Return MAC strings ('AA:BB:CC:DD:EE:FF') for active local Windows Bluetooth radios."""
+    if sys.platform != "win32":
+        return []
+    addresses: List[str] = []
+    try:
+        bth = ctypes.WinDLL("BluetoothAPIs", use_last_error=True)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        bth.BluetoothFindFirstRadio.argtypes = [ctypes.POINTER(_BLUETOOTH_FIND_RADIO_PARAMS), ctypes.POINTER(ctypes.c_void_p)]
+        bth.BluetoothFindFirstRadio.restype = ctypes.c_void_p
+        bth.BluetoothFindNextRadio.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        bth.BluetoothFindNextRadio.restype = ctypes.c_bool
+        bth.BluetoothFindRadioClose.argtypes = [ctypes.c_void_p]
+        bth.BluetoothFindRadioClose.restype = ctypes.c_bool
+        bth.BluetoothGetRadioInfo.argtypes = [ctypes.c_void_p, ctypes.POINTER(_BLUETOOTH_RADIO_INFO)]
+        bth.BluetoothGetRadioInfo.restype = ctypes.c_uint32
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        k32.CloseHandle.restype = ctypes.c_bool
+
+        params = _BLUETOOTH_FIND_RADIO_PARAMS(dwSize=ctypes.sizeof(_BLUETOOTH_FIND_RADIO_PARAMS))
+        h_radio = ctypes.c_void_p()
+        h_find = bth.BluetoothFindFirstRadio(ctypes.byref(params), ctypes.byref(h_radio))
+        if not h_find:
+            return []
+        try:
+            while True:
+                try:
+                    info = _BLUETOOTH_RADIO_INFO(dwSize=ctypes.sizeof(_BLUETOOTH_RADIO_INFO))
+                    if bth.BluetoothGetRadioInfo(h_radio, ctypes.byref(info)) == 0 and info.address:
+                        mac = ":".join(f"{(info.address >> (8 * shift)) & 0xFF:02X}" for shift in range(5, -1, -1))
+                        if mac != "00:00:00:00:00:00" and mac not in addresses:
+                            addresses.append(mac)
+                finally:
+                    if h_radio.value:
+                        k32.CloseHandle(h_radio)
+                h_radio = ctypes.c_void_p()
+                if not bth.BluetoothFindNextRadio(h_find, ctypes.byref(h_radio)):
+                    break
+        finally:
+            bth.BluetoothFindRadioClose(h_find)
+    except Exception:
+        return []
+    return addresses
 
 
 @dataclass
@@ -464,8 +697,12 @@ class BluetoothSession:
             pass
 
 
-def _bind_rfcomm_socket() -> Tuple[Any, int]:
-    """Create and bind a Bluetooth Classic RFCOMM socket (never TCP/UDP)."""
+def _bind_rfcomm_socket() -> Tuple[Any, int, int]:
+    """Create and bind a Bluetooth Classic RFCOMM socket (never TCP/UDP).
+
+    Returns (socket, rfcomm_channel, bound_bt_addr_int).
+    Tries BDADDR_ANY first, then explicit local Windows Bluetooth radio MAC addresses.
+    """
     if not hasattr(socket, "AF_BLUETOOTH") or not hasattr(socket, "BTPROTO_RFCOMM"):
         raise OSError("Python socket module does not expose AF_BLUETOOTH/BTPROTO_RFCOMM on this platform.")
 
@@ -474,30 +711,133 @@ def _bind_rfcomm_socket() -> Tuple[Any, int]:
     bdaddr_any = getattr(socket, "BDADDR_ANY", "00:00:00:00:00:00")
     bt_port_any = getattr(socket, "BT_PORT_ANY", -1)
 
+    candidate_addrs: List[str] = []
+    for addr in (bdaddr_any, "00:00:00:00:00:00", *_list_local_bluetooth_addresses()):
+        s_addr = str(addr or "").strip()
+        if s_addr and s_addr not in candidate_addrs:
+            candidate_addrs.append(s_addr)
+
     candidate_ports: List[int] = []
-    for p in (bt_port_any, 0, *range(1, 31)):
+    for p in (bt_port_any, -1, 0, *range(1, 31)):
         if isinstance(p, int) and p not in candidate_ports:
             candidate_ports.append(p)
 
+    # Probe socket creation once so unsupported/disabled radio fails immediately without 30*N calls.
+    probe = None
+    try:
+        probe = socket.socket(af_bt, socket.SOCK_STREAM, proto)
+    except OSError as exc:
+        raise OSError(f"Unable to create Bluetooth RFCOMM socket: {exc}") from exc
+    finally:
+        if probe is not None:
+            try:
+                probe.close()
+            except Exception:
+                pass
+
     last_err: Optional[Exception] = None
-    for port in candidate_ports:
-        sock = None
+    for addr in candidate_addrs:
+        for port in candidate_ports:
+            sock = None
+            try:
+                sock = socket.socket(af_bt, socket.SOCK_STREAM, proto)
+                sock.bind((addr, port))
+                sock.listen(1)
+                sock.settimeout(1.0)
+                local = sock.getsockname()
+                channel = int(local[1]) if isinstance(local, tuple) and len(local) >= 2 else int(port)
+                if not (1 <= channel <= 30):
+                    raise OSError(f"Invalid RFCOMM channel assigned: {channel}")
+                bound_int = 0 if addr in (bdaddr_any, "00:00:00:00:00:00") else _mac_str_to_int(addr)
+                return sock, channel, bound_int
+            except Exception as exc:
+                last_err = exc
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
+                # Stop iterating ports for this address if the Bluetooth stack reports network/radio down.
+                if getattr(exc, "winerror", None) in (10047, 10050, 10093):
+                    break
+    raise OSError(f"Unable to bind Bluetooth RFCOMM socket: {last_err}")
+
+
+def _open_serial_with_timeout(
+    serial_module: Any,
+    port: str,
+    baud_rate: int,
+    open_timeout_s: float = 4.0,
+    stop_event: Optional[threading.Event] = None,
+) -> Any:
+    """Open a Bluetooth COM port without letting a hung Windows CreateFileW block shutdown.
+
+    On Windows, opening an outgoing or wedged Bluetooth SPP COM port blocks inside the kernel
+    for ~10-15s before raising WinError 121 (ERROR_SEM_TIMEOUT). Running open() in a daemon
+    thread lets stop()/restart() and automatic fallback proceed immediately; if the late open
+    eventually returns after cancellation/timeout, the handle is closed immediately.
+    """
+    done = threading.Event()
+    result: Dict[str, Any] = {"ser": None, "err": None}
+    abandoned = threading.Event()
+
+    def _worker() -> None:
+        ser = None
         try:
-            sock = socket.socket(af_bt, socket.SOCK_STREAM, proto)
-            sock.bind((bdaddr_any, port))
-            sock.listen(1)
-            sock.settimeout(1.0)
-            local = sock.getsockname()
-            channel = int(local[1]) if isinstance(local, tuple) and len(local) >= 2 else max(1, port)
-            return sock, channel
-        except Exception as exc:
-            last_err = exc
-            if sock is not None:
+            ser = serial_module.Serial()
+            ser.port = port
+            ser.baudrate = int(baud_rate)
+            ser.timeout = 0.5
+            ser.write_timeout = 2.0
+            ser.dsrdtr = False
+            ser.rtscts = False
+            ser.xonxoff = False
+            try:
+                # Avoid toggling modem control lines on virtual Bluetooth SPP drivers (bthmodem.sys).
+                ser.dtr = False
+                ser.rts = False
+            except Exception:
+                pass
+            ser.open()
+            if abandoned.is_set() or (stop_event is not None and stop_event.is_set()):
                 try:
-                    sock.close()
+                    ser.close()
                 except Exception:
                     pass
-    raise OSError(f"Unable to bind Bluetooth RFCOMM socket: {last_err}")
+                return
+            result["ser"] = ser
+        except BaseException as exc:
+            if ser is not None:
+                try:
+                    ser.close()
+                except Exception:
+                    pass
+            result["err"] = exc
+        finally:
+            done.set()
+
+    worker = threading.Thread(target=_worker, name=f"zoltool-com-open-{port}", daemon=True)
+    worker.start()
+
+    deadline = time.monotonic() + max(0.5, float(open_timeout_s))
+    while not done.is_set():
+        if stop_event is not None and stop_event.is_set():
+            abandoned.set()
+            raise InterruptedError(f"Aborted opening {port}")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            abandoned.set()
+            raise OSError(
+                errno.EINVAL,
+                f"Timed out waiting to open {port} after {open_timeout_s:.1f}s (semaphore timeout / outgoing port).",
+            )
+        done.wait(timeout=min(0.1, remaining))
+
+    if result["err"] is not None:
+        raise result["err"]
+    if result["ser"] is None:
+        raise InterruptedError(f"Aborted opening {port}")
+    return result["ser"]
 
 
 class BluetoothServer:
@@ -532,7 +872,9 @@ class BluetoothServer:
         self._lock = threading.Lock()
         self._lifecycle_lock = threading.Lock()
         self._server_sock: Any = None
+        self._active_serial: Any = None
         self._active_session: Optional[BluetoothSession] = None
+        self._port_cooldown_until: Dict[str, float] = {}
         self._status = ServerStatus(state="stopped")
 
     @property
@@ -547,6 +889,7 @@ class BluetoothServer:
     def configure(self, mode: str, com_port: str = "") -> None:
         self.mode = mode if mode in ("auto", "rfcomm", "com") else "auto"
         self.com_port = str(com_port or "").strip()
+        self._port_cooldown_until.clear()
 
     def start(self) -> None:
         with self._lock:
@@ -559,10 +902,19 @@ class BluetoothServer:
     def stop(self, timeout: float = 2.5) -> None:
         self._stop_event.set()
         self._close_active_session()
-        sock = None
         with self._lock:
             sock = self._server_sock
             self._server_sock = None
+            ser = self._active_serial
+            self._active_serial = None
+        if ser is not None:
+            for fn_name in ("cancel_read", "cancel_write", "close"):
+                fn = getattr(ser, fn_name, None)
+                if callable(fn):
+                    try:
+                        fn()
+                    except Exception:
+                        pass
         if sock is not None:
             try:
                 sock.close()
@@ -578,6 +930,7 @@ class BluetoothServer:
     def restart(self) -> None:
         # Serialize concurrent restart calls so rapid UI toggles/clicks never race stop() and start().
         with self._lifecycle_lock:
+            self._port_cooldown_until.clear()
             self.stop()
             self.start()
 
@@ -607,43 +960,81 @@ class BluetoothServer:
             mode = self.mode
             rfcomm_error = ""
             if mode in ("auto", "rfcomm"):
-                try:
-                    self._serve_rfcomm()
+                # Retry RFCOMM briefly before falling back to COM so post-update/sleep Windows
+                # Bluetooth stack release never drops us onto a dead outgoing COM port.
+                max_bind_tries = 3 if mode == "auto" else 2
+                served = False
+                for attempt in range(max_bind_tries):
+                    if self._stop_event.is_set():
+                        return
+                    try:
+                        self._serve_rfcomm()
+                        served = True
+                        break
+                    except Exception as exc:
+                        rfcomm_error = str(exc)
+                        if attempt + 1 < max_bind_tries:
+                            self._stop_event.wait(0.75)
+                if served or self._stop_event.is_set():
                     continue
-                except Exception as exc:
-                    rfcomm_error = str(exc)
-                    if mode == "rfcomm":
-                        self._set_status(ServerStatus(state="unavailable", detail=rfcomm_error))
-                        self._stop_event.wait(self.retry_interval_s)
-                        continue
+                if mode == "rfcomm":
+                    self._set_status(ServerStatus(state="unavailable", detail=rfcomm_error))
+                    self._stop_event.wait(self.retry_interval_s)
+                    continue
 
             if mode in ("auto", "com"):
-                com_error = self._serve_com_port()
+                com_error, should_rescue_rfcomm = self._serve_com_port(allow_auto_skip=(mode == "auto"))
                 if self._stop_event.is_set():
                     break
-                detail = com_error or rfcomm_error or "No Bluetooth RFCOMM radio or COM port found."
+                # If the user was stuck on a stale/outgoing COM port (WinError 121 semaphore timeout)
+                # in COM mode, automatically rescue via native RFCOMM instead of staying disconnected.
+                if mode == "com" and should_rescue_rfcomm:
+                    try:
+                        self._serve_rfcomm(
+                            note=f"auto-recovered after {self.com_port or 'COM'} timeout (WinError 121)"
+                        )
+                        continue
+                    except Exception as exc:
+                        rfcomm_error = str(exc)
+
+                if rfcomm_error and com_error:
+                    detail = f"{com_error} | RFCOMM: {rfcomm_error}"
+                else:
+                    detail = com_error or rfcomm_error or "No Bluetooth RFCOMM radio or incoming COM port found."
                 self._set_status(ServerStatus(state="unavailable", detail=detail))
                 self._stop_event.wait(self.retry_interval_s)
 
-    def _serve_rfcomm(self) -> None:
-        sock, channel = _bind_rfcomm_socket()
+    def _serve_rfcomm(self, note: str = "") -> None:
+        sock, channel, bound_addr_int = _bind_rfcomm_socket()
         with self._lock:
             self._server_sock = sock
 
-        sdp_ok, sdp_msg = self._sdp.register(channel, service_name="ZolTool Desktop")
-        detail = f"Bluetooth RFCOMM Ch {channel}" + ("" if sdp_ok else f" (SDP note: {sdp_msg})")
+        sdp_ok, sdp_msg = self._sdp.register(channel, service_name="ZolTool Desktop", bt_addr=bound_addr_int)
+        notes: List[str] = []
+        if not sdp_ok:
+            notes.append(f"SDP note: {sdp_msg}")
+        if note:
+            notes.append(note)
+        suffix = f" ({'; '.join(notes)})" if notes else ""
+        detail = f"Bluetooth RFCOMM Ch {channel}{suffix}"
         listening_status = ServerStatus(state="listening_rfcomm", detail=detail, channel=channel)
         self._set_status(listening_status)
 
+        consecutive_accept_errors = 0
         try:
             while not self._stop_event.is_set():
                 try:
                     client_sock, peer = sock.accept()
+                    consecutive_accept_errors = 0
                 except socket.timeout:
                     continue
-                except OSError:
+                except OSError as exc:
                     if self._stop_event.is_set():
                         return
+                    if _is_transient_accept_error(exc) and consecutive_accept_errors < 5:
+                        consecutive_accept_errors += 1
+                        self._stop_event.wait(0.15)
+                        continue
                     raise
 
                 peer_addr = str(peer[0]) if isinstance(peer, tuple) and peer else str(peer or "")
@@ -720,26 +1111,128 @@ class BluetoothServer:
             if not self._stop_event.is_set():
                 self._set_status(listening_status)
 
-    def _serve_com_port(self) -> str:
+    def _serve_com_port(self, allow_auto_skip: bool = False) -> Tuple[str, bool]:
+        """Listen on an incoming Bluetooth SPP COM port.
+
+        Returns (error_message, should_rescue_rfcomm).
+        Never opens confirmed 'outgoing' Bluetooth COM ports as a server listener during
+        auto-detection, because Windows blocks ~10-15s and fails with WinError 121
+        (ERROR_SEM_TIMEOUT) trying to dial the remote phone.
+        """
         try:
             import serial  # type: ignore
         except Exception:
-            return "pyserial is not installed."
+            return "pyserial is not installed.", False
 
-        target_port = self.com_port
-        if not target_port:
-            ports = list_bluetooth_com_ports()
-            if not ports:
-                return "No incoming Bluetooth SPP COM port detected."
-            target_port = ports[0][0]
+        detailed = list_bluetooth_com_ports_detailed()
+        dir_by_dev = {item["device"].upper(): item["direction"] for item in detailed}
+        outgoing_ports = [item["device"] for item in detailed if item["direction"] == "outgoing"]
+        non_outgoing_ports = [item["device"] for item in detailed if item["direction"] != "outgoing"]
 
+        explicit = str(self.com_port or "").strip()
+        candidates: List[str] = []
+        skipped_outgoing: List[str] = []
+        should_rescue = False
+
+        if explicit:
+            exp_dir = dir_by_dev.get(explicit.upper(), "unknown")
+            if exp_dir == "outgoing":
+                skipped_outgoing.append(explicit)
+                should_rescue = True
+            else:
+                candidates.append(explicit)
+            # In auto mode (or when an explicitly chosen port is outgoing), also allow trying
+            # detected incoming/unknown ports so a stale saved COM6 never blocks connection.
+            if allow_auto_skip or exp_dir == "outgoing":
+                for dev in non_outgoing_ports:
+                    if dev.upper() != explicit.upper():
+                        candidates.append(dev)
+        else:
+            candidates.extend(non_outgoing_ports)
+            skipped_outgoing.extend(outgoing_ports)
+            if not candidates and outgoing_ports:
+                should_rescue = True
+
+        if not candidates:
+            if skipped_outgoing:
+                joined = ", ".join(dict.fromkeys(skipped_outgoing))
+                return (
+                    f"Skipped outgoing Bluetooth COM port(s) ({joined}) — outgoing ports cannot listen "
+                    f"for incoming phone connections (WinError 121). Use Auto (Native RFCOMM) or add an "
+                    f"Incoming Bluetooth COM port in Windows settings.",
+                    True,
+                )
+            return "No incoming Bluetooth SPP COM port detected.", bool(not allow_auto_skip)
+
+        now = time.monotonic()
+        errors: List[str] = []
         ser = None
-        try:
-            ser = serial.Serial(port=target_port, baudrate=self.baud_rate, timeout=0.5, write_timeout=2.0)
-        except Exception as exc:
-            return f"Could not open {target_port}: {exc}"
+        target_port = ""
 
-        listening_status = ServerStatus(state="listening_com", detail=f"Bluetooth COM ({target_port})", port=target_port)
+        # Prefer ports that are not currently in error-121 cooldown.
+        ready = [p for p in candidates if now >= self._port_cooldown_until.get(p.upper(), 0.0)]
+        ordered_candidates = list(ready if ready else candidates)
+        seen_upper = {p.upper() for p in ordered_candidates}
+        incoming_ports = [item["device"] for item in detailed if item["direction"] == "incoming"]
+
+        idx = 0
+        while idx < len(ordered_candidates):
+            port = ordered_candidates[idx]
+            idx += 1
+            if self._stop_event.is_set():
+                return "", False
+            if now < self._port_cooldown_until.get(port.upper(), 0.0):
+                errors.append(f"{port}: timed out recently (WinError 121, retrying shortly)")
+                should_rescue = True
+                for inc in incoming_ports:
+                    if inc.upper() not in seen_upper:
+                        ordered_candidates.append(inc)
+                        seen_upper.add(inc.upper())
+                continue
+            try:
+                ser = _open_serial_with_timeout(
+                    serial,
+                    port=port,
+                    baud_rate=self.baud_rate,
+                    open_timeout_s=4.0,
+                    stop_event=self._stop_event,
+                )
+                target_port = port
+                self._port_cooldown_until.pop(port.upper(), None)
+                break
+            except InterruptedError:
+                return "", False
+            except Exception as exc:
+                if _is_sem_timeout_error(exc):
+                    self._port_cooldown_until[port.upper()] = time.monotonic() + 60.0
+                    should_rescue = True
+                    errors.append(
+                        f"Could not open {port}: timeout (WinError 121 — likely an Outgoing or stuck Bluetooth port)"
+                    )
+                    # If a pinned port timed out with 121, also try any detected incoming port next.
+                    for inc in incoming_ports:
+                        if inc.upper() not in seen_upper:
+                            ordered_candidates.append(inc)
+                            seen_upper.add(inc.upper())
+                elif _is_access_denied_error(exc):
+                    errors.append(
+                        f"Could not open {port}: access denied (port in use by another app or ZolTool instance)"
+                    )
+                else:
+                    errors.append(f"Could not open {port}: {exc}")
+
+        if ser is None:
+            return "; ".join(errors) if errors else "No incoming Bluetooth SPP COM port could be opened.", should_rescue
+
+        with self._lock:
+            self._active_serial = ser
+
+        recovered_note = f" (skipped {explicit})" if (explicit and target_port.upper() != explicit.upper()) else ""
+        listening_status = ServerStatus(
+            state="listening_com",
+            detail=f"Bluetooth COM ({target_port}){recovered_note}",
+            port=target_port,
+        )
         self._set_status(listening_status)
 
         def _write(data: bytes) -> None:
@@ -779,16 +1272,21 @@ class BluetoothServer:
                     waiting = getattr(ser, "in_waiting", 0) or 1
                     chunk = ser.read(min(4096, waiting))
                 except Exception:
-                    return f"Disconnected from {target_port}."
+                    return f"Disconnected from {target_port}.", False
                 if not chunk:
                     continue
-                if not session.feed_bytes(chunk):
-                    # Keep the COM port open for the next pairing attempt, just require AUTH again.
-                    session.reset_auth()
-                    self._set_status(listening_status)
-            return ""
+                try:
+                    if not session.feed_bytes(chunk):
+                        # Keep the COM port open for the next pairing attempt, just require AUTH again.
+                        session.reset_auth()
+                        self._set_status(listening_status)
+                except Exception:
+                    continue
+            return "", False
         finally:
             session.close()
             with self._lock:
                 if self._active_session is session:
                     self._active_session = None
+                if self._active_serial is ser:
+                    self._active_serial = None
