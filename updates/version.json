@@ -1,7 +1,7 @@
 {
   "version": "2.4.3",
-  "version_code": 17,
-  "released_at": "2026-12-16T21:15:00Z",
+  "version_code": 18,
+  "released_at": "2026-12-16T21:40:27Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.3/zoltool.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.4.3",
@@ -12,16 +12,16 @@
   "desktop": {
     "version": "2.4.3",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.3/ZolTool-Desktop.exe",
-    "sha256": "3619ac02e1c098c1c73c8d722e22034c7f62266431a1ede9a0efc918104fae24",
+    "sha256": "3221cd1672fbcdf36ceab11bf2434b21286ab2e6ee95d41cdbee3d3d643246e6",
     "changelog_en": "ZolTool Desktop v2.4.3: Root-cause fix for WinError 121 (semaphore timeout on COM6/outgoing Bluetooth ports). Classifies and badges Bluetooth COM ports as [Incoming] vs [Outgoing], skips outgoing ports in auto-detect, sorts numerically, opens COM ports with a bounded non-blocking watchdog (DTR/RTS disabled), retries RFCOMM with local radio MAC fallback & transient accept() tolerance, exposes both RFCOMM and COM error details, auto-recovers via incoming COM or RFCOMM on WinError 121, adds a one-click \"Fix: Switch to Auto (RFCOMM)\" button, restarts listener when changing COM port, adds a Windows single-instance lock, and pauses 1s before OTA relaunch so Windows releases Bluetooth cleanly.",
     "changelog_ar": "تطبيق ويندوز ZolTool v2.4.3: إصلاح جذري لخطأ انتهاء مهلة البلوتوث WinError 121 (مثل COM6). تمييز منافذ البلوتوث بوضوح كـ [وارد] و[صادر] وتخطي المنافذ الصادرة تلقائياً مع ترتيب رقمي، فتح المنافذ بمهلة محدودة لا تجمّد البرنامج (مع تعطيل DTR/RTS)، إعادة محاولة RFCOMM مع دعم الربط بعنوان محول البلوتوث المحلي وتحمل أخطاء accept() العابرة، إظهار السبب الحقيقي لأخطاء RFCOMM وCOM معاً، الاسترداد التلقائي عبر منفذ وارد أو RFCOMM عند حدوث الخطأ 121، زر «إصلاح: التبديل للوضع التلقائي (RFCOMM)»، إعادة تشغيل المستمع فوراً عند تغيير منفذ COM، منع تشغيل نسختين متعارضتين على ويندوز، ومهلة ثانية قبل إعادة التشغيل بعد التحديث التلقائي."
   },
   "android": {
     "version": "2.4.3",
-    "version_code": 17,
+    "version_code": 18,
     "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.3/zoltool.apk",
-    "sha256": "e8cfdc1af19ec6969556a306938ea0ee2027de1febccfdb58cda66adcc17be21",
+    "sha256": "cf245df8eb375b41f1fcc0871d2475664cd5e49d32d0696b20252a8f1f51a158",
     "changelog_en": "ZolTool Android v2.4.3: Improved Bluetooth SPP reconnection to Windows Desktop — adds a brief settle delay between secure and insecure RFCOMM attempts, refreshes Android's cached SDP service records via fetchUuidsWithSdp() after failed attempts (resolving stale RFCOMM channels after desktop updates/restarts), extends AUTH timeout to 20s and inbound idle timeout to 50s, and caps reconnect backoff at 15s.",
     "changelog_ar": "تطبيق أندرويد ZolTool v2.4.3: تحسين إعادة الاتصال عبر البلوتوث مع اللابتوب — إضافة مهلة استقرار قصيرة بين المحاولة الآمنة وغير الآمنة، تحديث سجلات SDP المخزنة مؤقتاً تلقائياً عبر fetchUuidsWithSdp() بعد فشل المحاولات لحل تغير قناة RFCOMM عقب تحديث اللابتوب، زيادة مهلة المصادقة إلى 20 ثانية ومهلة الخمول إلى 50 ثانية، وخفض أقصى انتظار لإعادة الاتصال إلى 15 ثانية."
   }
