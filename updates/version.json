@@ -1,7 +1,7 @@
 {
   "version": "2.4.0",
-  "version_code": 11,
-  "released_at": "2026-12-16T03:30:00Z",
+  "version_code": 12,
+  "released_at": "2026-12-16T03:13:38Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.0/zoltool.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.4.0",
@@ -12,16 +12,16 @@
   "desktop": {
     "version": "2.4.0",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.0/ZolTool-Desktop.exe",
-    "sha256": "",
+    "sha256": "d8ab1520d0dcdf19d51a47006950d2a6295b9dff472aa02736c956e00f41cbae",
     "changelog_en": "ZolTool Desktop v2.4.0: Adds Smart Backup & JSON card in the sidebar. Automatically backs up to Documents\\ZolTool\\Backups\\ every 3 days if macros/settings changed or every 30 days monthly, keeping the latest 5 backups. Includes Backup Now, Export JSON (Save dialog), and Restore/Import dialog with saved backup list, Open Folder, Import JSON File, schemaVersion validation, item preview counts, SHA-256 checksum check, mandatory pre-import safety backup, Merge vs Replace modes (protecting your active PIN during merge), and isolated preservation of Android Pro backup sections without touching macros.json or config.json during backups.",
     "changelog_ar": "تطبيق ويندوز ZolTool v2.4.0: إضافة بطاقة «النسخ الاحتياطي و JSON» في الشريط الجانبي. ينشئ نسخاً احتياطية تلقائية في Documents\\ZolTool\\Backups\\ كل 3 أيام عند تعديل الماكروهات أو الإعدادات أو كل 30 يوماً شهرياً مع الاحتفاظ بآخر 5 نسخ. يشمل أزرار: نسخ احتياطي الآن، تصدير JSON، واستعادة/استيراد مع قائمة النسخ المحفوظة وفتح المجلد واستيراد ملف JSON خارجي، والتحقق من schemaVersion وبصمة SHA-256، ومعاينة محتويات الملف، ونسخة أمان تلقائية قبل الاستيراد، وخيار الدمج (مع حماية رمز PIN الحالي) أو الاستبدال، والحفاظ على أقسام Pro القادمة من الهاتف دون المساس بـ macros.json أو config.json."
   },
   "android": {
     "version": "2.4.0",
-    "version_code": 11,
+    "version_code": 12,
     "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.0/zoltool.apk",
-    "sha256": "",
+    "sha256": "4b13e5dc54fd2ad90d0c29187d9f550ca726de22b05ee770c7baa44d5c2ac2a0",
     "changelog_en": "ZolTool Android v2.4.0: (1) Smart Auto-Backup via WorkManager to Documents/ZolTool/Backups/ (Scoped Storage MediaStore, every 3d if changed / 30d monthly, 5-backup retention) + Backup Now, Export/Share JSON, and Restore/Import with preview, schemaVersion check, Merge/Replace, and automatic pre-import safety backup. (2) Isolated «Smart Automation (Pro)» module (com.zoltool.proautomation, open beta via ProAccessManager): live tap/swipe gesture recorder & playback via AccessibilityService + overlay stop bar (with prominent disclosure), Arabic/English SpeechRecognizer voice scrolling inside selected apps & custom voice actions (open app, WhatsApp send, run macro), and exact AlarmManager/WorkManager scheduled tasks sending fixed verbatim messages (Once/Daily/Specific days, live status, Test Now, battery optimization & exact alarm alerts). Signed with the same persistent OTA keystore for seamless in-place upgrade.",
     "changelog_ar": "تطبيق أندرويد ZolTool v2.4.0: (1) النسخ الاحتياطي التلقائي الذكي عبر WorkManager في Documents/ZolTool/Backups/ (متوافق مع Scoped Storage، كل 3 أيام عند التعديل أو 30 يوماً شهرياً، حفظ آخر 5 نسخ) + نسخ الآن، تصدير/مشاركة JSON، واستعادة/استيراد مع معاينة وفحص schemaVersion وخيار الدمج/الاستبدال ونسخة أمان تلقائية قبل الاستيراد. (2) وحدة «الأتمتة الذكية (Pro)» المعزولة (com.zoltool.proautomation بوضع تجريبي مفتوح عبر ProAccessManager): مسجل ومشغل الضغطات والسحبات عبر إمكانية الوصول مع إفصاح واضح وشريط إيقاف عائم، الأوامر الصوتية بالعربية والإنجليزية للتمرير داخل التطبيقات المختارة وأوامر مخصصة (فتح تطبيق/واتساب/ماكرو)، وجدولة المهام الدقيقة بإرسال نص الرسالة الثابت حرفياً (مرة واحدة/يومياً/أيام محددة، حالة المهمة، اختبار الآن، وتنبيه البطارية والمنبهات الدقيقة). موقّع بنفس مفتاح OTA الدائم للتحديث المباشر."
   }
