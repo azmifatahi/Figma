@@ -1,7 +1,7 @@
 {
   "version": "2.5.0",
-  "version_code": 19,
-  "released_at": "2026-12-16T22:15:00Z",
+  "version_code": 20,
+  "released_at": "2026-12-16T23:01:15Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.5.0/zoltool.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.5.0",
@@ -12,16 +12,16 @@
   "desktop": {
     "version": "2.5.0",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.5.0/ZolTool-Desktop.exe",
-    "sha256": "3221cd1672fbcdf36ceab11bf2434b21286ab2e6ee95d41cdbee3d3d643246e6",
+    "sha256": "58f2dcfcb50414f75fab001e470e536a927910d7e10983ee9476ecbf5d861375",
     "changelog_en": "ZolTool Desktop v2.5.0: Adds modern offline Bluetooth Classic QR code pairing (zero TCP/UDP). Includes a clickable HiDPI QR preview card in the sidebar and a sleek enlarged QR Pairing modal (rounded modules, deep-indigo finder eyes, centered Bluetooth badge, error correction level H) that detects active local Windows Bluetooth radio MAC & name (with multi-adapter switcher), live-updates whenever you change or regenerate your PIN, and shows a live waiting/connected pill that auto-closes once your phone connects. Full Dark/Light theme and Arabic/English RTL support while preserving a pure-white quiet zone for instant scanning.",
     "changelog_ar": "تطبيق ويندوز ZolTool v2.5.0: إضافة الربط الحديث بالباركود عبر بلوتوث كلاسيك بدون إنترنت (بدون أي TCP/UDP). يتضمن بطاقة معاينة باركود قابلة للنقر في الشريط الجانبي ونافذة تكبير عصرية (نقاط ناعمة الحواف وزوايا عالية التباين وشارة بلوتوث وسطية ومستوى تصحيح أخطاء H) تكتشف تلقائياً عنوان MAC واسم محول البلوتوث المحلي (مع مبدّل عند وجود أكثر من محول)، وتتحدث لحظياً عند تغيير رمز PIN، وتعرض حالة الاتصال الحية وتغلق تلقائياً فور ربط الهاتف. دعم كامل للوضع الليلي/النهاري والعربية/الإنجليزية مع الحفاظ على خلفية بيضاء نقية لسرعة المسح."
   },
   "android": {
     "version": "2.5.0",
-    "version_code": 19,
+    "version_code": 20,
     "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.5.0/zoltool.apk",
-    "sha256": "cf245df8eb375b41f1fcc0871d2475664cd5e49d32d0696b20252a8f1f51a158",
+    "sha256": "6ef7481fcf54103a9724b67d65e917db4a79ebbca3dacb0bcb6bd32c561b1fb6",
     "changelog_en": "ZolTool Android v2.5.0: Adds a \"Scan QR Code to Connect\" button and a modern full-screen offline QR scanner powered by CameraX + ZXing core (no Google Play Services required). Features a translucent dark-glass overlay with glowing rounded corner brackets, smooth animated scan beam, tap-to-focus, flashlight toggle, invalid-code warning pill, and haptic confirmation. Automatically fills and saves the laptop MAC, name, and PIN — connects right away if already paired, or initiates Bluetooth pairing (createBond) with live progress and auto-connects once accepted (plus a one-tap Bluetooth Settings fallback if needed).",
     "changelog_ar": "تطبيق أندرويد ZolTool v2.5.0: إضافة زر «مسح الباركود للربط» وماسح QR عصري بملء الشاشة يعمل بدون إنترنت عبر CameraX وZXing (دون الحاجة لخدمات جوجل). يتميز بطبقة زجاجية داكنة وزوايا مضيئة ناعمة وخط مسح متحرك سلس وتركيز باللمس وزر فلاش وتنبيه للرموز غير الصالحة واهتزاز لطيف عند النجاح. يملأ ويحفظ عنوان اللابتوب واسمه ورمز PIN تلقائياً — يتصل فوراً إذا كان مقترناً، أو يبدأ اقتران البلوتوث تلقائياً مع مؤشر تقدم ويتصل مباشرة فور الموافقة (مع خيار سريع لفتح إعدادات البلوتوث عند الحاجة)."
   }
