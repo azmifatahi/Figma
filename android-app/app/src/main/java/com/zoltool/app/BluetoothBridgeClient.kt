@@ -44,8 +44,8 @@ import kotlin.random.Random
 object BluetoothBridgeClient {
     val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     private const val PING_INTERVAL_MS = 15_000L
-    private const val INBOUND_IDLE_TIMEOUT_MS = 45_000L
-    private const val AUTH_TIMEOUT_MS = 12_000L
+    private const val INBOUND_IDLE_TIMEOUT_MS = 50_000L
+    private const val AUTH_TIMEOUT_MS = 20_000L
     private val PIN_REGEX = Regex("^\\d{4,6}$")
     private val MAC_REGEX = Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
 
@@ -319,12 +319,12 @@ object BluetoothBridgeClient {
     }
 
     private fun nextBackoffMs(attempt: Int): Long {
-        val base = min(1000.0 * 1.8.pow(attempt.toDouble()), 30_000.0).toLong()
+        val base = min(1000.0 * 1.8.pow(attempt.toDouble()), 15_000.0).toLong()
         return base + Random.nextLong(0, 300)
     }
 
     @SuppressLint("MissingPermission")
-    private fun openRfcommSocket(ctx: Context, adapter: BluetoothAdapter, address: String): BluetoothSocket {
+    private suspend fun openRfcommSocket(ctx: Context, adapter: BluetoothAdapter, address: String): BluetoothSocket {
         if (hasScanPermission(ctx)) {
             try {
                 if (adapter.isDiscovering) adapter.cancelDiscovery()
@@ -342,6 +342,8 @@ object BluetoothBridgeClient {
         } catch (primaryErr: IOException) {
             try { secure.close() } catch (_: IOException) {}
             if (!shouldReconnect) throw primaryErr
+            // Give the Windows RFCOMM listener a brief moment to settle after a rejected handshake.
+            delay(250L)
             val insecure = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
             synchronized(socketLock) { activeSocket = insecure }
             try {
@@ -349,6 +351,13 @@ object BluetoothBridgeClient {
                 insecure
             } catch (_: IOException) {
                 try { insecure.close() } catch (_: IOException) {}
+                // Refresh Android's cached SDP records in case the desktop app updated/restarted
+                // and Windows assigned a new RFCOMM channel for the SPP service.
+                try {
+                    device.fetchUuidsWithSdp()
+                } catch (_: Throwable) {
+                    // Best-effort cache refresh; ignored if unsupported or blocked.
+                }
                 throw primaryErr
             }
         }

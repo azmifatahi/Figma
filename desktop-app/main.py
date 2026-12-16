@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import ctypes
 import datetime
 import math
 import os
@@ -91,7 +92,13 @@ from backup_manager import (
     REASON_MANUAL,
     REASON_PRE_IMPORT_SAFETY,
 )
-from bluetooth_server import BluetoothServer, BluetoothSession, ServerStatus, list_bluetooth_com_ports
+from bluetooth_server import (
+    BluetoothServer,
+    BluetoothSession,
+    ServerStatus,
+    list_bluetooth_com_ports,
+    list_bluetooth_com_ports_detailed,
+)
 from i18n import combine_delay_ms, format_duration, is_rtl, split_delay_ms, tr
 from macro_recorder import (
     GlobalInputRecorder,
@@ -535,7 +542,101 @@ def build_stylesheet(theme: str) -> str:
     """
 
 
+_SINGLE_INSTANCE_HANDLE: Any = None
+
+
+def _focus_existing_window_win32() -> bool:
+    """Restore and focus an already-running ZolTool Desktop window (including from tray)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        found = False
+        enum_proc_t = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        user32.GetWindowTextLengthW.argtypes = [ctypes.c_void_p]
+        user32.GetWindowTextLengthW.restype = ctypes.c_int
+        user32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+        user32.GetWindowTextW.restype = ctypes.c_int
+        user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        user32.ShowWindow.restype = ctypes.c_bool
+        user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+        user32.SetForegroundWindow.restype = ctypes.c_bool
+        user32.EnumWindows.argtypes = [enum_proc_t, ctypes.c_void_p]
+        user32.EnumWindows.restype = ctypes.c_bool
+
+        def _cb(hwnd: Any, _lparam: Any) -> bool:
+            nonlocal found
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0 or length > 256:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            if buf.value.startswith("ZolTool Desktop"):
+                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                user32.ShowWindow(hwnd, 5)  # SW_SHOW
+                user32.SetForegroundWindow(hwnd)
+                found = True
+                return False
+            return True
+
+        user32.EnumWindows(enum_proc_t(_cb), 0)
+        return found
+    except Exception:
+        return False
+
+
+def _acquire_single_instance_mutex(wait_ms: int = 3500) -> bool:
+    """Ensure only one GUI instance holds the Windows Bluetooth RFCOMM/COM listener.
+
+    Waits briefly if an earlier copy is exiting during an in-place OTA update.
+    Returns True if this process owns the instance lock, False if another live copy holds it.
+    """
+    global _SINGLE_INSTANCE_HANDLE
+    if sys.platform != "win32":
+        return True
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        k32.WaitForSingleObject.restype = ctypes.c_uint32
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        k32.CloseHandle.restype = ctypes.c_bool
+
+        handle = k32.CreateMutexW(None, True, "Local\\ZolToolDesktopSingleInstance")
+        if not handle:
+            return True
+        if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            wait_res = k32.WaitForSingleObject(handle, max(0, int(wait_ms)))
+            if wait_res not in (0, 0x80):  # WAIT_OBJECT_0 / WAIT_ABANDONED
+                k32.CloseHandle(handle)
+                return False
+        _SINGLE_INSTANCE_HANDLE = handle
+        return True
+    except Exception:
+        return True
+
+
+def _release_single_instance_mutex() -> None:
+    global _SINGLE_INSTANCE_HANDLE
+    handle = _SINGLE_INSTANCE_HANDLE
+    _SINGLE_INSTANCE_HANDLE = None
+    if not handle or sys.platform != "win32":
+        return
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.ReleaseMutex.argtypes = [ctypes.c_void_p]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        k32.ReleaseMutex(handle)
+        k32.CloseHandle(handle)
+    except Exception:
+        pass
+
+
 def run_gui() -> int:
+    if not _acquire_single_instance_mutex(wait_ms=3500):
+        _focus_existing_window_win32()
+        return 0
     from PySide6.QtCore import QObject, QSize, QTimer, Qt, Signal  # type: ignore
     from PySide6.QtGui import QAction, QCloseEvent, QIcon, QPixmap  # type: ignore
     from PySide6.QtWidgets import (  # type: ignore
@@ -1614,6 +1715,20 @@ def run_gui() -> int:
             self.btn_restart_bt.clicked.connect(self._restart_bt)
             bt_lay.addWidget(self.btn_restart_bt)
 
+            self.btn_bt_recover = QPushButton()
+            self.btn_bt_recover.setObjectName("PrimaryBtn")
+            self.btn_bt_recover.setFixedHeight(34)
+            self.btn_bt_recover.setCursor(hand)
+            self.btn_bt_recover.clicked.connect(self._recover_bt_auto)
+            self.btn_bt_recover.setVisible(False)
+            bt_lay.addWidget(self.btn_bt_recover)
+
+            self.lbl_bt_detail = QLabel()
+            self.lbl_bt_detail.setWordWrap(True)
+            self.lbl_bt_detail.setStyleSheet("color: #F59E0B; font-size: 11.5px;")
+            self.lbl_bt_detail.setVisible(False)
+            bt_lay.addWidget(self.lbl_bt_detail)
+
             self.lbl_bt_tip = QLabel()
             self.lbl_bt_tip.setObjectName("Muted")
             self.lbl_bt_tip.setWordWrap(True)
@@ -1933,12 +2048,14 @@ def run_gui() -> int:
                 self._app.processEvents()
                 # Bound Bluetooth teardown and arm a daemon safety net so the child Python process
                 # always exits promptly and the PyInstaller bootloader releases the EXE file lock.
-                self._bt_server.stop(timeout=0.4)
+                self._bt_server.stop(timeout=0.8)
+                _release_single_instance_mutex()
                 watchdog = threading.Timer(2.5, os._exit, args=(0,))
                 watchdog.daemon = True
                 watchdog.start()
             else:
                 self._bt_server.stop(timeout=2.0)
+                _release_single_instance_mutex()
             self.close()
             self._app.quit()
 
@@ -1999,6 +2116,7 @@ def run_gui() -> int:
                 self.cmb_com_port.setItemText(0, tr("com_auto", lang))
             self.btn_refresh_com.setText(tr("btn_refresh", lang))
             self.btn_restart_bt.setText(tr("btn_restart_bt", lang))
+            self.btn_bt_recover.setText(tr("btn_bt_recover_auto", lang))
             self.lbl_bt_tip.setText(tr("bt_pair_tip", lang))
 
             self.lbl_sec_settings.setText(tr("section_settings", lang))
@@ -2078,10 +2196,21 @@ def run_gui() -> int:
             self._append_log(tr("toast_pin_updated", self._lang))
 
         def _refresh_com_ports(self) -> None:
+            lang = self._lang
             self.cmb_com_port.blockSignals(True)
             self.cmb_com_port.clear()
-            self.cmb_com_port.addItem(tr("com_auto", self._lang), "")
-            for dev, label in list_bluetooth_com_ports():
+            self.cmb_com_port.addItem(tr("com_auto", lang), "")
+            for item in list_bluetooth_com_ports_detailed():
+                dev = item["device"]
+                desc = item.get("description") or ""
+                direction = item.get("direction") or "unknown"
+                base = f"{dev} — {desc}" if desc and desc != dev else dev
+                if direction == "incoming":
+                    label = f"{base} [{tr('com_dir_incoming', lang)}]"
+                elif direction == "outgoing":
+                    label = f"{base} [{tr('com_dir_outgoing', lang)}]"
+                else:
+                    label = base
                 self.cmb_com_port.addItem(label, dev)
             idx = self.cmb_com_port.findData(self._config.com_port)
             if idx >= 0:
@@ -2101,6 +2230,22 @@ def run_gui() -> int:
             self._config.com_port = str(self.cmb_com_port.currentData() or "")
             self._storage.save_config(self._config)
             self._bt_server.configure(self._config.bluetooth_mode, self._config.com_port)
+            if self._config.bluetooth_mode == "com" or self._last_bt_status.state in ("listening_com", "unavailable", "error"):
+                self._restart_bt()
+
+        def _recover_bt_auto(self) -> None:
+            """Reset connection mode to Auto (RFCOMM) and clear any pinned/stale COM port."""
+            self._config.bluetooth_mode = "auto"
+            self._config.com_port = ""
+            self._storage.save_config(self._config)
+            self.cmb_transport.blockSignals(True)
+            idx = self.cmb_transport.findData("auto")
+            if idx >= 0:
+                self.cmb_transport.setCurrentIndex(idx)
+            self.cmb_transport.blockSignals(False)
+            self._refresh_com_ports()
+            self._append_log(tr("log_bt_recovered_auto", self._lang))
+            self._restart_bt()
 
         def _restart_bt(self) -> None:
             self._bt_server.configure(self._config.bluetooth_mode, self._config.com_port)
@@ -2149,15 +2294,36 @@ def run_gui() -> int:
             self.lbl_status_text.setText(text)
             if self._tray is not None:
                 self._tray.setToolTip(f"ZolTool Desktop — {text}")
+            is_bad = status.state in ("unavailable", "error")
+            detail_lower = (status.detail or "").lower()
+            is_com_121 = "121" in detail_lower or "outgoing" in detail_lower or "semaphore timeout" in detail_lower
+            show_recover = (is_bad and (self._config.bluetooth_mode != "auto" or bool(self._config.com_port) or is_com_121)) or (
+                status.state in ("listening_rfcomm", "listening_com") and "auto-recovered" in detail_lower
+            )
+            if hasattr(self, "btn_bt_recover"):
+                self.btn_bt_recover.setVisible(show_recover)
+            if hasattr(self, "lbl_bt_detail"):
+                if is_bad and is_com_121:
+                    self.lbl_bt_detail.setText(tr("bt_hint_com_121", lang))
+                    self.lbl_bt_detail.setToolTip(status.detail)
+                    self.lbl_bt_detail.setVisible(True)
+                elif is_bad and status.detail:
+                    self.lbl_bt_detail.setText(status.detail)
+                    self.lbl_bt_detail.setToolTip(status.detail)
+                    self.lbl_bt_detail.setVisible(True)
+                else:
+                    self.lbl_bt_detail.setVisible(False)
 
         def _on_bt_status(self, status: ServerStatus) -> None:
             prev_state = self._last_bt_status.state
+            prev_detail = self._last_bt_status.detail
             self._last_bt_status = status
             self._render_bt_status(status)
-            if status.state == prev_state:
+            if status.state == prev_state and status.detail == prev_detail:
                 return
             if status.state == "connected":
-                self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
+                if prev_state != "connected":
+                    self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
             elif status.state in ("listening_rfcomm", "listening_com"):
                 if prev_state == "connected":
                     self._append_log(tr("log_bt_disconnected", self._lang))
@@ -3358,10 +3524,13 @@ def run_gui() -> int:
     app.setApplicationVersion(APP_VERSION)
     app.setQuitOnLastWindowClosed(False)
 
-    window = MainWindow(app)
-    _install_crash_hook(window._storage.data_dir)
-    window.show()
-    return app.exec()
+    try:
+        window = MainWindow(app)
+        _install_crash_hook(window._storage.data_dir)
+        window.show()
+        return app.exec()
+    finally:
+        _release_single_instance_mutex()
 
 
 def main(argv: Optional[List[str]] = None) -> int:

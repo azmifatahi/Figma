@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-APP_VERSION = "2.4.2"
+APP_VERSION = "2.4.3"
 DEFAULT_MANIFEST_URL = "https://raw.githubusercontent.com/azmifatahi/Figma/main/updates/version.json"
 USER_AGENT = "ZolTool-Desktop-Updater"
 STAGED_EXE_NAME = "ZolTool-Desktop-new.exe"
@@ -478,6 +478,7 @@ def create_swap_batch_script(
         'if not "%NEWVER%"=="" echo %NEWVER%>"%OKFILE%"',
         *[f'set "{var}="' for var in _PYI_ENV_VARS],
         'if "%RELAUNCH%"=="1" (',
+        "  call :sleep_1s",
         '  cd /d "%DSTDIR%"',
         '  start "" "%DST%"',
         ")",
