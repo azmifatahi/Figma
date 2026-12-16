@@ -1,7 +1,7 @@
 {
   "version": "2.4.2",
-  "version_code": 15,
-  "released_at": "2026-12-16T14:00:00Z",
+  "version_code": 16,
+  "released_at": "2026-12-16T20:51:17Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.2/zoltool.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.4.2",
@@ -12,16 +12,16 @@
   "desktop": {
     "version": "2.4.2",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.2/ZolTool-Desktop.exe",
-    "sha256": "fe8815769b786e6efedba5f17da973d6dc95e897f651c1cb98f7e937253ddcd5",
+    "sha256": "3619ac02e1c098c1c73c8d722e22034c7f62266431a1ede9a0efc918104fae24",
     "changelog_en": "ZolTool Desktop v2.4.2: Full live recording for clicks, drags (DRAG), exact Arabic/English typing (layout-aware Win32 ToUnicodeEx + GetGUIThreadInfo, Backspace trimming, non-focus-stealing toolbar), and shortcuts (Ctrl+C -> Copy, Ctrl+V -> Paste Last Copied). Exact paced Unicode playback with surrogate pairs and stray-modifier release (never alters keyboard layout effect or clipboard). Native Win32 CF_UNICODETEXT clipboard with retries, clipboard sequence-number polling, hardware scan-code staggered hotkeys, and automatic clipboard restore after fixed-text paste. Explicit \"Paste Last Copied (Clipboard · Ctrl+V)\" option, multiline exact-text box, DRAG end coordinates, and inline Record Live button inside the Macro Editor.",
     "changelog_ar": "تطبيق ويندوز ZolTool v2.4.2: تسجيل مباشر كامل للضغطات والسحب لتحديد النص (DRAG) والكتابة المطابقة بالعربية والإنجليزية (ToUnicodeEx حسب لغة النافذة النشطة مع دعم Backspace وشريط لا يسرق التركيز) والاختصارات (Ctrl+C للنسخ وCtrl+V للصق آخر ما تم نسخه). تشغيل كتابة مطابق تماماً عبر Unicode مع تحرير المفاتيح العالقة ودون المساس بالحافظة. نسخ ولصق عبر CF_UNICODETEXT الأصلي مع إعادة المحاولة وتتبع رقم تسلسل الحافظة وأكواد مسح عتادية للاختصارات واستعادة الحافظة تلقائياً بعد لصق نص ثابت. خيار صريح «لصق آخر ما تم نسخه (من الحافظة)» وحقل نص متعدد الأسطر وزر تسجيل مباشر داخل محرر الماكرو."
   },
   "android": {
     "version": "2.4.2",
-    "version_code": 15,
+    "version_code": 16,
     "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.2/zoltool.apk",
-    "sha256": "5f97e8e17fac17a366085acb4b91a7874cbb6a1c9ca49ce2d5b857fc08246b70",
+    "sha256": "e8cfdc1af19ec6969556a306938ea0ee2027de1febccfdb58cda66adcc17be21",
     "changelog_en": "ZolTool Android v2.4.2: Adds explicit \"Paste Last Copied (Clipboard · Ctrl+V)\" and DRAG step support in the Macro Editor with no-suggestions exact-text input, contextual hints, and safe picking-index tracking on step edit. Fixes Bluetooth copy handling to preserve full copied text (not just embedded digits) and syncs copied laptop text to the Android clipboard; updates quick Copy button label. Adds Type Exact Text, Paste Last Copied (Clipboard), and Copy Selected Text to Smart Automation (Pro) gestures via AccessibilityService plus quick Copy/Paste chips on the floating gesture recorder bar.",
     "changelog_ar": "تطبيق أندرويد ZolTool v2.4.2: إضافة خيار صريح «لصق آخر ما تم نسخه (من الحافظة · Ctrl+V)» ودعم خطوات السحب (DRAG) داخل محرر الماكرو مع إيقاف التصحيح التلقائي للحفاظ على دقة النص، وتلميحات توضيحية، وحماية مؤشر التحديد عند تعديل الخطوات. إصلاح استقبال النص المنسوخ من اللابتوب لحفظ النص كاملاً ومزامنته مع حافظة الهاتف. إضافة خطوات كتابة نص مطابق تماماً، لصق آخر ما تم نسخه (من الحافظة)، ونسخ النص المحدد إلى الأتمتة الذكية (Pro) عبر خدمة إمكانية الوصول مع أزرار نسخ/لصق سريعة على شريط تسجيل الإيماءات العائم."
   }
