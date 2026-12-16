@@ -252,6 +252,91 @@ jobs:
           }
           Get-Item $exePath | Select-Object Name, Length
 
+      - name: Live-test apply_update.bat PID wait, swap & rollback (Windows)
+        shell: pwsh
+        run: |
+          @'
+          import pathlib, subprocess, sys, tempfile, time
+          sys.path.insert(0, "desktop-app")
+          import updater
+
+          with tempfile.TemporaryDirectory() as td:
+              root = pathlib.Path(td)
+              stage = root / "updates"
+              stage.mkdir()
+              target = root / "ZolTool-Desktop.exe"
+              staged = stage / updater.STAGED_EXE_NAME
+              target.write_bytes(b"MZ-old-v2.1.0")
+              staged.write_bytes(b"MZ-new-v2.2.0-payload")
+
+              # Simulate PyInstaller parent bootloader + child interpreter PIDs.
+              p_child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(2.2)"])
+              p_parent = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(2.6)"])
+
+              bat = updater.create_swap_batch_script(
+                  staged,
+                  target,
+                  pid=p_child.pid,
+                  extra_pids=[p_parent.pid],
+                  script_path=stage / updater.SWAP_SCRIPT_NAME,
+                  version="2.2.0",
+                  relaunch=False,
+              )
+              flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+              subprocess.Popen(
+                  ["cmd.exe", "/c", str(bat)],
+                  cwd=str(stage),
+                  stdin=subprocess.DEVNULL,
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+                  creationflags=flags,
+                  close_fds=True,
+              )
+
+              # Must still be v1 while both PIDs are alive (proves sleep works without console stdin).
+              time.sleep(0.8)
+              assert target.read_bytes() == b"MZ-old-v2.1.0", "Swapped prematurely before PIDs exited!"
+
+              p_child.wait(timeout=10)
+              p_parent.wait(timeout=10)
+
+              deadline = time.monotonic() + 20.0
+              while time.monotonic() < deadline:
+                  if target.read_bytes() == b"MZ-new-v2.2.0-payload" and not bat.exists():
+                      break
+                  time.sleep(0.25)
+
+              assert target.read_bytes() == b"MZ-new-v2.2.0-payload", f"Swap did not complete! Log:\n{(stage / updater.UPDATE_LOG_NAME).read_text(errors='replace') if (stage / updater.UPDATE_LOG_NAME).exists() else 'no log'}"
+              assert not (root / "ZolTool-Desktop.exe.bak").exists(), "Stale .bak left behind"
+              assert updater.consume_last_update_error(stage) == "", "Unexpected error marker"
+              assert updater.consume_last_update_success(stage) == "2.2.0", "Missing success marker"
+              assert not bat.exists(), "apply_update.bat did not self-delete"
+              assert (stage / updater.UPDATE_LOG_NAME).is_file(), "update.log was not created"
+
+              # Rollback / missing-source error path keeps original target intact and records error marker.
+              bat_fail = updater.create_swap_batch_script(
+                  stage / "missing-update.exe",
+                  target,
+                  pid=999999,
+                  script_path=stage / "apply_fail.bat",
+                  version="2.2.1",
+                  relaunch=False,
+              )
+              subprocess.run(
+                  ["cmd.exe", "/c", str(bat_fail)],
+                  cwd=str(stage),
+                  stdin=subprocess.DEVNULL,
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+                  creationflags=flags,
+                  timeout=15,
+              )
+              assert target.read_bytes() == b"MZ-new-v2.2.0-payload", "Original EXE corrupted on failure!"
+              err_msg = updater.consume_last_update_error(stage)
+              assert "Could not replace" in err_msg, f"Expected rollback error marker, got: {err_msg!r}"
+              print("Windows live apply_update.bat PID-wait, swap, and rollback tests PASSED.")
+          '@ | python -
+
       - name: Compute Desktop EXE SHA-256
         id: checksum
         shell: pwsh
@@ -315,8 +400,8 @@ jobs:
             echo "signed_with=ota-persistent" >> "$GITHUB_OUTPUT"
             echo "KEYSTORE_BASE64 not set; using persistent project OTA keystore (android-app/keystore/zoltool-ota.jks) for consistent in-place updates."
           else
-            echo "::warning::No signing keystore found; falling back to ephemeral debug keystore."
-            echo "signed_with=debug-fallback" >> "$GITHUB_OUTPUT"
+            echo "::error::No persistent signing keystore found (android-app/keystore/zoltool-ota.jks and KEYSTORE_BASE64 are both missing). Refusing to publish an ephemeral debug-signed APK that breaks in-place OTA updates."
+            exit 1
           fi
 
       - name: Build Android Release APK

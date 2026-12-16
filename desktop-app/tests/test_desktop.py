@@ -58,12 +58,19 @@ from screen_automator import (  # noqa: E402
 )
 import updater as updater_mod  # noqa: E402
 from updater import (  # noqa: E402
+    LAST_ERROR_NAME,
+    LAST_SUCCESS_NAME,
     STAGED_EXE_NAME,
     SWAP_SCRIPT_NAME,
+    UpdateCancelledError,
     UpdateInfo,
+    apply_update_and_restart,
+    can_write_target_exe,
     cleanup_stale_updates,
     compare_semver,
     compute_file_sha256,
+    consume_last_update_error,
+    consume_last_update_success,
     create_swap_batch_script,
     default_updates_dir,
     download_update,
@@ -737,3 +744,116 @@ def test_i18n_en_ar_key_parity() -> None:
     assert tr("app_title", "ar") != ""
     assert tr("chk_show_macro_hud", "en") == "Show on-screen macro progress"
     assert tr("chk_show_macro_hud", "ar") == "إظهار شريط تقدم الماكرو على الشاشة"
+
+
+def test_updater_validation_cancel_and_markers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    class ChunkResponse:
+        def __init__(self, chunks: List[bytes], content_length: int) -> None:
+            self._chunks = list(chunks)
+            self.headers = {"Content-Length": str(content_length)}
+
+        def read(self, _size: int = -1) -> bytes:
+            return self._chunks.pop(0) if self._chunks else b""
+
+        def __enter__(self) -> "ChunkResponse":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    stage = tmp_path / "stage"
+    url = "https://github.com/azmifatahi/Figma/releases/download/v2.2.0/ZolTool-Desktop.exe"
+
+    # Reject HTML/captive-portal payload without MZ header when URL ends with .exe.
+    html = b"<html><body>Blocked</body></html>"
+    monkeypatch.setattr(updater_mod.urllib.request, "urlopen", lambda req, timeout=30.0: ChunkResponse([html], len(html)))
+    with pytest.raises(ValueError, match="valid Windows executable"):
+        download_update(UpdateInfo(version="2.2.0", exe_url=url), dest_dir=stage)
+    assert not (stage / f"{STAGED_EXE_NAME}.part").exists()
+
+    # Reject truncated download when Content-Length doesn't match.
+    monkeypatch.setattr(updater_mod.urllib.request, "urlopen", lambda req, timeout=30.0: ChunkResponse([b"MZ-short"], 999))
+    with pytest.raises(ValueError, match="Incomplete download"):
+        download_update(UpdateInfo(version="2.2.0", exe_url=url), dest_dir=stage)
+    assert not (stage / f"{STAGED_EXE_NAME}.part").exists()
+
+    # Cancel event aborts download cleanly and removes .part file.
+    cancel = threading.Event()
+    stages: List[str] = []
+
+    def _on_prog(done: int, _total: int) -> None:
+        if done > 0:
+            cancel.set()
+
+    monkeypatch.setattr(
+        updater_mod.urllib.request,
+        "urlopen",
+        lambda req, timeout=30.0: ChunkResponse([b"MZ-part1", b"part2"], 13),
+    )
+    with pytest.raises(UpdateCancelledError):
+        download_update(
+            UpdateInfo(version="2.2.0", exe_url=url),
+            dest_dir=stage,
+            on_progress=_on_prog,
+            cancel_event=cancel,
+            on_stage=stages.append,
+        )
+    assert stages == ["downloading"]
+    assert not (stage / f"{STAGED_EXE_NAME}.part").exists()
+
+    # Multi-PID wait script (child + PyInstaller parent bootloader), non-interactive sleep, and markers.
+    src = stage / STAGED_EXE_NAME
+    src.write_bytes(b"MZ-v2.2.0")
+    target = tmp_path / "app" / "ZolTool-Desktop.exe"
+    target.parent.mkdir()
+    target.write_bytes(b"MZ-v2.1.0")
+    ok_write, _ = can_write_target_exe(target)
+    assert ok_write is True
+
+    bat = create_swap_batch_script(
+        src,
+        target,
+        pid=1111,
+        extra_pids=[2222, 1111],
+        script_path=stage / SWAP_SCRIPT_NAME,
+        version="2.2.0",
+        relaunch=True,
+    )
+    txt = bat.read_text(encoding="utf-8")
+    assert txt.count("PID eq 1111") == 1
+    assert txt.count("PID eq 2222") == 1
+    assert "call :sleep_1s" in txt
+    assert "Start-Sleep -Milliseconds" in txt
+    assert "DSTSIZE" in txt
+    assert 'cd /d "%DSTDIR%"' in txt
+
+    # apply_update_and_restart on win32 uses CREATE_NO_WINDOW without mutually exclusive DETACHED_PROCESS.
+    captured: Dict[str, Any] = {}
+
+    def _fake_popen(cmd: List[str], **kwargs: Any) -> object:
+        captured["cmd"] = cmd
+        captured["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setattr(updater_mod.sys, "platform", "win32")
+    monkeypatch.setattr(updater_mod.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    monkeypatch.setattr(updater_mod.subprocess, "DETACHED_PROCESS", 0x00000008, raising=False)
+    monkeypatch.setattr(updater_mod.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200, raising=False)
+    monkeypatch.setattr(updater_mod.subprocess, "Popen", _fake_popen)
+    assert apply_update_and_restart(src, target_exe=target, version="2.2.0") is True
+    flags = captured["kwargs"]["creationflags"]
+    assert flags & 0x08000000  # CREATE_NO_WINDOW
+    assert flags & 0x00000200  # CREATE_NEW_PROCESS_GROUP
+    assert not (flags & 0x00000008)  # must NOT combine with DETACHED_PROCESS
+    assert captured["kwargs"]["stdin"] is updater_mod.subprocess.DEVNULL
+
+    # Error/success marker helpers consume once.
+    (stage / LAST_ERROR_NAME).write_text("Rollback occurred", encoding="utf-8")
+    (stage / LAST_SUCCESS_NAME).write_text("2.2.0\n", encoding="utf-8")
+    assert consume_last_update_error(stage) == "Rollback occurred"
+    assert consume_last_update_error(stage) == ""
+    assert consume_last_update_success(stage) == "2.2.0"
+    assert consume_last_update_success(stage) == ""
+

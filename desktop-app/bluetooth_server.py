@@ -541,7 +541,7 @@ class BluetoothServer:
             self._thread = threading.Thread(target=self._run_loop, name="zoltool-bt-server", daemon=True)
             self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, timeout: float = 2.5) -> None:
         self._stop_event.set()
         self._close_active_session()
         sock = None
@@ -556,7 +556,7 @@ class BluetoothServer:
         self._sdp.unregister()
         thread = self._thread
         if thread is not None and thread.is_alive() and thread is not threading.current_thread():
-            thread.join(timeout=2.5)
+            thread.join(timeout=max(0.0, float(timeout)))
         self._thread = None
         self._set_status(ServerStatus(state="stopped"))
 

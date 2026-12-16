@@ -1,4 +1,4 @@
-# ZolTool v2.1.0 — Bluetooth Desktop Control & Macro Hub
+# ZolTool v2.2.0 — Bluetooth Desktop Control & Macro Hub
 
 **Zero-network, firewall-friendly Android ↔ Windows remote control & macro automation over Bluetooth Classic SPP/RFCOMM.**
 
@@ -10,7 +10,7 @@
 
 ### Overview
 
-**ZolTool v2.1.0** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
+**ZolTool v2.2.0** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
 
 - **Zero TCP/UDP sockets:** No `127.0.0.1` or `0.0.0.0` listeners, no local HTTP/WebSocket servers, no Wi-Fi/Hotspot requirement, and no browser extension needed.
 - **Standalone Windows Desktop App (`ZolTool-Desktop.exe`):** Single-file Python 3.11 + PySide6 executable that communicates directly with your Android phone over **Bluetooth Classic SPP/RFCOMM** (UUID `00001101-0000-1000-8000-00805F9B34FB`), with an automatic **Bluetooth COM port** fallback.
@@ -76,8 +76,8 @@ During execution, macros run **silently in the background** on Windows by defaul
 
 ### OTA Updates (Dual, SHA-256 Verified)
 
-- **Windows Desktop:** Click **Check for Updates** to query `updates/version.json` over outbound HTTPS. Downloads `ZolTool-Desktop-new.exe` to `%LOCALAPPDATA%\ZolTool\updates\`, verifies its **SHA-256** digest, and runs a detached `apply_update.bat` helper that waits for the running PID to exit, swaps the binary atomically (with `.bak` backup/rollback and retry handling for AV file locks), and relaunches while keeping `%APPDATA%\ZolTool\macros.json` and `config.json` intact.
-- **Android:** Click **Check for Updates** to clear any stale cached APK, download `zoltool.apk` via `DownloadManager`, verify its **SHA-256** digest, and launch the system installer via `FileProvider` while preserving `SharedPreferences` and saved macros. GitHub Actions signs releases with `KEYSTORE_BASE64` secrets when configured, or falls back to the persistent project keystore (`android-app/keystore/zoltool-ota.jks`, SHA-256 `41:5F:60:DC:94:07:14:C9:B5:AA:0D:FD:04:58:E1:59:AD:F8:C4:B8:48:EB:B5:83:8C:3C:5D:EE:10:2D:B6:1B`) so every release from `v2.1.0` onward installs in-place without uninstalling. *(Upgrading from `v2.0.0` → `v2.1.0` requires a one-time reinstall because `v2.0.0` was signed with an ephemeral runner debug keystore; sync your macros to `ZolTool Desktop` first to restore them automatically.)*
+- **Windows Desktop:** Displays a clear top **Update Now** banner and dialog when `updates/version.json` publishes a newer release. Uses a themed, non-blocking progress dialog with **Cancel** support (throttled signals, no frozen white/black frame), downloads `ZolTool-Desktop-new.exe` to `%LOCALAPPDATA%\ZolTool\updates\`, validates `Content-Length`, `MZ` header, and **SHA-256**, checks folder write permissions before closing, and spawns a hidden `apply_update.bat` (`CREATE_NO_WINDOW`) that waits for both PyInstaller parent bootloader and child Python PIDs using a console-free sleep, swaps atomically with `.bak` rollback + retry logging (`update.log`), and relaunches cleanly while keeping `%APPDATA%\ZolTool\macros.json` and `config.json` intact.
+- **Android:** Displays a clear top **Update Now** banner and dialog with a live progress bar and **Cancel** support. Downloads `zoltool.apk` directly via HTTPS `OkHttp` into private internal storage (`files/updates/`), validates `Content-Length`, ZIP header, **SHA-256**, package name, `versionCode`, and signing certificate before installing, then runs Android's `PackageInstaller` session API with explicit Android 14-safe callbacks, background tap-to-install notifications, and automatic `FileProvider` fallback while preserving `SharedPreferences` and saved macros. GitHub Actions signs releases with `KEYSTORE_BASE64` secrets when configured, or falls back to the persistent project keystore (`android-app/keystore/zoltool-ota.jks`, SHA-256 `41:5F:60:DC:94:07:14:C9:B5:AA:0D:FD:04:58:E1:59:AD:F8:C4:B8:48:EB:B5:83:8C:3C:5D:EE:10:2D:B6:1B`) — and fails instead of emitting an ephemeral debug-signed APK — so every release from `v2.1.0` onward installs in-place without uninstalling. *(Upgrading from `v1.1.0`/`v2.0.0` → `v2.1.0+` requires a one-time reinstall because older CI builds used ephemeral debug keystores; sync your macros to `ZolTool Desktop` first to restore them automatically.)*
 
 ### Building & Testing from Source
 
@@ -93,7 +93,7 @@ python -m PyInstaller --noconfirm --clean build_exe.spec
 #### Android App
 ```bash
 cd android-app
-gradle assembleRelease -PversionCode=5 -PversionName=2.1.0
+gradle assembleRelease -PversionCode=7 -PversionName=2.2.0
 # Output: android-app/app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -105,7 +105,7 @@ gradle assembleRelease -PversionCode=5 -PversionName=2.1.0
 
 ### نظرة عامة
 
-يمثّل **ZolTool v2.1.0** إعادة بناء معمارية كاملة مصممة للعمل بسلاسة على أجهزة ويندوز المؤسسية المقيدة (بما في ذلك جدران الحماية الصارمة مثل **Symantec Endpoint Protection**):
+يمثّل **ZolTool v2.2.0** إعادة بناء معمارية كاملة مصممة للعمل بسلاسة على أجهزة ويندوز المؤسسية المقيدة (بما في ذلك جدران الحماية الصارمة مثل **Symantec Endpoint Protection**):
 
 - **بدون أي منافذ TCP/UDP:** لا يتم فتح `127.0.0.1` أو `0.0.0.0`، ولا خوادم HTTP/WebSocket محلية، ولا حاجة لشبكة Wi-Fi أو نقطة اتصال (Hotspot)، ولا حاجة لإضافة متصفح كروم.
 - **تطبيق ويندوز مستقل (`ZolTool-Desktop.exe`):** ملف تنفيذي واحد مبني بـ Python 3.11 و PySide6 يتصل مباشرة بهاتف أندرويد عبر **بلوتوث كلاسيك SPP/RFCOMM** (المعرّف `00001101-0000-1000-8000-00805F9B34FB`) مع بديل تلقائي عبر **منفذ Bluetooth COM**.
@@ -141,7 +141,7 @@ gradle assembleRelease -PversionCode=5 -PversionName=2.1.0
 
 ### التحديثات التلقائية (OTA) الموثّقة بـ SHA-256
 
-- **تطبيق ويندوز:** يتحقق من `updates/version.json` عبر HTTPS صادر فقط، يحمّل `ZolTool-Desktop-new.exe` إلى `%LOCALAPPDATA%\ZolTool\updates\`، يتحقق من بصمة **SHA-256**، ويشغّل `apply_update.bat` لاستبدال الملف ذرياً (مع نسخة `.bak` واسترجاع تلقائي عند القفل) وإعادة التشغيل مع الحفاظ الكامل على `macros.json` و `config.json`.
-- **تطبيق أندرويد:** يحذف ملفات APK القديمة تلقائياً، يحمّل `zoltool.apk` عبر `DownloadManager`، يتحقق من بصمة **SHA-256**، ويفتح المثبّت عبر `FileProvider` مع الحفاظ على `SharedPreferences` وجميع الماكرو المحفوظة. تُوقَّع جميع الإصدارات بشهادة ثابتة (`KEYSTORE_BASE64` أو `android-app/keystore/zoltool-ota.jks`) لتثبيت التحديثات من `v2.1.0` فصاعداً فوق التطبيق مباشرة بدون حذف *(الترقية من `v2.0.0` إلى `v2.1.0` فقط تتطلب إعادة تثبيت لمرة واحدة؛ زامن الماكرو مع تطبيق ويندوز أولاً لاستعادتها تلقائياً)*.
+- **تطبيق ويندوز:** يعرض شريط «تحديث الآن» علوياً وواضحاً عند توفر إصدار جديد في `updates/version.json`. يستخدم نافذة تقدم مصممة غير مجمدة مع زر **إلغاء** (بدون شاشة بيضاء أو سوداء)، يحمّل `ZolTool-Desktop-new.exe` إلى `%LOCALAPPDATA%\ZolTool\updates\`، يتحقق من الحجم وترويسة `MZ` وبصمة **SHA-256** وصلاحيات الكتابة في المجلد قبل الإغلاق، ثم يشغّل `apply_update.bat` بشكل مخفي (`CREATE_NO_WINDOW`) لينتظر إغلاق عمليتَي PyInstaller (الأب والابن) معاً، ويستبدل الملف ذرياً (مع نسخة `.bak` واسترجاع تلقائي وسجل `update.log` ورسالة خطأ واضحة عند الفشل) مع الحفاظ الكامل على `macros.json` و `config.json`.
+- **تطبيق أندرويد:** يعرض شريط «تحديث الآن» علوياً مع شريط تقدم حي وزر **إلغاء**، يحمّل `zoltool.apk` مباشرة عبر `OkHttp` إلى الذاكرة الداخلية (`files/updates/`)، يتحقق من الحجم وترويسة ZIP وبصمة **SHA-256** واسم الحزمة ورقم البناء وشهادة التوقيع قبل التثبيت، ثم يثبّت عبر واجهة `PackageInstaller` الرسمية (مع إشعارات آمنة على أندرويد 10–14 ومسار بديل عبر `FileProvider`) مع الحفاظ على `SharedPreferences` وجميع الماكرو المحفوظة. تُوقَّع جميع الإصدارات بشهادة ثابتة (`KEYSTORE_BASE64` أو `android-app/keystore/zoltool-ota.jks`) لتثبيت التحديثات من `v2.1.0` فصاعداً فوق التطبيق مباشرة بدون حذف *(الترقية من `v1.1.0`/`v2.0.0` إلى `v2.1.0+` فقط تتطلب إعادة تثبيت لمرة واحدة؛ زامن الماكرو مع تطبيق ويندوز أولاً لاستعادتها تلقائياً)*.
 
 </div>
