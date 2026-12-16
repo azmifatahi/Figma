@@ -1,7 +1,7 @@
 {
   "version": "2.3.0",
-  "version_code": 9,
-  "released_at": "2026-12-16T01:00:00Z",
+  "version_code": 10,
+  "released_at": "2026-12-16T01:06:00Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.3.0/zoltool.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.3.0",
@@ -12,16 +12,16 @@
   "desktop": {
     "version": "2.3.0",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.3.0/ZolTool-Desktop.exe",
-    "sha256": "",
+    "sha256": "75ab53ff66fe2e25cb39740dda389d8c45f9c48033fe17260062e393d316c7ac",
     "changelog_en": "ZolTool Desktop v2.3.0: Redesigned and balanced UI with Qt Fusion theme, rounded top header bar, dedicated Exit App button (exits completely without minimizing to tray), aligned sidebar/cards with zero horizontal overflow, live phone-shortening preview hint, macro count badge, equal-width 3-button macro toolbar, monospace activity log with Clear button, and improved RTL Arabic alignment. Phone number normalization now removes the country code and leading zero (e.g. 249913014126 -> 913014126). Smoother mouse tracking with sub-pixel remainder accumulation and a reusable Win32 SendInput buffer.",
     "changelog_ar": "تطبيق ويندوز ZolTool v2.3.0: إعادة تنسيق وتجميل شامل للواجهة بنمط Fusion، شريط علوي أنيق، زر «إغلاق التطبيق» كامل ومباشر (ينهي البرنامج تماماً دون تصغيره لشريط المهام)، قائمة جانبية متوازنة بدون تمرير أفقي مزعج، مثال حي لتنسيق اختصار الرقم، شارة عدد الماكرو، شريط أزرار ماكرو متساوي العرض، سجل نشاط بخط واضح مع زر «مسح»، ودعم أدق لمحاذاة العربية (RTL). تعديل اختصار الأرقام لحذف رمز الدولة والصفر البادئ معاً (مثال: 249913014126 ← 913014126). تحسين سلاسة حركة الماوس عبر حفظ كسور البكسل وإعادة استخدام مصفوفة SendInput في ويندوز."
   },
   "android": {
     "version": "2.3.0",
-    "version_code": 9,
+    "version_code": 10,
     "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.3.0/zoltool.apk",
-    "sha256": "",
+    "sha256": "944487aba8d73dd16af11cd93231940fea42235a944f1a6bf2bffd8d291099f7",
     "changelog_en": "ZolTool Android v2.3.0: Much smoother virtual mouse/touchpad (~100 Hz pacing with instant first-move dispatch, historical MotionEvent sampling, active pointer tracking, DPI-normalized velocity-adaptive acceleration, speed-aware smoothing, cached sensitivity, and lock-free MOUSE_MOVE/SCROLL packet coalescing over Bluetooth SPP). Added full Exit App option (power icon in the header + bottom Exit App button) that cleanly stops the floating overlay service and disconnects Bluetooth. Polished UI with a framed top header, refined dark/light colors, connection status pill, rounded macro accent bars, and a wider/taller floating touchpad (264dp panel, 108dp pad). Signed with the same persistent OTA keystore for seamless in-place upgrade.",
     "changelog_ar": "تطبيق أندرويد ZolTool v2.3.0: ترقية كبيرة في سلاسة ماوس ولوحة اللمس (معدل ~100Hz مع إرسال فوري لأول حركة، قراءة جميع عينات اللمس التاريخية، تتبع الإصبع النشط، تسارع متكيف مع السرعة، تنعيم ذكي، تخزين مؤقت للحساسية، ودمج حزم الحركة والتمرير عبر البلوتوث لمنع أي تأخر أو تقطّع). إضافة خيار «إغلاق التطبيق» بالكامل (أيقونة إغلاق في الشريط العلوي + زر في أسفل الصفحة) لإيقاف اللوحة العائمة وفصل البلوتوث فوراً. تحسين تصميم الواجهة بشريط علوي مؤطر، ألوان داكنة وفاتحة مصقولة، كبسولة حالة اتصال، شرائط ماكرو بحواف دائرية، ولوحة لمس عائمة أوسع وأطول (عرض 264dp وارتفاع 108dp). موقّع بنفس مفتاح OTA الدائم للتحديث المباشر بدون حذف."
   }
