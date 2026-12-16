@@ -19,6 +19,17 @@ _APP_DIR = Path(__file__).resolve().parent
 if str(_APP_DIR) not in sys.path:
     sys.path.insert(0, str(_APP_DIR))
 
+from backup_manager import (
+    MAX_BACKUPS,
+    BackupManager,
+    BackupPreview,
+    BackupValidationError,
+    REASON_AUTO_CHANGE_3D,
+    REASON_AUTO_MONTHLY_30D,
+    REASON_EXPORT,
+    REASON_MANUAL,
+    REASON_PRE_IMPORT_SAFETY,
+)
 from bluetooth_server import BluetoothServer, BluetoothSession, ServerStatus, list_bluetooth_com_ports
 from i18n import combine_delay_ms, format_duration, is_rtl, split_delay_ms, tr
 from macro_recorder import (
@@ -438,6 +449,28 @@ def build_stylesheet(theme: str) -> str:
         background-color: {primary};
         color: #FFFFFF;
     }}
+    QListWidget {{
+        background-color: {surface_alt};
+        color: {text};
+        border: 1px solid {border};
+        border-radius: 10px;
+        padding: 4px;
+        outline: 0;
+    }}
+    QListWidget::item {{
+        padding: 8px 10px;
+        border-radius: 6px;
+        margin: 1px 0;
+    }}
+    QListWidget::item:selected {{
+        background-color: {primary};
+        color: #FFFFFF;
+    }}
+    QRadioButton {{
+        color: {text};
+        spacing: 8px;
+        font-size: 12.5px;
+    }}
     """
 
 
@@ -450,17 +483,21 @@ def run_gui() -> int:
         QComboBox,
         QDialog,
         QDoubleSpinBox,
+        QFileDialog,
         QFrame,
         QGridLayout,
         QHBoxLayout,
         QLabel,
         QLineEdit,
+        QListWidget,
+        QListWidgetItem,
         QMainWindow,
         QMenu,
         QMessageBox,
         QPlainTextEdit,
         QProgressBar,
         QPushButton,
+        QRadioButton,
         QScrollArea,
         QSizePolicy,
         QSpinBox,
@@ -483,6 +520,7 @@ def run_gui() -> int:
         update_progress = Signal(object, object)  # Python ints (bytes done, total)
         update_stage = Signal(str)  # downloading | verifying
         update_downloaded = Signal(object, str, bool)  # Path|None, error, cancelled
+        backup_auto_done = Signal(str)  # filename
         log_line = Signal(str)
 
     class UpdateProgressDialog(QDialog):
@@ -1059,6 +1097,7 @@ def run_gui() -> int:
             super().__init__()
             self._app = app
             self._storage = MacroStorage()
+            self._backup_mgr = BackupManager(self._storage, app_version=APP_VERSION)
             self._config: DesktopConfig = self._storage.load_config()
             self._macros: List[CustomMacro] = self._storage.load_macros()
             self._bridge = MainBridge()
@@ -1113,10 +1152,15 @@ def run_gui() -> int:
 
             self._bt_server.start()
 
-            # Defer post-startup update hooks so the main window paints cleanly first.
+            # Defer post-startup update & smart-backup hooks so the main window paints cleanly first.
             QTimer.singleShot(500, self._check_previous_update_result)
             if self._config.check_updates_on_start:
                 QTimer.singleShot(1400, lambda: self._start_update_check(silent=True))
+            QTimer.singleShot(2800, self._trigger_auto_backup_check)
+            self._backup_timer = QTimer(self)
+            self._backup_timer.setInterval(6 * 60 * 60 * 1000)  # Check every 6 hours
+            self._backup_timer.timeout.connect(self._trigger_auto_backup_check)
+            self._backup_timer.start()
 
         @property
         def _lang(self) -> str:
@@ -1142,6 +1186,7 @@ def run_gui() -> int:
             self._bridge.update_progress.connect(self._on_update_progress)
             self._bridge.update_stage.connect(self._on_update_stage)
             self._bridge.update_downloaded.connect(self._on_update_downloaded)
+            self._bridge.backup_auto_done.connect(self._on_backup_auto_done)
             self._bridge.log_line.connect(self._append_log)
 
         def _build_ui(self) -> None:
@@ -1428,6 +1473,43 @@ def run_gui() -> int:
             set_lay.addWidget(self.chk_show_hud)
             left_col.addWidget(set_card)
 
+            # Backup & JSON Card
+            bkp_card = QFrame()
+            bkp_card.setObjectName("Card")
+            bkp_lay = QVBoxLayout(bkp_card)
+            bkp_lay.setContentsMargins(16, 14, 16, 14)
+            bkp_lay.setSpacing(8)
+            self.lbl_sec_backup = QLabel()
+            self.lbl_sec_backup.setObjectName("SectionTitle")
+            self.lbl_backup_status = QLabel()
+            self.lbl_backup_status.setObjectName("Muted")
+            self.lbl_backup_status.setWordWrap(True)
+            bkp_lay.addWidget(self.lbl_sec_backup)
+            bkp_lay.addWidget(self.lbl_backup_status)
+
+            bkp_row = QHBoxLayout()
+            bkp_row.setSpacing(8)
+            self.btn_backup_now = QPushButton()
+            self.btn_backup_now.setObjectName("SmallBtn")
+            self.btn_backup_now.setFixedHeight(34)
+            self.btn_backup_now.setCursor(hand)
+            self.btn_backup_now.clicked.connect(self._backup_now)
+            self.btn_export_json = QPushButton()
+            self.btn_export_json.setObjectName("SmallBtn")
+            self.btn_export_json.setFixedHeight(34)
+            self.btn_export_json.setCursor(hand)
+            self.btn_export_json.clicked.connect(self._export_backup_json)
+            bkp_row.addWidget(self.btn_backup_now, 1)
+            bkp_row.addWidget(self.btn_export_json, 1)
+            bkp_lay.addLayout(bkp_row)
+
+            self.btn_restore_import = QPushButton()
+            self.btn_restore_import.setFixedHeight(34)
+            self.btn_restore_import.setCursor(hand)
+            self.btn_restore_import.clicked.connect(self._open_backup_manager)
+            bkp_lay.addWidget(self.btn_restore_import)
+            left_col.addWidget(bkp_card)
+
             # Updates Card
             upd_card = QFrame()
             upd_card.setObjectName("Card")
@@ -1640,6 +1722,8 @@ def run_gui() -> int:
             self._force_quit = True
             if self._update_cancel_event is not None:
                 self._update_cancel_event.set()
+            if hasattr(self, "_backup_timer") and self._backup_timer is not None:
+                self._backup_timer.stop()
             self._automator.stop_macro()
             self._cleanup_recorders()
             self._hud_ctrl.hide()
@@ -1723,6 +1807,13 @@ def run_gui() -> int:
             self.lbl_normalize_hint.setText(tr("chk_normalize_hint", lang, cc=self._config.country_code or "249"))
             self.chk_tray.setText(tr("chk_minimize_tray", lang))
             self.chk_show_hud.setText(tr("chk_show_macro_hud", lang))
+
+            self.lbl_sec_backup.setText(tr("section_backup", lang))
+            self.btn_backup_now.setText(tr("btn_backup_now", lang))
+            self.btn_export_json.setText(tr("btn_export_json", lang))
+            self.btn_restore_import.setText(tr("btn_restore_import", lang))
+            self.lbl_backup_status.setToolTip(tr("backup_folder_tip", lang, path=str(self._backup_mgr.backup_dir)))
+            self._refresh_backup_status()
 
             self.lbl_sec_updates.setText(tr("section_updates", lang))
             self.lbl_version.setText(tr("version_label", lang, version=APP_VERSION))
@@ -2556,6 +2647,301 @@ def run_gui() -> int:
 
             threading.Thread(target=_worker, name="zoltool-updater", daemon=True).start()
 
+        # --- Smart Backup & JSON Export/Import ---
+        def _backup_reason_label(self, reason: str) -> str:
+            key_map = {
+                REASON_MANUAL: "backup_reason_manual",
+                REASON_AUTO_CHANGE_3D: "backup_reason_auto_change_3d",
+                REASON_AUTO_MONTHLY_30D: "backup_reason_auto_monthly_30d",
+                REASON_PRE_IMPORT_SAFETY: "backup_reason_pre_import_safety",
+                REASON_EXPORT: "backup_reason_export",
+            }
+            return tr(key_map.get(reason, "backup_reason_manual"), self._lang)
+
+        def _refresh_backup_status(self) -> None:
+            entries = self._backup_mgr.list_backups()
+            meta = self._backup_mgr.load_meta()
+            if meta.last_backup_at_ms > 0:
+                dt = datetime.datetime.fromtimestamp(meta.last_backup_at_ms / 1000.0).strftime("%Y-%m-%d %H:%M")
+                reason = self._backup_reason_label(meta.last_backup_reason)
+                self.lbl_backup_status.setText(
+                    tr("backup_status_last", self._lang, date=dt, reason=reason, count=len(entries), max=MAX_BACKUPS)
+                )
+            elif entries:
+                newest = entries[0]
+                dt = datetime.datetime.fromtimestamp(newest.created_at_ms / 1000.0).strftime("%Y-%m-%d %H:%M")
+                reason = self._backup_reason_label(newest.reason)
+                self.lbl_backup_status.setText(
+                    tr("backup_status_last", self._lang, date=dt, reason=reason, count=len(entries), max=MAX_BACKUPS)
+                )
+            else:
+                self.lbl_backup_status.setText(tr("backup_status_none", self._lang))
+
+        def _trigger_auto_backup_check(self) -> None:
+            def _worker() -> None:
+                try:
+                    created = self._backup_mgr.run_auto_backup_if_due()
+                    if created is not None:
+                        self._bridge.backup_auto_done.emit(created.name)
+                except Exception:
+                    pass
+
+            threading.Thread(target=_worker, daemon=True, name="zoltool-auto-backup").start()
+
+        def _on_backup_auto_done(self, filename: str) -> None:
+            self._refresh_backup_status()
+            self._append_log(tr("toast_backup_auto", self._lang, name=filename))
+
+        def _backup_now(self) -> None:
+            try:
+                created = self._backup_mgr.create_backup(reason=REASON_MANUAL)
+                self._refresh_backup_status()
+                msg = tr("toast_backup_created", self._lang, name=created.name)
+                self._append_log(msg)
+                QMessageBox.information(self, tr("section_backup", self._lang), f"{msg}\n{created.parent}")
+            except Exception as exc:
+                QMessageBox.warning(self, tr("section_backup", self._lang), tr("err_backup_failed", self._lang, error=str(exc)))
+
+        def _export_backup_json(self) -> None:
+            stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+            suggested = str(self._backup_mgr.backup_dir / f"zoltool-export-{stamp}.json")
+            try:
+                self._backup_mgr.backup_dir.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                suggested = str(Path.home() / f"zoltool-export-{stamp}.json")
+            dest, _ = QFileDialog.getSaveFileName(
+                self,
+                tr("btn_export_json", self._lang),
+                suggested,
+                tr("file_filter_json", self._lang),
+            )
+            if not dest:
+                return
+            try:
+                out = self._backup_mgr.export_to_file(dest)
+                msg = tr("toast_backup_exported", self._lang, path=str(out))
+                self._append_log(msg)
+                QMessageBox.information(self, tr("section_backup", self._lang), msg)
+            except Exception as exc:
+                QMessageBox.warning(self, tr("section_backup", self._lang), tr("err_backup_failed", self._lang, error=str(exc)))
+
+        def _open_backup_folder(self) -> None:
+            import subprocess
+
+            folder = self._backup_mgr.backup_dir
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                if sys.platform == "win32":
+                    os.startfile(str(folder))  # type: ignore[attr-defined]
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", str(folder)])
+                else:
+                    subprocess.Popen(["xdg-open", str(folder)])
+            except Exception as exc:
+                QMessageBox.warning(self, tr("section_backup", self._lang), tr("err_backup_failed", self._lang, error=str(exc)))
+
+        def _open_backup_manager(self) -> None:
+            lang = self._lang
+            dlg = QDialog(self)
+            dlg.setWindowTitle(tr("dlg_backup_title", lang))
+            dlg.setLayoutDirection(self.layoutDirection())
+            dlg.setMinimumSize(520, 380)
+            lay = QVBoxLayout(dlg)
+            lay.setContentsMargins(16, 16, 16, 16)
+            lay.setSpacing(10)
+
+            lbl_sub = QLabel(tr("dlg_backup_subtitle", lang, path=str(self._backup_mgr.backup_dir), max=MAX_BACKUPS))
+            lbl_sub.setObjectName("Muted")
+            lbl_sub.setWordWrap(True)
+            lay.addWidget(lbl_sub)
+
+            lst = QListWidget()
+            entries = self._backup_mgr.list_backups()
+            for entry in entries:
+                dt = datetime.datetime.fromtimestamp(entry.created_at_ms / 1000.0).strftime("%Y-%m-%d %H:%M:%S")
+                kb = max(1, (entry.size_bytes + 512) // 1024)
+                label = f"{entry.name}  —  {dt}  •  {self._backup_reason_label(entry.reason)}  •  {kb} KB"
+                item = QListWidgetItem(label)
+                item.setData(Qt.ItemDataRole.UserRole, str(entry.path))
+                lst.addItem(item)
+            if not entries:
+                lbl_empty = QLabel(tr("dlg_backup_empty", lang))
+                lbl_empty.setObjectName("Muted")
+                lbl_empty.setWordWrap(True)
+                lay.addWidget(lbl_empty)
+            lay.addWidget(lst, 1)
+
+            btn_row = QHBoxLayout()
+            btn_row.setSpacing(8)
+            btn_folder = QPushButton(tr("btn_open_folder", lang))
+            btn_folder.setObjectName("SmallBtn")
+            btn_folder.setFixedHeight(34)
+            btn_folder.clicked.connect(self._open_backup_folder)
+
+            btn_import = QPushButton(tr("btn_import_file", lang))
+            btn_import.setObjectName("SmallBtn")
+            btn_import.setFixedHeight(34)
+
+            btn_restore = QPushButton(tr("btn_restore_selected", lang))
+            btn_restore.setObjectName("PrimaryBtn")
+            btn_restore.setFixedHeight(34)
+            btn_restore.setEnabled(False)
+
+            btn_close = QPushButton(tr("btn_close", lang))
+            btn_close.setFixedHeight(34)
+            btn_close.clicked.connect(dlg.reject)
+
+            lst.currentRowChanged.connect(lambda row: btn_restore.setEnabled(row >= 0))
+
+            def _do_restore_selected() -> None:
+                cur = lst.currentItem()
+                if cur is None:
+                    return
+                src = Path(str(cur.data(Qt.ItemDataRole.UserRole)))
+                if self._confirm_and_import_backup(src, parent=dlg):
+                    dlg.accept()
+
+            def _do_pick_file() -> None:
+                chosen, _ = QFileDialog.getOpenFileName(
+                    dlg,
+                    tr("btn_import_file", lang),
+                    str(self._backup_mgr.backup_dir if self._backup_mgr.backup_dir.exists() else Path.home()),
+                    tr("file_filter_json", lang),
+                )
+                if chosen and self._confirm_and_import_backup(Path(chosen), parent=dlg):
+                    dlg.accept()
+
+            btn_restore.clicked.connect(_do_restore_selected)
+            lst.itemDoubleClicked.connect(lambda _item: _do_restore_selected())
+            btn_import.clicked.connect(_do_pick_file)
+
+            btn_row.addWidget(btn_folder)
+            btn_row.addWidget(btn_import)
+            btn_row.addStretch(1)
+            btn_row.addWidget(btn_restore)
+            btn_row.addWidget(btn_close)
+            lay.addLayout(btn_row)
+            dlg.exec()
+
+        def _confirm_and_import_backup(self, source: Path, parent: Optional[QWidget] = None) -> bool:
+            lang = self._lang
+            host = parent or self
+            try:
+                _payload, preview = self._backup_mgr.inspect_file(source)
+            except BackupValidationError as exc:
+                QMessageBox.warning(host, tr("dlg_import_title", lang), tr("err_backup_invalid", lang, error=str(exc)))
+                return False
+
+            dlg = QDialog(host)
+            dlg.setWindowTitle(tr("dlg_import_title", lang))
+            dlg.setLayoutDirection(self.layoutDirection())
+            dlg.setMinimumWidth(450)
+            lay = QVBoxLayout(dlg)
+            lay.setContentsMargins(16, 16, 16, 16)
+            lay.setSpacing(10)
+
+            summary_text = tr(
+                "dlg_import_summary",
+                lang,
+                schema=preview.schema_version,
+                platform=preview.platform,
+                app_ver=preview.app_version or "?",
+                created=preview.created_at or source.name,
+                desktop=preview.desktop_macro_count,
+                phone=preview.phone_macro_count,
+                voice=preview.voice_command_count,
+                tasks=preview.scheduled_task_count,
+                d_set=tr("dlg_import_yes" if preview.has_desktop_settings else "dlg_import_no", lang),
+                a_set=tr("dlg_import_yes" if preview.has_android_settings else "dlg_import_no", lang),
+            )
+            lbl_sum = QLabel(summary_text)
+            lbl_sum.setWordWrap(True)
+            lay.addWidget(lbl_sum)
+
+            if preview.checksum_valid is True:
+                lbl_chk = QLabel(tr("dlg_import_checksum_ok", lang))
+                lbl_chk.setStyleSheet("color: #10B981; font-size: 11.5px; font-weight: 600;")
+                lay.addWidget(lbl_chk)
+            elif preview.checksum_valid is False:
+                lbl_chk = QLabel(tr("dlg_import_checksum_warn", lang))
+                lbl_chk.setStyleSheet("color: #F59E0B; font-size: 11.5px; font-weight: 600;")
+                lbl_chk.setWordWrap(True)
+                lay.addWidget(lbl_chk)
+
+            lbl_safe = QLabel(tr("dlg_import_safety_note", lang))
+            lbl_safe.setObjectName("Hint")
+            lbl_safe.setWordWrap(True)
+            lay.addWidget(lbl_safe)
+
+            lbl_mode = QLabel(tr("dlg_import_mode_label", lang))
+            lbl_mode.setStyleSheet("font-weight: 600;")
+            rb_merge = QRadioButton(tr("dlg_import_mode_merge", lang))
+            rb_replace = QRadioButton(tr("dlg_import_mode_replace", lang))
+            rb_merge.setChecked(True)
+            lay.addWidget(lbl_mode)
+            lay.addWidget(rb_merge)
+            lay.addWidget(rb_replace)
+
+            chk_settings = QCheckBox(tr("dlg_import_apply_settings", lang))
+            chk_settings.setChecked(preview.has_desktop_settings)
+            chk_settings.setVisible(preview.has_desktop_settings)
+            lay.addWidget(chk_settings)
+
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            row.addStretch(1)
+            btn_cancel = QPushButton(tr("btn_cancel", lang))
+            btn_cancel.setFixedHeight(34)
+            btn_cancel.clicked.connect(dlg.reject)
+            btn_ok = QPushButton(tr("dlg_import_confirm", lang))
+            btn_ok.setObjectName("PrimaryBtn")
+            btn_ok.setFixedHeight(34)
+            btn_ok.clicked.connect(dlg.accept)
+            row.addWidget(btn_cancel)
+            row.addWidget(btn_ok)
+            lay.addLayout(row)
+
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return False
+
+            mode = "replace" if rb_replace.isChecked() else "merge"
+            try:
+                res = self._backup_mgr.import_from_file(
+                    source,
+                    mode=mode,
+                    apply_settings=chk_settings.isChecked(),
+                )
+            except Exception as exc:
+                QMessageBox.warning(host, tr("dlg_import_title", lang), tr("err_backup_failed", lang, error=str(exc)))
+                return False
+
+            self._macros = res.desktop_macros
+            if res.settings_applied:
+                self._config = res.config
+                self.lbl_pin_digits.setText(self._config.pin)
+                self.edit_pin.setText(self._config.pin)
+                self.edit_cc.setText(self._config.country_code)
+                for chk, val in (
+                    (self.chk_normalize, self._config.normalize_phone),
+                    (self.chk_tray, self._config.minimize_to_tray),
+                    (self.chk_show_hud, self._config.show_macro_hud),
+                ):
+                    chk.blockSignals(True)
+                    chk.setChecked(val)
+                    chk.blockSignals(False)
+                self._hud_ctrl.set_enabled(self._config.show_macro_hud)
+                self._automator.country_code = self._config.country_code
+                self._automator.normalize_phone = self._config.normalize_phone
+                self._apply_theme_and_locale()
+            self._render_macros()
+            self._refresh_backup_status()
+            self._push_macros_to_phone(mode="replace" if mode == "replace" else "merge")
+            mode_label = tr("dlg_import_mode_replace" if mode == "replace" else "dlg_import_mode_merge", self._lang).split("(")[0].strip()
+            msg = tr("toast_backup_imported", self._lang, mode=mode_label, safety=res.safety_backup_path.name)
+            self._append_log(msg)
+            QMessageBox.information(self, tr("section_backup", self._lang), msg)
+            return True
+
         def _on_update_checked(self, silent: bool, info: Optional[UpdateInfo], error: str) -> None:
             self._is_checking_updates = False
             self.btn_check_updates.setEnabled(not self._is_downloading_update)
@@ -2756,6 +3142,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             import pyperclip  # type: ignore  # noqa: F401
             import serial  # type: ignore  # noqa: F401
             import serial.tools.list_ports  # type: ignore  # noqa: F401
+            from backup_manager import BackupManager  # noqa: F401
             from macro_recorder import build_qt_recorder_classes  # noqa: F401
             build_qt_recorder_classes()
             if not resource_path("assets/icon.ico").exists():
