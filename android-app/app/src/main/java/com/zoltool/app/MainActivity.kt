@@ -255,6 +255,16 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         }
     }
 
+    private fun exitAppCompletely() {
+        runCatching { BluetoothBridgeClient.sendStopMacro() }
+        runCatching { UpdateManager.cancelDownload() }
+        runCatching { FloatingOverlayService.stop(this) }
+        runCatching { BluetoothBridgeClient.disconnect() }
+        checkedUpdatesThisSession = false
+        finishAndRemoveTask()
+        finishAffinity()
+    }
+
     private fun setupListeners() {
         findViewById<View>(R.id.btnToggleLanguage).setOnClickListener {
             ThemeAndLocaleHelper.toggleLanguage(this)
@@ -268,6 +278,10 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
             FloatingOverlayService.refreshIfRunning(this)
             Toast.makeText(this, ThemeAndLocaleHelper.getThemeToastRes(next), Toast.LENGTH_SHORT).show()
         }
+
+        val onExitClick = View.OnClickListener { exitAppCompletely() }
+        findViewById<View>(R.id.btnHeaderExit).setOnClickListener(onExitClick)
+        findViewById<View>(R.id.btnExitApp).setOnClickListener(onExitClick)
 
         btnSelectBtDevice.setOnClickListener {
             ensureBluetoothReady(PendingBluetoothAction.PICK_DEVICE)
@@ -801,7 +815,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
             private val btnDelete: ImageButton = itemView.findViewById(R.id.btnDeleteMacro)
 
             fun bind(macro: CustomMacro, position: Int) {
-                viewColor.setBackgroundColor(macro.parsedColor())
+                viewColor.backgroundTintList = ColorStateList.valueOf(macro.parsedColor())
                 tvName.text = macro.name
                 tvSubtitle.text = if (macro.steps.size <= 1) {
                     val first = macro.steps.firstOrNull()

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_screen">#F1F5F9</color>
+    <color name="bg_screen">#EEF2F7</color>
     <color name="bg_surface">#FFFFFF</color>
-    <color name="bg_surface_subtle">#F8FAFC</color>
-    <color name="border_subtle">#E2E8F0</color>
-    <color name="border_strong">#CBD5E1</color>
+    <color name="bg_surface_subtle">#F4F6FA</color>
+    <color name="border_subtle">#DCE3EE</color>
+    <color name="border_strong">#C5D0E0</color>
 
     <color name="text_primary">#0F172A</color>
     <color name="text_secondary">#475569</color>

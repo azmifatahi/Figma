@@ -11,11 +11,16 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_header_bar"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="12dp"
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="8dp"
         android:paddingBottom="10dp">
 
         <ImageView
@@ -28,49 +33,66 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="@string/app_name"
                 android:textColor="@color/text_primary"
-                android:textSize="19sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="@string/app_subtitle"
                 android:textColor="@color/text_muted"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnToggleLanguage"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="36dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
             android:minWidth="0dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="@string/lang_switch_label"
             android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            app:cornerRadius="19dp"
+            android:textSize="12.5sp"
+            app:cornerRadius="18dp"
             app:strokeColor="@color/border_strong" />
 
         <ImageButton
             android:id="@+id/btnToggleTheme"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="4dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="2dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_switch_theme"
-            android:padding="8dp"
+            android:padding="7dp"
             android:src="@drawable/ic_theme"
             app:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnHeaderExit"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_exit_app"
+            android:padding="7dp"
+            android:src="@drawable/ic_power"
+            app:tint="@color/status_error" />
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -84,9 +106,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="16dp"
+            android:paddingStart="14dp"
             android:paddingTop="4dp"
-            android:paddingEnd="16dp"
+            android:paddingEnd="14dp"
             android:paddingBottom="28dp">
 
             <!-- Persistent One-Click Update Available Banner (hidden when up to date) -->
@@ -156,8 +178,13 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="@drawable/bg_status_pill"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="6dp">
 
                         <View
                             android:id="@+id/viewStatusDot"
@@ -175,16 +202,16 @@
                             android:maxLines="1"
                             android:text="@string/status_disconnected"
                             android:textColor="@color/text_primary"
-                            android:textSize="14sp"
+                            android:textSize="13.5sp"
                             android:textStyle="bold" />
 
                         <ImageButton
                             android:id="@+id/btnSyncMacros"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:contentDescription="@string/cd_sync_macros"
-                            android:padding="7dp"
+                            android:padding="6dp"
                             android:src="@drawable/ic_sync"
                             app:tint="@color/color_accent" />
                     </LinearLayout>
@@ -358,13 +385,28 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/section_overlay"
-                        android:textColor="@color/text_primary"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginEnd="8dp"
+                            android:contentDescription="@string/section_overlay"
+                            android:src="@drawable/ic_touchpad"
+                            app:tint="@color/color_accent" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/section_overlay"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <TextView
                         android:layout_width="match_parent"
@@ -586,6 +628,23 @@
                         app:strokeColor="@color/border_strong" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+
+            <!-- Exit App Button (stops overlay service & disconnects Bluetooth) -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnExitApp"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="14dp"
+                android:text="@string/btn_exit_app"
+                android:textColor="@color/status_error"
+                android:textSize="13.5sp"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_power"
+                app:iconGravity="textStart"
+                app:iconSize="18dp"
+                app:iconTint="@color/status_error"
+                app:strokeColor="@color/status_error" />
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

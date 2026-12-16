@@ -91,8 +91,10 @@ def to_ascii_digits(text: str | None) -> str:
 def normalize_phone_number(raw: str | None, country_code: str = "249") -> str:
     """Normalize a Sudanese/Arabic/international phone number string.
 
-    Converts Arabic-Indic digits to ASCII, strips BiDi controls and punctuation,
-    and rewrites leading +<code>, 00<code>, or bare <code> (when length fits) to 0.
+    Converts Arabic-Indic/Persian digits to ASCII, strips BiDi controls and punctuation,
+    and removes leading +<code>, 00<code>, bare <code> (when length fits), as well as
+    any leading local zero so numbers start directly with the subscriber prefix
+    (e.g. 249913014126 / +249 91 301 4126 / 0913014126 -> 913014126).
     Returns empty string if fewer than 7 digits remain.
     """
     cc = re.sub(r"\D", "", str(country_code or "249"))
@@ -108,13 +110,16 @@ def normalize_phone_number(raw: str | None, country_code: str = "249") -> str:
     if cc:
         if has_plus and digits.startswith(cc):
             rest = digits[len(cc):]
-            return rest if rest.startswith("0") else f"0{rest}"
+            return rest.lstrip("0") or rest
         if digits.startswith(f"00{cc}"):
             rest = digits[len(cc) + 2:]
-            return rest if rest.startswith("0") else f"0{rest}"
-        if digits.startswith(cc) and (len(cc) + 8) <= len(digits) <= (len(cc) + 11):
+            return rest.lstrip("0") or rest
+        if not has_plus and digits.startswith(cc) and (len(cc) + 8) <= len(digits) <= (len(cc) + 11):
             rest = digits[len(cc):]
-            return rest if rest.startswith("0") else f"0{rest}"
+            return rest.lstrip("0") or rest
+        if not has_plus and digits.startswith("0") and not digits.startswith("00") and 9 <= len(digits) <= 11:
+            rest = digits.lstrip("0")
+            return rest or digits
 
     return f"+{digits}" if has_plus else digits
 
@@ -423,6 +428,11 @@ class WindowsSendInputBackend(InputBackend):
         self._user32 = ctypes.windll.user32
         self._user32.SendInput.argtypes = [ctypes.c_uint, ctypes.POINTER(_INPUT), ctypes.c_int]
         self._user32.SendInput.restype = ctypes.c_uint
+        self._input_size = ctypes.sizeof(_INPUT)
+        self._move_lock = threading.Lock()
+        self._move_arr = (_INPUT * 1)(
+            _INPUT(type=self.INPUT_MOUSE, mi=_MOUSEINPUT(dwFlags=self.MOUSEEVENTF_MOVE))
+        )
 
     def _send_inputs(self, items: List[_INPUT]) -> None:
         if not items:
@@ -444,13 +454,16 @@ class WindowsSendInputBackend(InputBackend):
         return vx, vy, vw, vh
 
     def move_relative(self, dx: int, dy: int) -> None:
-        if dx == 0 and dy == 0:
+        ix = int(dx)
+        iy = int(dy)
+        if ix == 0 and iy == 0:
             return
-        inp = _INPUT(
-            type=self.INPUT_MOUSE,
-            mi=_MOUSEINPUT(dx=int(dx), dy=int(dy), dwFlags=self.MOUSEEVENTF_MOVE),
-        )
-        self._send_inputs([inp])
+        with self._move_lock:
+            mi = self._move_arr[0].mi
+            mi.dx = ix
+            mi.dy = iy
+            mi.dwFlags = self.MOUSEEVENTF_MOVE
+            self._user32.SendInput(1, self._move_arr, self._input_size)
 
     def move_absolute(self, x: int, y: int) -> None:
         vx, vy, vw, vh = self.get_virtual_screen_rect()
@@ -622,6 +635,9 @@ class ScreenAutomator:
         self._tick_interval_ms = tick_interval_ms
 
         self._lock = threading.Lock()
+        self._mouse_lock = threading.Lock()
+        self._mouse_rem_x = 0.0
+        self._mouse_rem_y = 0.0
         self._stop_event = threading.Event()
         self._worker: Optional[threading.Thread] = None
         self._running = False
@@ -637,10 +653,15 @@ class ScreenAutomator:
         _, _, w, h = self.backend.get_virtual_screen_rect()
         return w, h
 
-    def move_mouse(self, dx: int, dy: int, sensitivity: float = 1.0) -> None:
+    def move_mouse(self, dx: float, dy: float, sensitivity: float = 1.0) -> None:
         factor = max(0.1, float(sensitivity))
-        mx = int(round(int(dx) * factor))
-        my = int(round(int(dy) * factor))
+        with self._mouse_lock:
+            fx = self._mouse_rem_x + float(dx) * factor
+            fy = self._mouse_rem_y + float(dy) * factor
+            mx = int(round(fx))
+            my = int(round(fy))
+            self._mouse_rem_x = fx - mx
+            self._mouse_rem_y = fy - my
         if mx != 0 or my != 0:
             self.backend.move_relative(mx, my)
 

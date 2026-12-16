@@ -29,6 +29,8 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.random.Random
@@ -95,6 +97,41 @@ object BluetoothBridgeClient {
         Thread(r, "zoltool-bt-writer").apply { isDaemon = true }
     }
     private val socketLock = Any()
+
+    // Lock-free coalescing for high-frequency pointer/scroll events so Bluetooth RFCOMM jitter
+    // never builds up a laggy backlog while preserving exact FIFO ordering with clicks/commands.
+    private val pendingMoveDx = AtomicInteger(0)
+    private val pendingMoveDy = AtomicInteger(0)
+    private val moveDrainScheduled = AtomicBoolean(false)
+    private val pendingScrollDx = AtomicInteger(0)
+    private val pendingScrollDy = AtomicInteger(0)
+    private val scrollDrainScheduled = AtomicBoolean(false)
+
+    private val drainMoveRunnable = Runnable {
+        moveDrainScheduled.set(false)
+        val dx = pendingMoveDx.getAndSet(0)
+        val dy = pendingMoveDy.getAndSet(0)
+        if (dx == 0 && dy == 0) return@Runnable
+        val output = synchronized(socketLock) { activeOutput } ?: return@Runnable
+        try {
+            writeLineBlocking(output, "{\"type\":\"MOUSE_MOVE\",\"dx\":$dx,\"dy\":$dy}")
+        } catch (_: IOException) {
+            closeActiveSocket()
+        }
+    }
+
+    private val drainScrollRunnable = Runnable {
+        scrollDrainScheduled.set(false)
+        val dx = pendingScrollDx.getAndSet(0)
+        val dy = pendingScrollDy.getAndSet(0)
+        if (dx == 0 && dy == 0) return@Runnable
+        val output = synchronized(socketLock) { activeOutput } ?: return@Runnable
+        try {
+            writeLineBlocking(output, "{\"type\":\"SCROLL\",\"dx\":$dx,\"dy\":$dy}")
+        } catch (_: IOException) {
+            closeActiveSocket()
+        }
+    }
 
     @Volatile
     private var appContext: Context? = null
@@ -250,6 +287,12 @@ object BluetoothBridgeClient {
     }
 
     private fun closeActiveSocket() {
+        pendingMoveDx.set(0)
+        pendingMoveDy.set(0)
+        pendingScrollDx.set(0)
+        pendingScrollDy.set(0)
+        moveDrainScheduled.set(false)
+        scrollDrainScheduled.set(false)
         val toClose = synchronized(socketLock) {
             val prev = activeSocket
             activeSocket = null
@@ -637,7 +680,13 @@ object BluetoothBridgeClient {
 
     fun sendMouseMove(dx: Int, dy: Int): Boolean {
         if (dx == 0 && dy == 0) return true
-        return send(JSONObject().put("type", "MOUSE_MOVE").put("dx", dx).put("dy", dy))
+        if (!lastStatus.isConnected) return false
+        pendingMoveDx.addAndGet(dx)
+        pendingMoveDy.addAndGet(dy)
+        if (moveDrainScheduled.compareAndSet(false, true)) {
+            writeExecutor.execute(drainMoveRunnable)
+        }
+        return true
     }
 
     fun sendMouseClick(button: String = "left", doubleClick: Boolean = false): Boolean = send(
@@ -646,7 +695,13 @@ object BluetoothBridgeClient {
 
     fun sendScroll(dx: Int, dy: Int): Boolean {
         if (dx == 0 && dy == 0) return true
-        return send(JSONObject().put("type", "SCROLL").put("dx", dx).put("dy", dy))
+        if (!lastStatus.isConnected) return false
+        pendingScrollDx.addAndGet(dx)
+        pendingScrollDy.addAndGet(dy)
+        if (scrollDrainScheduled.compareAndSet(false, true)) {
+            writeExecutor.execute(drainScrollRunnable)
+        }
+        return true
     }
 
     fun sendRunMacro(macro: CustomMacro): Boolean = send(

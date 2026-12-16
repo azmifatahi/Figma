@@ -200,4 +200,6 @@
     <string name="update_notif_channel">تحديثات التطبيق</string>
     <string name="update_notif_ready_title">الإصدار ZolTool v%1$s جاهز للتثبيت</string>
     <string name="update_notif_ready_body">اضغط لتأكيد وإكمال تحديث ZolTool.</string>
+    <string name="btn_exit_app">إغلاق التطبيق</string>
+    <string name="cd_exit_app">إغلاق ZolTool وإيقاف اللوحة العائمة والاتصال</string>
 </resources>

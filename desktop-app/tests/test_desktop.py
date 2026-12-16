@@ -228,13 +228,18 @@ def test_bluetooth_com_port_detection() -> None:
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ("+249 91 234 5678", "0912345678"),
-        ("00249-912-345-678", "0912345678"),
-        ("249912345678", "0912345678"),
-        ("+2490912345678", "0912345678"),
-        ("\u200e+٢٤٩ ٩١ ٢٣٤ ٥٦٧٨\u200f", "0912345678"),
-        ("۰۹۱۲۳۴۵۶۷۸", "0912345678"),
+        ("249913014126", "913014126"),
+        ("+249 91 301 4126", "913014126"),
+        ("0913014126", "913014126"),
+        ("913014126", "913014126"),
+        ("+249 91 234 5678", "912345678"),
+        ("00249-912-345-678", "912345678"),
+        ("249912345678", "912345678"),
+        ("+2490912345678", "912345678"),
+        ("\u200e+٢٤٩ ٩١ ٢٣٤ ٥٦٧٨\u200f", "912345678"),
+        ("۰۹۱۲۳۴۵۶۷۸", "912345678"),
         ("+20 100 123 4567", "+201001234567"),
+        ("00201001234567", "00201001234567"),
         ("12345", ""),
         ("", ""),
     ],
@@ -245,9 +250,10 @@ def test_normalize_phone_number(raw: str, expected: str) -> None:
 
 def test_to_ascii_digits_and_clipboard_normalization() -> None:
     assert to_ascii_digits("٠١٢٣٤٥٦٧٨٩") == "0123456789"
-    assert normalize_clipboard_text("tel:+249 912 345 678") == ("0912345678", True)
+    assert normalize_clipboard_text("tel:+249 912 345 678") == ("912345678", True)
+    assert normalize_clipboard_text("249913014126") == ("913014126", True)
     assert normalize_clipboard_text("Ticket #44120 - VIP Account") == ("Ticket #44120 - VIP Account", False)
-    assert extract_first_phone("Caller: +249 99 887 7665 (Active)") == "0998877665"
+    assert extract_first_phone("Caller: +249 99 887 7665 (Active)") == "998877665"
 
 
 def test_copy_selection_updates_clipboard_with_normalized_phone() -> None:
@@ -264,9 +270,19 @@ def test_copy_selection_updates_clipboard_with_normalized_phone() -> None:
 
     result = automator.copy_selection()
     assert result["ok"] is True
-    assert result["phone"] == "0915554433"
+    assert result["phone"] == "915554433"
     assert result["normalized"] is True
-    assert backend.clipboard == "0915554433"
+    assert backend.clipboard == "915554433"
+
+
+def test_move_mouse_preserves_subpixel_remainder() -> None:
+    backend = NullInputBackend()
+    automator = ScreenAutomator(backend=backend)
+    for _ in range(4):
+        automator.move_mouse(1, -1, sensitivity=0.3)
+    # 4 * 0.3 = 1.2 -> emits exactly 1px in each direction instead of dropping all 4.
+    assert backend.cursor_x == 1
+    assert backend.cursor_y == -1
 
 
 def test_compute_absolute_coords_and_hotkeys() -> None:
