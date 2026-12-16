@@ -163,9 +163,12 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
             try {
                 val raw = SmartBackupManager.readUriText(this, uri)
                 val (_, preview) = SmartBackupManager.inspectRawText(raw)
-                runOnUiThread { showImportPreviewDialog(raw, preview) }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) showImportPreviewDialog(raw, preview)
+                }
             } catch (e: Exception) {
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     MaterialAlertDialogBuilder(this)
                         .setTitle(R.string.dlg_import_title)
                         .setMessage(getString(R.string.err_backup_invalid, e.message ?: ""))
@@ -416,7 +419,11 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             runOnUiThread {
-                                startActivity(Intent.createChooser(share, getString(R.string.btn_export_json)))
+                                if (!isFinishing && !isDestroyed) {
+                                    runCatching {
+                                        startActivity(Intent.createChooser(share, getString(R.string.btn_export_json)))
+                                    }
+                                }
                             }
                         } catch (e: Exception) {
                             runOnUiThread {
@@ -460,9 +467,12 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                             try {
                                 val raw = SmartBackupManager.readEntryText(this, chosen)
                                 val (_, preview) = SmartBackupManager.inspectRawText(raw)
-                                runOnUiThread { showImportPreviewDialog(raw, preview) }
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) showImportPreviewDialog(raw, preview)
+                                }
                             } catch (e: Exception) {
                                 runOnUiThread {
+                                    if (isFinishing || isDestroyed) return@runOnUiThread
                                     MaterialAlertDialogBuilder(this)
                                         .setTitle(R.string.dlg_import_title)
                                         .setMessage(getString(R.string.err_backup_invalid, e.message ?: ""))
@@ -564,6 +574,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                             BluetoothBridgeClient.sendSyncMacros(MacroStorage.loadMacros(this), mode = syncMode)
                         }
                         runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
                             reloadMacros()
                             hydrateSettings()
                             refreshBackupStatus()

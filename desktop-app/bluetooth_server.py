@@ -373,7 +373,10 @@ class BluetoothSession:
     def send_json(self, payload: Dict[str, Any]) -> bool:
         if self._closed:
             return False
-        encoded = (json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+        try:
+            encoded = (json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+        except (TypeError, ValueError):
+            return False
         with self._write_lock:
             if self._closed:
                 return False
@@ -432,7 +435,18 @@ class BluetoothSession:
             self._on_auth_failed("UNAUTHORIZED", "Command sent before AUTH")
             return False
 
-        self._on_message(msg, self)
+        try:
+            self._on_message(msg, self)
+        except Exception as exc:
+            self.send_json(
+                {
+                    "type": "ERROR",
+                    "code": "HANDLER_ERROR",
+                    "command": msg_type,
+                    "requestId": msg.get("requestId"),
+                    "message": str(exc) or "Internal handler error.",
+                }
+            )
         return True
 
     def reset_auth(self) -> None:
@@ -516,6 +530,7 @@ class BluetoothServer:
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
+        self._lifecycle_lock = threading.Lock()
         self._server_sock: Any = None
         self._active_session: Optional[BluetoothSession] = None
         self._status = ServerStatus(state="stopped")
@@ -561,8 +576,10 @@ class BluetoothServer:
         self._set_status(ServerStatus(state="stopped"))
 
     def restart(self) -> None:
-        self.stop()
-        self.start()
+        # Serialize concurrent restart calls so rapid UI toggles/clicks never race stop() and start().
+        with self._lifecycle_lock:
+            self.stop()
+            self.start()
 
     def send(self, payload: Dict[str, Any]) -> bool:
         session = self._active_session
@@ -676,18 +693,25 @@ class BluetoothServer:
         with self._lock:
             self._active_session = session
 
+        connected_at = time.monotonic()
+        unauth_timeout_s = 15.0
         try:
             while not self._stop_event.is_set():
                 try:
                     chunk = client_sock.recv(4096)
                 except socket.timeout:
+                    if not session.authenticated and (time.monotonic() - connected_at) > unauth_timeout_s:
+                        break
                     continue
                 except OSError:
                     break
                 if not chunk:
                     break
-                if not session.feed_bytes(chunk):
-                    break
+                try:
+                    if not session.feed_bytes(chunk):
+                        break
+                except Exception:
+                    continue
         finally:
             session.close()
             with self._lock:

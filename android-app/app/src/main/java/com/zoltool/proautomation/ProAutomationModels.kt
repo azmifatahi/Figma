@@ -92,6 +92,8 @@ data class VoiceScrollConfig(
     val upKeywords: List<String> = DEFAULT_UP_KEYWORDS,
     val language: String = "auto", // auto | ar | en
     val swipeDurationMs: Long = 260L,
+    val allApps: Boolean = false,
+    val showFloatingIndicator: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("enabled", enabled)
@@ -100,11 +102,21 @@ data class VoiceScrollConfig(
         put("upKeywords", JSONArray(upKeywords))
         put("language", language)
         put("swipeDurationMs", swipeDurationMs.coerceIn(100L, 1200L))
+        put("allApps", allApps)
+        put("showFloatingIndicator", showFloatingIndicator)
     }
 
     companion object {
-        val DEFAULT_DOWN_KEYWORDS = listOf("انزل", "غير", "بدل", "التالي", "تحت", "next", "down", "scroll down", "skip")
-        val DEFAULT_UP_KEYWORDS = listOf("ارجع", "فوق", "السابق", "أعلى", "back", "up", "previous", "scroll up")
+        val DEFAULT_DOWN_KEYWORDS = listOf(
+            "انزل", "نزل", "غير", "بدل", "التالي", "تحت", "بعده", "اللي بعده", "مرر", "اقلب",
+            "نكست", "نيكست", "داون", "سكيب",
+            "next", "down", "scroll down", "skip", "swap", "swipe",
+        )
+        val DEFAULT_UP_KEYWORDS = listOf(
+            "ارجع", "رجع", "فوق", "السابق", "أعلى", "قبله", "اللي قبله",
+            "باك", "أب",
+            "back", "up", "previous", "prev", "scroll up",
+        )
 
         private fun readStringList(arr: JSONArray?, fallback: List<String>): List<String> {
             if (arr == null) return fallback
@@ -128,6 +140,8 @@ data class VoiceScrollConfig(
                     .ifEmpty { DEFAULT_UP_KEYWORDS },
                 language = if (lang in setOf("auto", "ar", "en")) lang else "auto",
                 swipeDurationMs = obj.optLong("swipeDurationMs", 260L).coerceIn(100L, 1200L),
+                allApps = obj.optBoolean("allApps", false),
+                showFloatingIndicator = obj.optBoolean("showFloatingIndicator", true),
             )
         }
     }
@@ -399,8 +413,28 @@ sealed class VoiceMatch {
 /** Pure-Kotlin bilingual (Arabic + English) speech matcher with Arabic normalization. */
 object VoiceCommandMatcher {
     private val ARABIC_DIACRITICS = Regex("[\u0610-\u061A\u064B-\u065F\u0670\u0640]")
+    private val INVISIBLE_MARKS = Regex("[\u200B-\u200F\u202A-\u202E\uFEFF]")
     private val MULTI_SPACE = Regex("\\s+")
-    private val PUNCTUATION = Regex("[.,!?;:،؛؟\"'()\\[\\]{}]")
+    private val PUNCTUATION = Regex("[.,!?;:،؛؟\"'()\\[\\]{}\\-_/\\\\]+")
+
+    // Phonetic/transliteration & dialect variants so upgraded configs still match bilingual STT output.
+    private val DOWN_ALIAS_MAP = mapOf(
+        "انزل" to listOf("نزل", "ينزل", "نزول", "انزلي"),
+        "غير" to listOf("غيره", "غيري", "غيرها", "يغير"),
+        "بدل" to listOf("بدله", "بدلي", "بدلها"),
+        "التالي" to listOf("بعده", "بعدو", "اللي بعده", "الي بعده", "مرر", "اقلب"),
+        "next" to listOf("نكست", "نيكست", "نكس"),
+        "down" to listOf("داون"),
+        "skip" to listOf("سكيب", "سكب"),
+    )
+    private val UP_ALIAS_MAP = mapOf(
+        "ارجع" to listOf("رجع", "يرجع", "ارجعي", "رجوع"),
+        "فوق" to listOf("لفوق", "اطلع", "طلع"),
+        "السابق" to listOf("قبله", "قبلو", "اللي قبله", "الي قبله"),
+        "back" to listOf("باك"),
+        "up" to listOf("اب"),
+        "previous" to listOf("prev", "بريفيوس"),
+    )
 
     fun normalize(raw: String): String {
         if (raw.isBlank()) return ""
@@ -414,10 +448,47 @@ object VoiceCommandMatcher {
             }
         }
         return sb.toString()
+            .replace(INVISIBLE_MARKS, "")
             .replace(ARABIC_DIACRITICS, "")
             .replace(PUNCTUATION, " ")
             .replace(MULTI_SPACE, " ")
             .trim()
+    }
+
+    fun isTargetPackageAllowed(
+        foregroundPackage: String?,
+        scrollConfig: VoiceScrollConfig,
+        selfPackage: String = "com.zoltool.app",
+    ): Boolean {
+        if (!scrollConfig.enabled) return false
+        if (scrollConfig.allApps) {
+            return foregroundPackage.isNullOrBlank() ||
+                !foregroundPackage.equals(selfPackage, ignoreCase = true)
+        }
+        if (foregroundPackage.isNullOrBlank()) return false
+        return scrollConfig.targetPackages.any { it.equals(foregroundPackage, ignoreCase = true) }
+    }
+
+    fun matchScrollKeywordOnly(
+        spokenCandidates: List<String>,
+        scrollConfig: VoiceScrollConfig,
+    ): VoiceMatch? {
+        val normalizedList = spokenCandidates.map { normalize(it) }.filter { it.isNotEmpty() }
+        if (normalizedList.isEmpty()) return null
+
+        val downList = expandWithAliases(scrollConfig.downKeywords, DOWN_ALIAS_MAP)
+        for ((rawKw, normKw) in downList) {
+            if (normalizedList.any { containsPhrase(it, normKw) }) {
+                return VoiceMatch.ScrollDown(rawKw)
+            }
+        }
+        val upList = expandWithAliases(scrollConfig.upKeywords, UP_ALIAS_MAP)
+        for ((rawKw, normKw) in upList) {
+            if (normalizedList.any { containsPhrase(it, normKw) }) {
+                return VoiceMatch.ScrollUp(rawKw)
+            }
+        }
+        return null
     }
 
     fun match(
@@ -426,6 +497,7 @@ object VoiceCommandMatcher {
         scrollConfig: VoiceScrollConfig,
         commands: List<VoiceCommand>,
         isPartial: Boolean,
+        selfPackage: String = "com.zoltool.app",
     ): VoiceMatch? {
         val normalizedList = spokenCandidates.map { normalize(it) }.filter { it.isNotEmpty() }
         if (normalizedList.isEmpty()) return null
@@ -447,30 +519,40 @@ object VoiceCommandMatcher {
             }
         }
 
-        // 2. App-scoped voice scrolling (fast on both partial and final results).
-        if (scrollConfig.enabled &&
-            !foregroundPackage.isNullOrBlank() &&
-            scrollConfig.targetPackages.any { it.equals(foregroundPackage, ignoreCase = true) }
-        ) {
-            for (kw in scrollConfig.downKeywords) {
-                val nk = normalize(kw)
-                if (nk.isNotEmpty() && normalizedList.any { containsPhrase(it, nk) }) {
-                    return VoiceMatch.ScrollDown(kw)
-                }
-            }
-            for (kw in scrollConfig.upKeywords) {
-                val nk = normalize(kw)
-                if (nk.isNotEmpty() && normalizedList.any { containsPhrase(it, nk) }) {
-                    return VoiceMatch.ScrollUp(kw)
+        // 2. App-scoped (or all-apps) voice scrolling (fast on both partial and final results).
+        if (isTargetPackageAllowed(foregroundPackage, scrollConfig, selfPackage)) {
+            return matchScrollKeywordOnly(spokenCandidates, scrollConfig)
+        }
+        return null
+    }
+
+    private fun expandWithAliases(
+        keywords: List<String>,
+        aliasMap: Map<String, List<String>>,
+    ): List<Pair<String, String>> {
+        val out = LinkedHashMap<String, String>()
+        for (kw in keywords) {
+            val nk = normalize(kw)
+            if (nk.isNotEmpty()) {
+                out.putIfAbsent(nk, kw)
+                aliasMap[nk]?.forEach { alias ->
+                    val na = normalize(alias)
+                    if (na.isNotEmpty()) out.putIfAbsent(na, kw)
                 }
             }
         }
-        return null
+        // Longer phrases first so multi-word triggers take precedence cleanly.
+        return out.entries.sortedByDescending { it.key.length }.map { it.value to it.key }
     }
 
     private fun containsPhrase(spoken: String, phrase: String): Boolean {
         if (spoken == phrase) return true
         val padded = " $spoken "
-        return padded.contains(" $phrase ")
+        if (padded.contains(" $phrase ")) return true
+        // Handle single Arabic word prefixed with conjunction "و" (e.g. "وانزل", "وغير", "وارجع").
+        if (phrase.length >= 3 && !phrase.contains(' ') && phrase.any { it in '\u0600'..'\u06FF' }) {
+            if (padded.contains(" و$phrase ")) return true
+        }
+        return false
     }
 }

@@ -41,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -83,11 +84,17 @@ class ProAutomationActivity : AppCompatActivity() {
     private lateinit var containerGestures: LinearLayout
 
     // Tab 1: Voice
+    private lateinit var bannerVoiceA11y: View
+    private lateinit var viewVoiceA11yDot: View
+    private lateinit var tvVoiceA11yWarning: TextView
     private lateinit var viewVoiceDot: View
     private lateinit var tvVoiceStatus: TextView
     private lateinit var tvVoiceHeard: TextView
     private lateinit var btnToggleVoice: MaterialButton
     private lateinit var switchVoiceScroll: SwitchMaterial
+    private lateinit var switchVoiceAllApps: SwitchMaterial
+    private lateinit var switchVoiceFloatingPill: SwitchMaterial
+    private lateinit var btnPickScrollApps: MaterialButton
     private lateinit var tvVoiceScrollApps: TextView
     private lateinit var spinnerVoiceLang: Spinner
     private lateinit var etVoiceDown: TextInputEditText
@@ -95,6 +102,8 @@ class ProAutomationActivity : AppCompatActivity() {
     private lateinit var tvVoiceCmdsEmpty: TextView
     private lateinit var containerVoiceCmds: LinearLayout
     private var selectedScrollPackages: MutableList<String> = mutableListOf()
+    private var isHydratingVoice: Boolean = false
+    private var cachedLaunchableApps: List<InstalledApp>? = null
 
     // Tab 2: Schedule
     private lateinit var bannerBatteryOpt: View
@@ -106,11 +115,18 @@ class ProAutomationActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            VoiceCommandService.start(this)
+            toggleVoiceListening()
         } else {
             Toast.makeText(this, R.string.pro_voice_perm_required, Toast.LENGTH_LONG).show()
+            renderVoiceStatus(VoiceCommandService.currentStatus)
         }
-        renderVoiceStatus(VoiceCommandService.currentStatus)
+    }
+
+    private val notifPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        // Proceed regardless; notification is helpful but not mandatory for listening.
+        startVoiceServiceNow()
     }
 
     private val overlayPermLauncher = registerForActivityResult(
@@ -191,11 +207,19 @@ class ProAutomationActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        cachedLaunchableApps = null
         ProAutomationStorage.addListener(storageListener)
         ProAccessibilityService.addConnectionListener(a11yListener)
         ProAccessibilityService.addPlaybackListener(playbackListener)
         VoiceCommandService.addListener(voiceListener)
         refreshAll()
+    }
+
+    override fun onPause() {
+        if (this::etVoiceDown.isInitialized) {
+            saveVoiceScrollConfig(silent = true, reloadIfRunning = false)
+        }
+        super.onPause()
     }
 
     override fun onStop() {
@@ -229,11 +253,17 @@ class ProAutomationActivity : AppCompatActivity() {
         tvGesturesEmpty = findViewById(R.id.tvGesturesEmpty)
         containerGestures = findViewById(R.id.containerGestures)
 
+        bannerVoiceA11y = findViewById(R.id.bannerVoiceA11y)
+        viewVoiceA11yDot = findViewById(R.id.viewVoiceA11yDot)
+        tvVoiceA11yWarning = findViewById(R.id.tvVoiceA11yWarning)
         viewVoiceDot = findViewById(R.id.viewVoiceDot)
         tvVoiceStatus = findViewById(R.id.tvVoiceStatus)
         tvVoiceHeard = findViewById(R.id.tvVoiceHeard)
         btnToggleVoice = findViewById(R.id.btnToggleVoice)
         switchVoiceScroll = findViewById(R.id.switchVoiceScroll)
+        switchVoiceAllApps = findViewById(R.id.switchVoiceAllApps)
+        switchVoiceFloatingPill = findViewById(R.id.switchVoiceFloatingPill)
+        btnPickScrollApps = findViewById(R.id.btnPickScrollApps)
         tvVoiceScrollApps = findViewById(R.id.tvVoiceScrollApps)
         spinnerVoiceLang = findViewById(R.id.spinnerVoiceLang)
         etVoiceDown = findViewById(R.id.etVoiceDownKeywords)
@@ -303,9 +333,45 @@ class ProAutomationActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnAddGestureManual).setOnClickListener { showGestureMacroDialog(null) }
 
         btnToggleVoice.setOnClickListener { toggleVoiceListening() }
-        findViewById<View>(R.id.btnPickScrollApps).setOnClickListener { openMultiAppPicker() }
-        findViewById<View>(R.id.btnSaveVoiceScroll).setOnClickListener { saveVoiceScrollConfig() }
+        findViewById<View>(R.id.btnVoiceEnableA11y).setOnClickListener { showAccessibilityDisclosureDialog() }
+        btnPickScrollApps.setOnClickListener { openMultiAppPicker() }
+        findViewById<View>(R.id.btnSaveVoiceScroll).setOnClickListener {
+            saveVoiceScrollConfig(silent = false, reloadIfRunning = true)
+        }
         findViewById<View>(R.id.btnAddVoiceCmd).setOnClickListener { showVoiceCommandDialog(null) }
+
+        switchVoiceScroll.setOnCheckedChangeListener { _, _ ->
+            if (!isHydratingVoice) saveVoiceScrollConfig(silent = true, reloadIfRunning = true)
+        }
+        switchVoiceAllApps.setOnCheckedChangeListener { _, _ ->
+            if (!isHydratingVoice) {
+                renderSelectedScrollAppsLabel()
+                saveVoiceScrollConfig(silent = true, reloadIfRunning = true)
+            }
+        }
+        switchVoiceFloatingPill.setOnCheckedChangeListener { _, checked ->
+            if (!isHydratingVoice) {
+                if (checked && !Settings.canDrawOverlays(this)) {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.pro_overlay_perm_title)
+                        .setMessage(R.string.pro_overlay_perm_body)
+                        .setNegativeButton(R.string.btn_cancel, null)
+                        .setPositiveButton(R.string.btn_grant) { _, _ ->
+                            runCatching {
+                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                            }
+                        }
+                        .show()
+                }
+                saveVoiceScrollConfig(silent = true, reloadIfRunning = true)
+            }
+        }
+        spinnerVoiceLang.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!isHydratingVoice) saveVoiceScrollConfig(silent = true, reloadIfRunning = true)
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
 
         findViewById<View>(R.id.btnDisableBatteryOpt).setOnClickListener { requestIgnoreBatteryOptimizations() }
         findViewById<View>(R.id.btnAllowExactAlarm).setOnClickListener { requestExactAlarmPermission() }
@@ -326,11 +392,25 @@ class ProAutomationActivity : AppCompatActivity() {
     // --- Tab 0: Gestures ---
 
     private fun renderAccessibilityStatus() {
-        val active = ProAccessibilityService.isConnected() || ProAccessibilityService.isServiceEnabledInSettings(this)
-        val colorRes = if (active) R.color.status_connected else R.color.status_error
-        viewA11yDot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
-        tvA11yStatus.setText(if (active) R.string.pro_a11y_enabled else R.string.pro_a11y_disabled)
-        btnEnableA11y.setText(if (active) R.string.btn_grant else R.string.pro_btn_enable)
+        val connected = ProAccessibilityService.isConnected()
+        val enabledInSettings = ProAccessibilityService.isServiceEnabledInSettings(this)
+        val (colorRes, statusRes) = when {
+            connected -> R.color.status_connected to R.string.pro_a11y_enabled
+            enabledInSettings -> R.color.status_connecting to R.string.pro_a11y_needs_restart
+            else -> R.color.status_error to R.string.pro_a11y_disabled
+        }
+        val tint = ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
+        viewA11yDot.backgroundTintList = tint
+        tvA11yStatus.setText(statusRes)
+        btnEnableA11y.setText(if (connected) R.string.btn_grant else R.string.pro_btn_enable)
+
+        bannerVoiceA11y.visibility = if (connected) View.GONE else View.VISIBLE
+        if (!connected) {
+            viewVoiceA11yDot.backgroundTintList = tint
+            tvVoiceA11yWarning.setText(
+                if (enabledInSettings) R.string.pro_voice_a11y_restart_banner else R.string.pro_voice_a11y_banner,
+            )
+        }
     }
 
     private fun renderPlaybackBanner(isPlaying: Boolean, name: String, progress: String) {
@@ -556,30 +636,41 @@ class ProAutomationActivity : AppCompatActivity() {
 
     private fun hydrateVoiceScrollConfig() {
         val cfg = ProAutomationStorage.loadVoiceScrollConfig(this)
-        switchVoiceScroll.isChecked = cfg.enabled
-        selectedScrollPackages = cfg.targetPackages.toMutableList()
-        renderSelectedScrollAppsLabel()
-        spinnerVoiceLang.setSelection(
-            when (cfg.language) {
-                "ar" -> 1
-                "en" -> 2
-                else -> 0
-            },
-        )
-        etVoiceDown.setText(cfg.downKeywords.joinToString(", "))
-        etVoiceUp.setText(cfg.upKeywords.joinToString(", "))
-    }
-
-    private fun renderSelectedScrollAppsLabel() {
-        tvVoiceScrollApps.text = if (selectedScrollPackages.isEmpty()) {
-            getString(R.string.pro_voice_no_apps)
-        } else {
-            val labels = selectedScrollPackages.map { pkg -> resolveAppLabel(pkg) }
-            getString(R.string.pro_voice_apps_selected, labels.size, labels.take(4).joinToString(", "))
+        isHydratingVoice = true
+        try {
+            switchVoiceScroll.isChecked = cfg.enabled
+            switchVoiceAllApps.isChecked = cfg.allApps
+            switchVoiceFloatingPill.isChecked = cfg.showFloatingIndicator
+            selectedScrollPackages = cfg.targetPackages.toMutableList()
+            renderSelectedScrollAppsLabel()
+            spinnerVoiceLang.setSelection(
+                when (cfg.language) {
+                    "ar" -> 1
+                    "en" -> 2
+                    else -> 0
+                },
+                false,
+            )
+            etVoiceDown.setText(cfg.downKeywords.joinToString(", "))
+            etVoiceUp.setText(cfg.upKeywords.joinToString(", "))
+        } finally {
+            isHydratingVoice = false
         }
     }
 
-    private fun saveVoiceScrollConfig() {
+    private fun renderSelectedScrollAppsLabel() {
+        btnPickScrollApps.isEnabled = !switchVoiceAllApps.isChecked
+        tvVoiceScrollApps.text = when {
+            switchVoiceAllApps.isChecked -> getString(R.string.pro_voice_all_apps_active)
+            selectedScrollPackages.isEmpty() -> getString(R.string.pro_voice_no_apps)
+            else -> {
+                val labels = selectedScrollPackages.map { pkg -> resolveAppLabel(pkg) }
+                getString(R.string.pro_voice_apps_selected, labels.size, labels.take(4).joinToString(", "))
+            }
+        }
+    }
+
+    private fun saveVoiceScrollConfig(silent: Boolean = false, reloadIfRunning: Boolean = true) {
         val down = etVoiceDown.text?.toString().orEmpty()
             .split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }
             .ifEmpty { VoiceScrollConfig.DEFAULT_DOWN_KEYWORDS }
@@ -591,15 +682,26 @@ class ProAutomationActivity : AppCompatActivity() {
             2 -> "en"
             else -> "auto"
         }
+        val prev = ProAutomationStorage.loadVoiceScrollConfig(this)
         val cfg = VoiceScrollConfig(
             enabled = switchVoiceScroll.isChecked,
             targetPackages = selectedScrollPackages.distinct(),
             downKeywords = down,
             upKeywords = up,
             language = lang,
+            swipeDurationMs = prev.swipeDurationMs,
+            allApps = switchVoiceAllApps.isChecked,
+            showFloatingIndicator = switchVoiceFloatingPill.isChecked,
         )
-        ProAutomationStorage.saveVoiceScrollConfig(this, cfg)
-        Toast.makeText(this, R.string.pro_toast_saved, Toast.LENGTH_SHORT).show()
+        if (cfg != prev) {
+            ProAutomationStorage.saveVoiceScrollConfig(this, cfg)
+            if (reloadIfRunning) {
+                VoiceCommandService.reloadConfig(this)
+            }
+        }
+        if (!silent) {
+            Toast.makeText(this, R.string.pro_toast_saved, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun toggleVoiceListening() {
@@ -607,17 +709,84 @@ class ProAutomationActivity : AppCompatActivity() {
             VoiceCommandService.stop(this)
             return
         }
+
+        val commands = ProAutomationStorage.loadVoiceCommands(this)
+        // Auto-enable voice scrolling if the user picked apps (or enabled All Apps) and forgot the toggle.
+        if (!switchVoiceScroll.isChecked && (selectedScrollPackages.isNotEmpty() || switchVoiceAllApps.isChecked) && commands.isEmpty()) {
+            isHydratingVoice = true
+            switchVoiceScroll.isChecked = true
+            isHydratingVoice = false
+        }
+        // Always persist latest UI choices before starting the background service.
+        saveVoiceScrollConfig(silent = true, reloadIfRunning = false)
+
+        val needsAccessibility = switchVoiceScroll.isChecked ||
+            commands.any { it.enabled && it.actionType != VoiceActionType.OPEN_APP }
+        if (needsAccessibility && !ProAccessibilityService.isConnected()) {
+            val enabledInSettings = ProAccessibilityService.isServiceEnabledInSettings(this)
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.pro_a11y_disclosure_title)
+                .setMessage(
+                    if (enabledInSettings) R.string.pro_voice_a11y_restart_banner else R.string.pro_voice_a11y_required_dialog,
+                )
+                .setNegativeButton(R.string.btn_cancel, null)
+                .setPositiveButton(R.string.pro_btn_enable) { _, _ ->
+                    if (enabledInSettings) {
+                        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    } else {
+                        showAccessibilityDisclosureDialog()
+                    }
+                }
+                .show()
+            return
+        }
+
         if (!VoiceCommandService.hasAudioPermission(this)) {
             audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        VoiceCommandService.start(this)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+
+        startVoiceServiceNow()
+    }
+
+    private fun startVoiceServiceNow() {
+        val commands = ProAutomationStorage.loadVoiceCommands(this)
+        val started = VoiceCommandService.start(this)
+        if (started) {
+            if (!switchVoiceAllApps.isChecked && selectedScrollPackages.isEmpty() && commands.isEmpty()) {
+                Toast.makeText(this, R.string.pro_voice_hint_pick_apps_first, Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, R.string.pro_voice_started_toast, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            val err = VoiceCommandService.currentStatus.error.ifBlank { getString(R.string.pro_voice_unavailable) }
+            Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+        }
+        renderVoiceStatus(VoiceCommandService.currentStatus)
     }
 
     private fun renderVoiceStatus(status: VoiceCommandService.VoiceStatus) {
-        val colorRes = if (status.isListening) R.color.status_connected else R.color.status_disconnected
+        val colorRes = when {
+            status.isListening && status.error.isNotBlank() -> R.color.status_connecting
+            status.isListening && status.ready -> R.color.status_connected
+            status.isListening -> R.color.status_connecting
+            else -> R.color.status_disconnected
+        }
         viewVoiceDot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
-        tvVoiceStatus.setText(if (status.isListening) R.string.pro_voice_listening else R.string.pro_voice_idle)
+        tvVoiceStatus.text = when {
+            status.isListening && status.locale.isNotBlank() ->
+                "${getString(R.string.pro_voice_listening)} (${status.locale})"
+            status.isListening -> getString(R.string.pro_voice_listening)
+            else -> getString(R.string.pro_voice_idle)
+        }
         btnToggleVoice.setText(if (status.isListening) R.string.pro_voice_stop else R.string.pro_voice_start)
         val btnColor = if (status.isListening) R.color.status_error else R.color.color_primary
         btnToggleVoice.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, btnColor))
@@ -628,12 +797,22 @@ class ProAutomationActivity : AppCompatActivity() {
                 if (isNotEmpty()) append("\n")
                 append(getString(R.string.pro_voice_last_action, status.lastAction))
             }
+            if (status.info.isNotBlank()) {
+                if (isNotEmpty()) append("\n")
+                append(status.info)
+            }
             if (status.error.isNotBlank()) {
                 if (isNotEmpty()) append("\n")
                 append(status.error)
             }
         }
         tvVoiceHeard.visibility = if (details.isBlank()) View.GONE else View.VISIBLE
+        tvVoiceHeard.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (status.error.isNotBlank()) R.color.status_error else R.color.text_muted,
+            ),
+        )
         tvVoiceHeard.text = details
     }
 
@@ -1200,7 +1379,16 @@ class ProAutomationActivity : AppCompatActivity() {
     }
 
     private fun openMultiAppPicker() {
-        val apps = loadLaunchableApps()
+        uiScope.launch {
+            val apps = cachedLaunchableApps ?: withContext(Dispatchers.IO) { loadLaunchableApps() }.also {
+                cachedLaunchableApps = it
+            }
+            if (isFinishing || isDestroyed) return@launch
+            showMultiAppPickerDialog(apps)
+        }
+    }
+
+    private fun showMultiAppPickerDialog(apps: List<InstalledApp>) {
         val chosen = selectedScrollPackages.toMutableSet()
         val pad = (14 * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply {
@@ -1250,20 +1438,33 @@ class ProAutomationActivity : AppCompatActivity() {
             .setView(root)
             .setNegativeButton(R.string.btn_cancel, null)
             .setPositiveButton(R.string.btn_done) { _, _ ->
+                val wasEmpty = selectedScrollPackages.isEmpty()
                 selectedScrollPackages = chosen.toMutableList()
+                // Auto-enable voice scrolling when the user selects apps so it works immediately.
+                if (wasEmpty && selectedScrollPackages.isNotEmpty() && !switchVoiceScroll.isChecked) {
+                    isHydratingVoice = true
+                    switchVoiceScroll.isChecked = true
+                    isHydratingVoice = false
+                }
                 renderSelectedScrollAppsLabel()
+                saveVoiceScrollConfig(silent = true, reloadIfRunning = true)
             }
             .show()
     }
 
     private fun openSingleAppPicker(onPicked: (InstalledApp) -> Unit) {
-        val apps = loadLaunchableApps()
-        val labels = apps.map { "${it.label} (${it.packageName})" }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.pro_btn_pick_single_app)
-            .setItems(labels) { _, which -> onPicked(apps[which]) }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
+        uiScope.launch {
+            val apps = cachedLaunchableApps ?: withContext(Dispatchers.IO) { loadLaunchableApps() }.also {
+                cachedLaunchableApps = it
+            }
+            if (isFinishing || isDestroyed) return@launch
+            val labels = apps.map { "${it.label} (${it.packageName})" }.toTypedArray()
+            MaterialAlertDialogBuilder(this@ProAutomationActivity)
+                .setTitle(R.string.pro_btn_pick_single_app)
+                .setItems(labels) { _, which -> onPicked(apps[which]) }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
+        }
     }
 
     private fun confirmDelete(name: String, onConfirm: () -> Unit) {

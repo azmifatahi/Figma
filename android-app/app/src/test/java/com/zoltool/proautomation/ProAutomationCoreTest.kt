@@ -151,5 +151,52 @@ class ProAutomationCoreTest {
         assertEquals(gesture.name, restoredGesture.name)
         assertEquals(3, restoredGesture.repeatCount)
         assertTrue(restoredGesture.steps.first().isSwipe)
+
+        val cfg = VoiceScrollConfig(
+            enabled = true,
+            targetPackages = listOf("com.facebook.katana", "com.zhiliaoapp.musically"),
+            allApps = true,
+            showFloatingIndicator = false,
+            language = "ar",
+        )
+        val restoredCfg = VoiceScrollConfig.fromJson(cfg.toJson())
+        assertTrue(restoredCfg.allApps)
+        assertFalse(restoredCfg.showFloatingIndicator)
+        assertEquals("ar", restoredCfg.language)
+        assertEquals(listOf("com.facebook.katana", "com.zhiliaoapp.musically"), restoredCfg.targetPackages)
+    }
+
+    @Test
+    fun voiceMatcherHandlesTransliterationsConjunctionAllAppsAndDiagnostics() {
+        // Simulates a v2.4.0 upgraded config with only the original short keyword list.
+        val legacyCfg = VoiceScrollConfig(
+            enabled = true,
+            targetPackages = listOf("com.facebook.katana", "com.zhiliaoapp.musically"),
+            downKeywords = listOf("انزل", "غير", "next", "down", "skip"),
+            upKeywords = listOf("ارجع", "back", "up"),
+        )
+        // Arabic STT transliterations & dialect variants
+        assertTrue(VoiceCommandMatcher.match(listOf("نكست"), "com.facebook.katana", legacyCfg, emptyList(), true) is VoiceMatch.ScrollDown)
+        assertTrue(VoiceCommandMatcher.match(listOf("داون"), "com.zhiliaoapp.musically", legacyCfg, emptyList(), true) is VoiceMatch.ScrollDown)
+        assertTrue(VoiceCommandMatcher.match(listOf("نزل"), "com.facebook.katana", legacyCfg, emptyList(), false) is VoiceMatch.ScrollDown)
+        assertTrue(VoiceCommandMatcher.match(listOf("وانزل"), "com.facebook.katana", legacyCfg, emptyList(), false) is VoiceMatch.ScrollDown)
+        assertTrue(VoiceCommandMatcher.match(listOf("\u200Fباك\u200E"), "com.zhiliaoapp.musically", legacyCfg, emptyList(), true) is VoiceMatch.ScrollUp)
+        assertTrue(VoiceCommandMatcher.match(listOf("رجع"), "com.facebook.katana", legacyCfg, emptyList(), false) is VoiceMatch.ScrollUp)
+        // English words also match
+        assertTrue(VoiceCommandMatcher.match(listOf("Next!"), "com.facebook.katana", legacyCfg, emptyList(), true) is VoiceMatch.ScrollDown)
+        assertTrue(VoiceCommandMatcher.match(listOf("go back"), "com.zhiliaoapp.musically", legacyCfg, emptyList(), true) is VoiceMatch.ScrollUp)
+
+        // Ignored inside ZolTool itself, while matchScrollKeywordOnly still catches it for diagnostic feedback
+        assertNull(VoiceCommandMatcher.match(listOf("انزل"), "com.zoltool.app", legacyCfg, emptyList(), true))
+        assertTrue(VoiceCommandMatcher.matchScrollKeywordOnly(listOf("انزل"), legacyCfg) is VoiceMatch.ScrollDown)
+
+        // allApps mode allows any non-ZolTool app but still blocks ZolTool itself
+        val allCfg = legacyCfg.copy(allApps = true, targetPackages = emptyList())
+        assertTrue(VoiceCommandMatcher.match(listOf("next"), "com.instagram.android", allCfg, emptyList(), true) is VoiceMatch.ScrollDown)
+        assertNull(VoiceCommandMatcher.match(listOf("next"), "com.zoltool.app", allCfg, emptyList(), true))
+
+        // Disabled scroll never triggers
+        val offCfg = legacyCfg.copy(enabled = false)
+        assertNull(VoiceCommandMatcher.match(listOf("انزل"), "com.facebook.katana", offCfg, emptyList(), true))
     }
 }

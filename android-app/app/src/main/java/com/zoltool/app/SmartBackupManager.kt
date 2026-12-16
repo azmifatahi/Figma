@@ -458,17 +458,26 @@ object SmartBackupManager {
     fun readUriText(context: Context, uri: Uri): String = readText(context, uri, null)
 
     private fun readText(context: Context, uri: Uri?, file: File?): String {
+        val maxBytes = 12 * 1024 * 1024
         if (uri != null) {
             context.contentResolver.openInputStream(uri)?.use { stream ->
-                val bytes = stream.readBytes()
-                if (bytes.size > 12 * 1024 * 1024) {
-                    throw SmartBackupCore.ValidationException("Backup file is too large (max 12 MB).")
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val read = stream.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) {
+                        throw SmartBackupCore.ValidationException("Backup file is too large (max 12 MB).")
+                    }
+                    out.write(buf, 0, read)
                 }
-                return bytes.toString(Charsets.UTF_8)
+                return out.toByteArray().toString(Charsets.UTF_8)
             } ?: throw IOException("Could not open backup URI.")
         }
         if (file != null) {
-            if (file.length() > 12 * 1024 * 1024) {
+            if (file.length() > maxBytes) {
                 throw SmartBackupCore.ValidationException("Backup file is too large (max 12 MB).")
             }
             return file.readText(Charsets.UTF_8)
@@ -552,7 +561,7 @@ object SmartBackupManager {
                 ProAutomationStorage.mergeScheduledTasks(existingTasks, incomingTasks),
             )
         }
-        TaskScheduler.rescheduleAll(appCtx)
+        runCatching { TaskScheduler.rescheduleAll(appCtx) }
 
         // 6. Settings (never overwrite active Bluetooth pairing address or PIN)
         var appliedSettings = false
