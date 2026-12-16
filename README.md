@@ -1,4 +1,4 @@
-# ZolTool v2.3.0 — Bluetooth Desktop Control & Macro Hub
+# ZolTool v2.4.0 — Bluetooth Desktop Control & Macro Hub
 
 **Zero-network, firewall-friendly Android ↔ Windows remote control & macro automation over Bluetooth Classic SPP/RFCOMM.**
 
@@ -10,7 +10,7 @@
 
 ### Overview
 
-**ZolTool v2.3.0** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
+**ZolTool v2.4.0** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
 
 - **Zero TCP/UDP sockets:** No `127.0.0.1` or `0.0.0.0` listeners, no local HTTP/WebSocket servers, no Wi-Fi/Hotspot requirement, and no browser extension needed.
 - **Standalone Windows Desktop App (`ZolTool-Desktop.exe`):** Single-file Python 3.11 + PySide6 executable that communicates directly with your Android phone over **Bluetooth Classic SPP/RFCOMM** (UUID `00001101-0000-1000-8000-00805F9B34FB`), with an automatic **Bluetooth COM port** fallback.
@@ -74,6 +74,9 @@ During execution, macros run **silently in the background** on Windows by defaul
 - **Paste (`PASTE_TEXT`):** Sends `Ctrl+V` (or pastes custom step text).
 - **Switch (`HOTKEY`):** Sends `Alt+Tab` to switch active desktop windows.
 
+- **Smart Backup & JSON (`Documents/ZolTool/Backups/`):** Both Android (WorkManager + Scoped Storage `MediaStore`) and Windows Desktop automatically create unified JSON backups (`schemaVersion = 1`) every **3 days** when data changes or every **30 days** monthly, rotating to keep the latest **5** backups. Includes **Backup Now**, **Export / Share JSON**, and **Restore / Import** with schema validation, item preview, SHA-256 check, **Merge / Replace** modes, and an automatic pre-import safety backup.
+- **Isolated Smart Automation (Pro) (`com.zoltool.proautomation`):** Separated Android module controlled centrally by `ProAccessManager` / `FeatureGate` (`IS_PRO_ENABLED = true` open beta): on-device tap/swipe gesture recorder & `dispatchGesture` playback (with prominent Accessibility disclosure & floating stop bar), Arabic/English `SpeechRecognizer` voice scrolling inside selected apps & custom voice actions (open app, WhatsApp, local macro), and exact `AlarmManager`/`WorkManager` fixed-time scheduling that sends the user's message verbatim.
+
 ### OTA Updates (Dual, SHA-256 Verified)
 
 - **Windows Desktop:** Displays a clear top **Update Now** banner and dialog when `updates/version.json` publishes a newer release. Uses a themed, non-blocking progress dialog with **Cancel** support (throttled signals, no frozen white/black frame), downloads `ZolTool-Desktop-new.exe` to `%LOCALAPPDATA%\ZolTool\updates\`, validates `Content-Length`, `MZ` header, and **SHA-256**, checks folder write permissions before closing, and spawns a hidden `apply_update.bat` (`CREATE_NO_WINDOW`) that waits for both PyInstaller parent bootloader and child Python PIDs using a console-free sleep, swaps atomically with `.bak` rollback + retry logging (`update.log`), and relaunches cleanly while keeping `%APPDATA%\ZolTool\macros.json` and `config.json` intact.
@@ -93,7 +96,7 @@ python -m PyInstaller --noconfirm --clean build_exe.spec
 #### Android App
 ```bash
 cd android-app
-gradle assembleRelease -PversionCode=9 -PversionName=2.3.0
+gradle testDebugUnitTest assembleRelease -PversionCode=11 -PversionName=2.4.0
 # Output: android-app/app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -105,7 +108,7 @@ gradle assembleRelease -PversionCode=9 -PversionName=2.3.0
 
 ### نظرة عامة
 
-يمثّل **ZolTool v2.3.0** إعادة بناء معمارية كاملة مصممة للعمل بسلاسة على أجهزة ويندوز المؤسسية المقيدة (بما في ذلك جدران الحماية الصارمة مثل **Symantec Endpoint Protection**):
+يمثّل **ZolTool v2.4.0** إعادة بناء معمارية كاملة مصممة للعمل بسلاسة على أجهزة ويندوز المؤسسية المقيدة (بما في ذلك جدران الحماية الصارمة مثل **Symantec Endpoint Protection**):
 
 - **بدون أي منافذ TCP/UDP:** لا يتم فتح `127.0.0.1` أو `0.0.0.0`، ولا خوادم HTTP/WebSocket محلية، ولا حاجة لشبكة Wi-Fi أو نقطة اتصال (Hotspot)، ولا حاجة لإضافة متصفح كروم.
 - **تطبيق ويندوز مستقل (`ZolTool-Desktop.exe`):** ملف تنفيذي واحد مبني بـ Python 3.11 و PySide6 يتصل مباشرة بهاتف أندرويد عبر **بلوتوث كلاسيك SPP/RFCOMM** (المعرّف `00001101-0000-1000-8000-00805F9B34FB`) مع بديل تلقائي عبر **منفذ Bluetooth COM**.
@@ -138,6 +141,11 @@ gradle assembleRelease -PversionCode=9 -PversionName=2.3.0
 - **تحديد نقطة واحدة («تحديد نقطة من اللابتوب»):** من داخل أي خطوة في أندرويد، انقر مرة واحدة على شاشة اللابتوب لتعبئة الإحداثيات `(X, Y)` فوراً.
 
 أثناء التشغيل، يُنفَّذ الماكرو **بصمت تام في الخلفية** على ويندوز افتراضياً بدون ظهور شريط عائم يغطي الشاشة (ويمكنك تفعيل خيار **«إظهار شريط تقدم الماكرو على الشاشة»** اختيارياً من التفضيلات)، بينما يعرض الهاتف العدّاد التنازلي المباشر. يمكنك الإلغاء فوراً بالضغط على **`Esc`** في اللابتوب أو زر **إيقاف** في الهاتف.
+
+### النسخ الاحتياطي التلقائي والأتمتة الذكية (Pro)
+
+- **النسخ الاحتياطي الذكي و JSON (`Documents/ZolTool/Backups/`):** يعمل تلقائياً في الخلفية على أندرويد (WorkManager مع Scoped Storage) وويندوز كل **3 أيام** عند تعديل أي ماكرو أو إعداد، أو كل **30 يوماً** شهرياً حتى بدون تعديل، مع الاحتفاظ بآخر **5 نسخ** وحذف الأقدم تلقائياً. يشمل أزرار **نسخ احتياطي الآن**، **تصدير/مشاركة JSON**، و**استعادة/استيراد** مع فحص `schemaVersion` وبصمة `SHA-256` ومعاينة المحتوى وخيار **الدمج / الاستبدال** ونسخة أمان تلقائية إلزامية قبل الاستيراد.
+- **الأتمتة الذكية (Pro) (`com.zoltool.proautomation`):** وحدة معزولة تماماً في أندرويد مرتبطة ببوابة `ProAccessManager` (`IS_PRO_ENABLED = true` حالياً للتجربة): تسجيل وتشغيل الضغطات والسحبات محلياً عبر خدمة إمكانية الوصول (مع نافذة إفصاح واضحة وزر إيقاف فوري عائم)، أوامر صوتية بالعربية والإنجليزية للتمرير داخل التطبيقات المختارة أو فتح التطبيقات وإرسال رسائل واتساب، وجدولة مهام دقيقة (مرة واحدة/يومياً/أيام محددة) ترسل نص الرسالة الثابت كما كتبه المستخدم دون إضافة الوقت.
 
 ### التحديثات التلقائية (OTA) الموثّقة بـ SHA-256
 

@@ -3,8 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-def appVersionCode = (project.findProperty("versionCode") ?: System.getenv("ZOLTOOL_VERSION_CODE") ?: "9").toInteger()
-def appVersionName = (project.findProperty("versionName") ?: System.getenv("ZOLTOOL_VERSION_NAME") ?: "2.3.0").toString()
+def appVersionCode = (project.findProperty("versionCode") ?: System.getenv("ZOLTOOL_VERSION_CODE") ?: "11").toInteger()
+def appVersionName = (project.findProperty("versionName") ?: System.getenv("ZOLTOOL_VERSION_NAME") ?: "2.4.0").toString()
 
 def releaseStorePath = System.getenv("ZOLTOOL_KEYSTORE_PATH") ?: (project.findProperty("zoltoolKeystorePath") ?: "")
 def releaseStorePassword = System.getenv("ZOLTOOL_KEYSTORE_PASSWORD") ?: (project.findProperty("zoltoolKeystorePassword") ?: "")
@@ -89,6 +89,10 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -98,6 +102,10 @@ dependencies {
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.activity:activity-ktx:1.9.1'
+    implementation 'androidx.work:work-runtime-ktx:2.9.1'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }

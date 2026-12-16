@@ -13,7 +13,12 @@ import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +32,13 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.android.material.textfield.TextInputEditText
+import com.zoltool.proautomation.GestureRecorderOverlayService
+import com.zoltool.proautomation.ProAccessManager
+import com.zoltool.proautomation.ProAccessibilityService
+import com.zoltool.proautomation.ProAutomationActivity
+import com.zoltool.proautomation.VoiceCommandService
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -69,6 +81,9 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     private lateinit var btnInstallUpdate: MaterialButton
     private lateinit var btnCancelUpdate: MaterialButton
     private lateinit var btnCheckUpdates: MaterialButton
+    private lateinit var cardProAutomation: View
+    private lateinit var tvMainProBadge: TextView
+    private lateinit var tvBackupStatus: TextView
     private var availableUpdate: UpdateManager.UpdateInfo? = null
     private var lastShownUpdateError: UpdateManager.UpdateState.Error? = null
 
@@ -122,6 +137,45 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         reloadMacros()
     }
 
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        Thread {
+            try {
+                SmartBackupManager.writeExportToUri(this, uri)
+                runOnUiThread {
+                    Toast.makeText(this, R.string.toast_backup_exported, Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, getString(R.string.err_backup_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        Thread {
+            try {
+                val raw = SmartBackupManager.readUriText(this, uri)
+                val (_, preview) = SmartBackupManager.inspectRawText(raw)
+                runOnUiThread { showImportPreviewDialog(raw, preview) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.dlg_import_title)
+                        .setMessage(getString(R.string.err_backup_invalid, e.message ?: ""))
+                        .setPositiveButton(R.string.btn_close, null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
     private val overlayStateListener: (Boolean) -> Unit = { running ->
         updateOverlayButton(running)
     }
@@ -165,6 +219,15 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
             checkedUpdatesThisSession = true
             UpdateManager.cleanupStaleApks(this)
             checkForUpdates(silent = true)
+            runCatching { SmartBackupScheduler.ensureScheduled(this) }
+            Thread {
+                runCatching {
+                    val created = SmartBackupManager.runAutoBackupIfDue(this)
+                    if (created != null) {
+                        runOnUiThread { refreshBackupStatus() }
+                    }
+                }
+            }.start()
         } else {
             availableUpdate = UpdateManager.latestInfo
             renderUpdateBanner()
@@ -194,6 +257,8 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         updateOverlayButton(FloatingOverlayService.isRunning)
         renderMacroStatus(BluetoothBridgeClient.lastMacroStatus)
         reloadMacros()
+        refreshProEntryCard()
+        refreshBackupStatus()
     }
 
     override fun onStop() {
@@ -230,6 +295,9 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         btnInstallUpdate = findViewById(R.id.btnInstallUpdate)
         btnCancelUpdate = findViewById(R.id.btnCancelUpdate)
         btnCheckUpdates = findViewById(R.id.btnCheckUpdates)
+        cardProAutomation = findViewById(R.id.cardProAutomation)
+        tvMainProBadge = findViewById(R.id.tvMainProBadge)
+        tvBackupStatus = findViewById(R.id.tvBackupStatus)
     }
 
     private fun hydrateSettings() {
@@ -260,9 +328,263 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         runCatching { UpdateManager.cancelDownload() }
         runCatching { FloatingOverlayService.stop(this) }
         runCatching { BluetoothBridgeClient.disconnect() }
+        runCatching { ProAccessibilityService.stopPlayback() }
+        runCatching { GestureRecorderOverlayService.stop(this) }
+        runCatching { VoiceCommandService.stop(this) }
         checkedUpdatesThisSession = false
         finishAndRemoveTask()
         finishAffinity()
+    }
+
+    private fun refreshProEntryCard() {
+        cardProAutomation.visibility = if (ProAccessManager.isProEntryVisible()) View.VISIBLE else View.GONE
+        val badgeRes = when (ProAccessManager.getAccessState(this)) {
+            ProAccessManager.AccessState.LICENSED -> R.string.pro_badge_active
+            ProAccessManager.AccessState.LOCKED -> R.string.pro_badge_locked
+            ProAccessManager.AccessState.TRIAL_OPEN -> R.string.pro_badge_beta
+        }
+        tvMainProBadge.setText(badgeRes)
+    }
+
+    private fun refreshBackupStatus() {
+        Thread {
+            val entries = runCatching { SmartBackupManager.listBackups(this) }.getOrDefault(emptyList())
+            val meta = SmartBackupManager.loadMeta(this)
+            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+            val text = when {
+                meta.lastBackupAtMs > 0L -> getString(
+                    R.string.backup_status_last,
+                    fmt.format(Date(meta.lastBackupAtMs)),
+                    getString(SmartBackupManager.reasonLabelRes(meta.lastBackupReason)),
+                    entries.size,
+                    SmartBackupCore.MAX_BACKUPS,
+                )
+
+                entries.isNotEmpty() -> {
+                    val newest = entries.first()
+                    getString(
+                        R.string.backup_status_last,
+                        fmt.format(Date(newest.createdAtMs)),
+                        getString(SmartBackupManager.reasonLabelRes(newest.reason)),
+                        entries.size,
+                        SmartBackupCore.MAX_BACKUPS,
+                    )
+                }
+
+                else -> getString(R.string.backup_status_none)
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    tvBackupStatus.text = text
+                }
+            }
+        }.start()
+    }
+
+    private fun runBackupNow() {
+        Thread {
+            try {
+                val created = SmartBackupManager.createBackup(this, reason = SmartBackupCore.REASON_MANUAL)
+                runOnUiThread {
+                    refreshBackupStatus()
+                    Toast.makeText(this, getString(R.string.toast_backup_created, created.name), Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, getString(R.string.err_backup_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showExportOptionsDialog() {
+        val options = arrayOf(
+            getString(R.string.backup_export_share),
+            getString(R.string.backup_export_save),
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.btn_export_json)
+            .setItems(options) { _, which ->
+                if (which == 0) {
+                    Thread {
+                        try {
+                            val uri = SmartBackupManager.createShareableExportUri(this)
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                putExtra(Intent.EXTRA_SUBJECT, "ZolTool Backup")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            runOnUiThread {
+                                startActivity(Intent.createChooser(share, getString(R.string.btn_export_json)))
+                            }
+                        } catch (e: Exception) {
+                            runOnUiThread {
+                                Toast.makeText(this, getString(R.string.err_backup_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }.start()
+                } else {
+                    val fileName = SmartBackupCore.formatFileStamp(System.currentTimeMillis())
+                        .replace(SmartBackupCore.BACKUP_PREFIX, "zoltool-export-")
+                    exportBackupLauncher.launch(fileName)
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private fun showRestoreOrImportDialog() {
+        Thread {
+            val entries = runCatching { SmartBackupManager.listBackups(this) }.getOrDefault(emptyList())
+            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+            val labels = entries.map { e ->
+                val kb = ((e.sizeBytes + 512L) / 1024L).coerceAtLeast(1L)
+                "${e.name}\n${fmt.format(Date(e.createdAtMs))} • ${getString(SmartBackupManager.reasonLabelRes(e.reason))} • ${kb} KB"
+            }.toTypedArray()
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val builder = MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.dlg_backup_title)
+                    .setNeutralButton(R.string.btn_import_file) { _, _ ->
+                        importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                    .setNegativeButton(R.string.btn_close, null)
+                if (entries.isEmpty()) {
+                    builder.setMessage(R.string.dlg_backup_empty)
+                } else {
+                    builder.setItems(labels) { _, which ->
+                        val chosen = entries[which]
+                        Thread {
+                            try {
+                                val raw = SmartBackupManager.readEntryText(this, chosen)
+                                val (_, preview) = SmartBackupManager.inspectRawText(raw)
+                                runOnUiThread { showImportPreviewDialog(raw, preview) }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    MaterialAlertDialogBuilder(this)
+                                        .setTitle(R.string.dlg_import_title)
+                                        .setMessage(getString(R.string.err_backup_invalid, e.message ?: ""))
+                                        .setPositiveButton(R.string.btn_close, null)
+                                        .show()
+                                }
+                            }
+                        }.start()
+                    }
+                }
+                builder.show()
+            }
+        }.start()
+    }
+
+    private fun showImportPreviewDialog(rawJson: String, preview: SmartBackupCore.BackupPreview) {
+        val pad = (18 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        val yes = getString(R.string.dlg_import_yes)
+        val no = getString(R.string.dlg_import_no)
+        val tvSummary = TextView(this).apply {
+            text = getString(
+                R.string.dlg_import_summary,
+                preview.schemaVersion,
+                preview.platform,
+                preview.appVersion.ifBlank { "?" },
+                preview.createdAt.ifBlank { "-" },
+                preview.desktopMacroCount,
+                preview.phoneMacroCount,
+                preview.voiceCommandCount,
+                preview.scheduledTaskCount,
+                if (preview.hasDesktopSettings) yes else no,
+                if (preview.hasAndroidSettings) yes else no,
+            )
+            textSize = 13f
+        }
+        box.addView(tvSummary)
+
+        if (preview.checksumValid != null) {
+            val tvChk = TextView(this).apply {
+                setPadding(0, (8 * resources.displayMetrics.density).toInt(), 0, 0)
+                textSize = 12f
+                if (preview.checksumValid) {
+                    setText(R.string.dlg_import_checksum_ok)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.status_connected))
+                } else {
+                    setText(R.string.dlg_import_checksum_warn)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.status_connecting))
+                }
+            }
+            box.addView(tvChk)
+        }
+
+        val tvSafe = TextView(this).apply {
+            setPadding(0, (8 * resources.displayMetrics.density).toInt(), 0, (10 * resources.displayMetrics.density).toInt())
+            setText(R.string.dlg_import_safety_note)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+            textSize = 11.5f
+        }
+        box.addView(tvSafe)
+
+        val rbMerge = RadioButton(this).apply {
+            id = View.generateViewId()
+            setText(R.string.dlg_import_mode_merge)
+            isChecked = true
+        }
+        val rbReplace = RadioButton(this).apply {
+            id = View.generateViewId()
+            setText(R.string.dlg_import_mode_replace)
+        }
+        val rg = RadioGroup(this).apply {
+            addView(rbMerge)
+            addView(rbReplace)
+        }
+        box.addView(rg)
+
+        val chkSettings = CheckBox(this).apply {
+            setText(R.string.dlg_import_apply_settings)
+            isChecked = preview.hasAndroidSettings
+            visibility = if (preview.hasAndroidSettings) View.VISIBLE else View.GONE
+        }
+        box.addView(chkSettings)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dlg_import_title)
+            .setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.dlg_import_confirm) { _, _ ->
+                val mode = if (rbReplace.isChecked) SmartBackupManager.ImportMode.REPLACE else SmartBackupManager.ImportMode.MERGE
+                val applySet = chkSettings.isChecked
+                Thread {
+                    try {
+                        val res = SmartBackupManager.importFromRawText(this, rawJson, mode, applySettings = applySet)
+                        if (BluetoothBridgeClient.lastStatus.isConnected) {
+                            val syncMode = if (mode == SmartBackupManager.ImportMode.REPLACE) "replace" else "merge"
+                            BluetoothBridgeClient.sendSyncMacros(MacroStorage.loadMacros(this), mode = syncMode)
+                        }
+                        runOnUiThread {
+                            reloadMacros()
+                            hydrateSettings()
+                            refreshBackupStatus()
+                            Toast.makeText(
+                                this,
+                                getString(R.string.toast_backup_imported, res.safetyBackupName),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            if (res.settingsApplied) {
+                                FloatingOverlayService.refreshIfRunning(this)
+                                recreate()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            Toast.makeText(this, getString(R.string.err_backup_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
+            }
+            .show()
     }
 
     private fun setupListeners() {
@@ -282,6 +604,16 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         val onExitClick = View.OnClickListener { exitAppCompletely() }
         findViewById<View>(R.id.btnHeaderExit).setOnClickListener(onExitClick)
         findViewById<View>(R.id.btnExitApp).setOnClickListener(onExitClick)
+
+        val openPro = View.OnClickListener {
+            startActivity(Intent(this, ProAutomationActivity::class.java))
+        }
+        cardProAutomation.setOnClickListener(openPro)
+        findViewById<View>(R.id.btnOpenProAutomation).setOnClickListener(openPro)
+
+        findViewById<View>(R.id.btnBackupNow).setOnClickListener { runBackupNow() }
+        findViewById<View>(R.id.btnExportJson).setOnClickListener { showExportOptionsDialog() }
+        findViewById<View>(R.id.btnRestoreImportJson).setOnClickListener { showRestoreOrImportDialog() }
 
         btnSelectBtDevice.setOnClickListener {
             ensureBluetoothReady(PendingBluetoothAction.PICK_DEVICE)
