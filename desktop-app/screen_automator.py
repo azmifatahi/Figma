@@ -30,12 +30,20 @@ VK_MAP: Dict[str, int] = {
     "enter": 0x0D,
     "return": 0x0D,
     "shift": 0x10,
+    "lshift": 0xA0,
+    "rshift": 0xA1,
     "ctrl": 0x11,
     "control": 0x11,
+    "lctrl": 0xA2,
+    "rctrl": 0xA3,
     "alt": 0x12,
     "menu": 0x12,
+    "lalt": 0xA4,
+    "ralt": 0xA5,
     "pause": 0x13,
     "capslock": 0x14,
+    "numlock": 0x90,
+    "scrolllock": 0x91,
     "esc": 0x1B,
     "escape": 0x1B,
     "space": 0x20,
@@ -56,14 +64,23 @@ VK_MAP: Dict[str, int] = {
     "del": 0x2E,
     "win": 0x5B,
     "lwin": 0x5B,
+    "rwin": 0x5C,
+    "apps": 0x5D,
     "super": 0x5B,
     "meta": 0x5B,
     "cmd": 0x5B,
+    **{f"num{i}": 0x60 + i for i in range(10)},
+    "num*": 0x6A,
+    "num+": 0x6B,
+    "num-": 0x6D,
+    "num.": 0x6E,
+    "num/": 0x6F,
     **{f"f{i}": 0x6F + i for i in range(1, 25)},
     **{chr(c): c for c in range(ord("0"), ord("9") + 1)},
     **{chr(c).lower(): c for c in range(ord("A"), ord("Z") + 1)},
     ";": 0xBA,
     "=": 0xBB,
+    "plus": 0xBB,
     ",": 0xBC,
     "-": 0xBD,
     ".": 0xBE,
@@ -77,8 +94,16 @@ VK_MAP: Dict[str, int] = {
 
 EXTENDED_VKS = {
     0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28,
-    0x2C, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D,
+    0x2C, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D, 0xA3, 0xA5,
 }
+
+MODIFIER_VKS = {0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5}
+_MODIFIER_FAMILIES = (
+    {0x10, 0xA0, 0xA1},  # Shift
+    {0x11, 0xA2, 0xA3},  # Ctrl
+    {0x12, 0xA4, 0xA5},  # Alt
+    {0x5B, 0x5C},        # Win
+)
 
 VK_ESCAPE = 0x1B
 
@@ -290,6 +315,14 @@ class InputBackend(ABC):
     def set_clipboard(self, text: str) -> None:
         ...
 
+    def get_clipboard_sequence(self) -> Optional[int]:
+        """Return OS clipboard change counter if supported, else None."""
+        return None
+
+    def drag(self, x1: int, y1: int, x2: int, y2: int, button: str = "left", duration_s: float = 0.14) -> None:
+        self.move_absolute(x1, y1)
+        self.move_absolute(x2, y2)
+
     def is_escape_pressed(self) -> bool:
         return False
 
@@ -324,6 +357,11 @@ class NullInputBackend(InputBackend):
 
     def click(self, button: str = "left", double: bool = False) -> None:
         self.events.append(("click", button, bool(double)))
+
+    def drag(self, x1: int, y1: int, x2: int, y2: int, button: str = "left", duration_s: float = 0.14) -> None:
+        self.cursor_x = int(x2)
+        self.cursor_y = int(y2)
+        self.events.append(("drag", int(x1), int(y1), int(x2), int(y2), str(button)))
 
     def scroll(self, dx: int = 0, dy: int = 0) -> None:
         self.events.append(("scroll", int(dx), int(dy)))
@@ -421,24 +459,102 @@ class WindowsSendInputBackend(InputBackend):
     SM_CXVIRTUALSCREEN = 78
     SM_CYVIRTUALSCREEN = 79
 
+    CF_UNICODETEXT = 13
+    GMEM_MOVEABLE = 0x0002
+    MAPVK_VK_TO_VSC = 0
+
     def __init__(self) -> None:
         if sys.platform != "win32":
             raise RuntimeError("WindowsSendInputBackend is only supported on Windows")
         enable_dpi_awareness()
-        self._user32 = ctypes.windll.user32
+        self._user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._us_hkl = ctypes.c_void_p(0x04090409)
+
         self._user32.SendInput.argtypes = [ctypes.c_uint, ctypes.POINTER(_INPUT), ctypes.c_int]
         self._user32.SendInput.restype = ctypes.c_uint
+        self._user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+        self._user32.GetAsyncKeyState.restype = ctypes.c_short
+        self._user32.MapVirtualKeyW.argtypes = [ctypes.c_uint, ctypes.c_uint]
+        self._user32.MapVirtualKeyW.restype = ctypes.c_uint
+        self._user32.MapVirtualKeyExW.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p]
+        self._user32.MapVirtualKeyExW.restype = ctypes.c_uint
+
+        self._user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+        self._user32.OpenClipboard.restype = ctypes.c_bool
+        self._user32.CloseClipboard.argtypes = []
+        self._user32.CloseClipboard.restype = ctypes.c_bool
+        self._user32.EmptyClipboard.argtypes = []
+        self._user32.EmptyClipboard.restype = ctypes.c_bool
+        self._user32.IsClipboardFormatAvailable.argtypes = [ctypes.c_uint]
+        self._user32.IsClipboardFormatAvailable.restype = ctypes.c_bool
+        self._user32.GetClipboardData.argtypes = [ctypes.c_uint]
+        self._user32.GetClipboardData.restype = ctypes.c_void_p
+        self._user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+        self._user32.SetClipboardData.restype = ctypes.c_void_p
+        self._user32.GetClipboardSequenceNumber.argtypes = []
+        self._user32.GetClipboardSequenceNumber.restype = ctypes.c_uint32
+
+        self._kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+        self._kernel32.GlobalAlloc.restype = ctypes.c_void_p
+        self._kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+        self._kernel32.GlobalLock.restype = ctypes.c_void_p
+        self._kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+        self._kernel32.GlobalUnlock.restype = ctypes.c_bool
+        self._kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+        self._kernel32.GlobalFree.restype = ctypes.c_void_p
+
         self._input_size = ctypes.sizeof(_INPUT)
         self._move_lock = threading.Lock()
+        self._clipboard_lock = threading.Lock()
         self._move_arr = (_INPUT * 1)(
             _INPUT(type=self.INPUT_MOUSE, mi=_MOUSEINPUT(dwFlags=self.MOUSEEVENTF_MOVE))
         )
 
-    def _send_inputs(self, items: List[_INPUT]) -> None:
+    def _send_inputs(self, items: List[_INPUT]) -> int:
         if not items:
-            return
+            return 0
         arr = (_INPUT * len(items))(*items)
-        self._user32.SendInput(len(items), arr, ctypes.sizeof(_INPUT))
+        return int(self._user32.SendInput(len(items), arr, self._input_size))
+
+    def _vk_to_scan(self, vk: int) -> int:
+        try:
+            scan = int(self._user32.MapVirtualKeyW(int(vk), self.MAPVK_VK_TO_VSC))
+            if scan:
+                return scan & 0xFFFF
+            return int(self._user32.MapVirtualKeyExW(int(vk), self.MAPVK_VK_TO_VSC, self._us_hkl)) & 0xFFFF
+        except Exception:
+            return 0
+
+    def _release_modifiers(self, keep_vks: Iterable[int] = ()) -> None:
+        """Release any currently-held modifier keys outside keep_vks so stray keys never alter input."""
+        keep = set(keep_vks)
+        protected: set[int] = set(keep)
+        for fam in _MODIFIER_FAMILIES:
+            if keep & fam:
+                protected.update(fam)
+        releases: List[_INPUT] = []
+        for vk in (0xA0, 0xA1, 0x10, 0xA2, 0xA3, 0x11, 0xA4, 0xA5, 0x12, 0x5B, 0x5C):
+            if vk in protected:
+                continue
+            try:
+                if self._user32.GetAsyncKeyState(vk) & 0x8000:
+                    ext = self.KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0
+                    releases.append(
+                        _INPUT(
+                            type=self.INPUT_KEYBOARD,
+                            ki=_KEYBDINPUT(
+                                wVk=vk,
+                                wScan=self._vk_to_scan(vk),
+                                dwFlags=ext | self.KEYEVENTF_KEYUP,
+                            ),
+                        )
+                    )
+            except Exception:
+                continue
+        if releases:
+            self._send_inputs(releases)
+            time.sleep(0.015)
 
     def get_cursor_pos(self) -> Tuple[int, int]:
         pt = _POINT()
@@ -517,65 +633,190 @@ class WindowsSendInputBackend(InputBackend):
             )
         self._send_inputs(events)
 
+    def drag(self, x1: int, y1: int, x2: int, y2: int, button: str = "left", duration_s: float = 0.14) -> None:
+        btn = str(button or "left").lower()
+        down_f, up_f = (
+            (self.MOUSEEVENTF_RIGHTDOWN, self.MOUSEEVENTF_RIGHTUP)
+            if btn == "right"
+            else (self.MOUSEEVENTF_LEFTDOWN, self.MOUSEEVENTF_LEFTUP)
+        )
+        sx, sy, ex, ey = int(x1), int(y1), int(x2), int(y2)
+        self.move_absolute(sx, sy)
+        time.sleep(0.03)
+        self._send_inputs([_INPUT(type=self.INPUT_MOUSE, mi=_MOUSEINPUT(dwFlags=down_f))])
+        try:
+            steps = 10
+            step_sleep = max(0.004, float(duration_s) / steps)
+            for i in range(1, steps + 1):
+                t = i / steps
+                self.move_absolute(int(round(sx + (ex - sx) * t)), int(round(sy + (ey - sy) * t)))
+                time.sleep(step_sleep)
+            time.sleep(0.03)
+        finally:
+            self._send_inputs([_INPUT(type=self.INPUT_MOUSE, mi=_MOUSEINPUT(dwFlags=up_f))])
+
     def hotkey(self, keys: Sequence[str]) -> None:
         vks = [VK_MAP[k] for k in keys if k in VK_MAP]
         if not vks:
             return
-        down_events: List[_INPUT] = []
-        up_events: List[_INPUT] = []
-        for vk in vks:
+        mods = [vk for vk in vks if vk in MODIFIER_VKS]
+        mains = [vk for vk in vks if vk not in MODIFIER_VKS]
+        self._release_modifiers(keep_vks=mods)
+
+        def _make_key(vk: int, key_up: bool = False) -> _INPUT:
             ext = self.KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0
-            down_events.append(_INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=vk, dwFlags=ext)))
-        for vk in reversed(vks):
-            ext = self.KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0
-            up_events.append(
-                _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=vk, dwFlags=ext | self.KEYEVENTF_KEYUP))
+            flags = ext | (self.KEYEVENTF_KEYUP if key_up else 0)
+            return _INPUT(
+                type=self.INPUT_KEYBOARD,
+                ki=_KEYBDINPUT(wVk=vk, wScan=self._vk_to_scan(vk), dwFlags=flags),
             )
-        self._send_inputs(down_events)
-        time.sleep(0.025)
-        self._send_inputs(up_events)
+
+        try:
+            if mods:
+                self._send_inputs([_make_key(vk, False) for vk in mods])
+                if mains:
+                    time.sleep(0.02)
+            if mains:
+                self._send_inputs([_make_key(vk, False) for vk in mains])
+                time.sleep(0.04)
+                self._send_inputs([_make_key(vk, True) for vk in reversed(mains)])
+                if mods:
+                    time.sleep(0.02)
+            elif mods:
+                time.sleep(0.03)
+        finally:
+            if mods:
+                self._send_inputs([_make_key(vk, True) for vk in reversed(mods)])
 
     def type_text(self, text: str) -> None:
         if not text:
             return
-        encoded = str(text).replace("\r\n", "\n").encode("utf-16-le")
-        units = [int.from_bytes(encoded[i:i + 2], "little") for i in range(0, len(encoded), 2)]
-        batch: List[_INPUT] = []
-        for code_unit in units:
-            if code_unit == 0x000A:  # newline -> Enter
-                batch.append(_INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x0D)))
-                batch.append(_INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x0D, dwFlags=self.KEYEVENTF_KEYUP)))
+        normalized = str(text).replace("\r\n", "\n").replace("\r", "\n")
+        self._release_modifiers()
+        # Pace Unicode events gently so Chrome/Electron/WhatsApp/Office never drop or reorder chars,
+        # without ever touching the user's clipboard.
+        char_delay = 0.005 if len(normalized) <= 120 else 0.0015
+        for ch in normalized:
+            if ch == "\n":
+                scan = self._vk_to_scan(0x0D)
+                self._send_inputs([
+                    _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x0D, wScan=scan)),
+                    _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x0D, wScan=scan, dwFlags=self.KEYEVENTF_KEYUP)),
+                ])
+                time.sleep(0.015)
+            elif ch == "\t":
+                scan = self._vk_to_scan(0x09)
+                self._send_inputs([
+                    _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x09, wScan=scan)),
+                    _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x09, wScan=scan, dwFlags=self.KEYEVENTF_KEYUP)),
+                ])
+                time.sleep(0.015)
             else:
-                batch.append(
-                    _INPUT(
-                        type=self.INPUT_KEYBOARD,
-                        ki=_KEYBDINPUT(wScan=code_unit, dwFlags=self.KEYEVENTF_UNICODE),
-                    )
-                )
-                batch.append(
-                    _INPUT(
-                        type=self.INPUT_KEYBOARD,
-                        ki=_KEYBDINPUT(wScan=code_unit, dwFlags=self.KEYEVENTF_UNICODE | self.KEYEVENTF_KEYUP),
-                    )
-                )
-        self._send_inputs(batch)
+                cp = ord(ch)
+                if cp <= 0xFFFF:
+                    self._send_inputs([
+                        _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0, wScan=cp, dwFlags=self.KEYEVENTF_UNICODE)),
+                        _INPUT(
+                            type=self.INPUT_KEYBOARD,
+                            ki=_KEYBDINPUT(wVk=0, wScan=cp, dwFlags=self.KEYEVENTF_UNICODE | self.KEYEVENTF_KEYUP),
+                        ),
+                    ])
+                else:
+                    raw = ch.encode("utf-16-le")
+                    hi = int.from_bytes(raw[0:2], "little")
+                    lo = int.from_bytes(raw[2:4], "little")
+                    self._send_inputs([
+                        _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0, wScan=hi, dwFlags=self.KEYEVENTF_UNICODE)),
+                        _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0, wScan=lo, dwFlags=self.KEYEVENTF_UNICODE)),
+                        _INPUT(
+                            type=self.INPUT_KEYBOARD,
+                            ki=_KEYBDINPUT(wVk=0, wScan=lo, dwFlags=self.KEYEVENTF_UNICODE | self.KEYEVENTF_KEYUP),
+                        ),
+                        _INPUT(
+                            type=self.INPUT_KEYBOARD,
+                            ki=_KEYBDINPUT(wVk=0, wScan=hi, dwFlags=self.KEYEVENTF_UNICODE | self.KEYEVENTF_KEYUP),
+                        ),
+                    ])
+                if char_delay > 0:
+                    time.sleep(char_delay)
+
+    def _open_clipboard(self, retries: int = 12, delay_s: float = 0.015) -> bool:
+        for attempt in range(max(1, retries)):
+            if self._user32.OpenClipboard(None):
+                return True
+            if attempt + 1 < retries:
+                time.sleep(delay_s)
+        return False
+
+    def get_clipboard_sequence(self) -> Optional[int]:
+        try:
+            return int(self._user32.GetClipboardSequenceNumber())
+        except Exception:
+            return None
 
     def get_clipboard(self) -> str:
-        try:
-            import pyperclip  # type: ignore
+        with self._clipboard_lock:
+            try:
+                if self._open_clipboard():
+                    try:
+                        if not self._user32.IsClipboardFormatAvailable(self.CF_UNICODETEXT):
+                            return ""
+                        handle = self._user32.GetClipboardData(self.CF_UNICODETEXT)
+                        if not handle:
+                            return ""
+                        ptr = self._kernel32.GlobalLock(handle)
+                        if not ptr:
+                            return ""
+                        try:
+                            return str(ctypes.wstring_at(ptr))
+                        finally:
+                            self._kernel32.GlobalUnlock(handle)
+                    finally:
+                        self._user32.CloseClipboard()
+            except Exception:
+                pass
+            try:
+                import pyperclip  # type: ignore
 
-            val = pyperclip.paste()
-            return "" if val is None else str(val)
-        except Exception:
-            return ""
+                val = pyperclip.paste()
+                return "" if val is None else str(val)
+            except Exception:
+                return ""
 
     def set_clipboard(self, text: str) -> None:
-        try:
-            import pyperclip  # type: ignore
+        content = str(text)
+        with self._clipboard_lock:
+            try:
+                raw = content.encode("utf-16-le") + b"\x00\x00"
+                hmem = self._kernel32.GlobalAlloc(self.GMEM_MOVEABLE, len(raw))
+                if hmem:
+                    ptr = self._kernel32.GlobalLock(hmem)
+                    if not ptr:
+                        self._kernel32.GlobalFree(hmem)
+                    else:
+                        try:
+                            ctypes.memmove(ptr, raw, len(raw))
+                        finally:
+                            self._kernel32.GlobalUnlock(hmem)
+                        if self._open_clipboard():
+                            transferred = False
+                            try:
+                                self._user32.EmptyClipboard()
+                                if self._user32.SetClipboardData(self.CF_UNICODETEXT, hmem):
+                                    transferred = True
+                            finally:
+                                self._user32.CloseClipboard()
+                            if transferred:
+                                return
+                        self._kernel32.GlobalFree(hmem)
+            except Exception:
+                pass
+            try:
+                import pyperclip  # type: ignore
 
-            pyperclip.copy(str(text))
-        except Exception:
-            pass
+                pyperclip.copy(content)
+            except Exception:
+                pass
 
     def is_escape_pressed(self) -> bool:
         try:
@@ -675,29 +916,71 @@ class ScreenAutomator:
             self.backend.move_absolute(int(x), int(y))
         self.backend.scroll(dx=int(dx), dy=int(dy))
 
+    def drag(self, x1: int, y1: int, x2: int, y2: int, button: str = "left") -> None:
+        self.backend.drag(int(x1), int(y1), int(x2), int(y2), button=button)
+
     def copy_selection(
         self,
         country_code: Optional[str] = None,
         normalize_phone: Optional[bool] = None,
-        wait_timeout_s: float = 0.30,
+        wait_timeout_s: float = 0.60,
     ) -> Dict[str, object]:
         cc = self.country_code if country_code is None else country_code
         do_norm = self.normalize_phone if normalize_phone is None else normalize_phone
 
-        previous = self.backend.get_clipboard()
-        self.backend.hotkey(["ctrl", "c"])
+        prev_seq = self.backend.get_clipboard_sequence()
+        previous = self.backend.get_clipboard() if prev_seq is None else ""
+        changed = False
+        copied = ""
 
-        copied = previous
-        deadline = self._monotonic_fn() + max(0.0, wait_timeout_s)
-        while self._monotonic_fn() < deadline:
-            current = self.backend.get_clipboard()
-            if current != previous and current != "":
-                copied = current
+        # On OS backends exposing a clipboard sequence counter, poll it without locking the
+        # clipboard during the target app's copy, and retry once if the first Ctrl+C was missed.
+        attempts = 2 if prev_seq is not None else 1
+        for attempt in range(attempts):
+            self.backend.hotkey(["ctrl", "c"])
+            attempt_wait = max(0.0, wait_timeout_s) if attempt == 0 else min(0.35, max(0.0, wait_timeout_s))
+            deadline = self._monotonic_fn() + attempt_wait
+            while self._monotonic_fn() < deadline:
+                cur_seq = self.backend.get_clipboard_sequence()
+                if prev_seq is not None and cur_seq is not None:
+                    if cur_seq != prev_seq:
+                        self._sleep_fn(0.03)
+                        copied = self.backend.get_clipboard()
+                        changed = True
+                        break
+                else:
+                    current = self.backend.get_clipboard()
+                    if current != previous and current != "":
+                        copied = current
+                        changed = True
+                        break
+                self._sleep_fn(0.025)
+            if changed:
                 break
-            self._sleep_fn(0.03)
+            if prev_seq is None:
+                current = self.backend.get_clipboard()
+                if current != previous and current != "":
+                    copied = current
+                    changed = True
+                    break
+            else:
+                cur_seq = self.backend.get_clipboard_sequence()
+                if cur_seq is not None and cur_seq != prev_seq:
+                    self._sleep_fn(0.03)
+                    copied = self.backend.get_clipboard()
+                    changed = True
+                    break
+                if attempt + 1 < attempts:
+                    self._sleep_fn(0.05)
+
+        if not changed:
+            if prev_seq is None and previous.strip():
+                copied = previous
+            else:
+                return {"ok": False, "text": "", "phone": "", "raw": "", "normalized": False, "unchanged": True}
 
         if not copied.strip():
-            return {"ok": False, "text": "", "phone": "", "raw": "", "normalized": False}
+            return {"ok": False, "text": "", "phone": "", "raw": "", "normalized": False, "unchanged": False}
 
         if do_norm:
             out_text, was_norm = normalize_clipboard_text(copied, country_code=cc)
@@ -713,13 +996,23 @@ class ScreenAutomator:
             "phone": phone,
             "raw": copied,
             "normalized": was_norm,
+            "unchanged": False,
         }
 
-    def paste_text(self, text: Optional[str] = None) -> None:
+    def paste_text(self, text: Optional[str] = None, preserve_clipboard: bool = True) -> None:
         if text is not None and str(text) != "":
-            self.backend.set_clipboard(str(text))
-            self._sleep_fn(0.02)
-        self.backend.hotkey(["ctrl", "v"])
+            target = str(text)
+            previous = self.backend.get_clipboard() if preserve_clipboard else ""
+            if previous != target:
+                self.backend.set_clipboard(target)
+                self._sleep_fn(0.03)
+            self.backend.hotkey(["ctrl", "v"])
+            if preserve_clipboard and previous != "" and previous != target:
+                # Allow the target app (Chrome/Electron/Office) time to read Ctrl+V before restoring.
+                self._sleep_fn(0.15)
+                self.backend.set_clipboard(previous)
+        else:
+            self.backend.hotkey(["ctrl", "v"])
 
     def type_text(self, text: str) -> None:
         if text:
@@ -741,27 +1034,35 @@ class ScreenAutomator:
             self.click("left", double=True, x=step.x if has_coords else None, y=step.y if has_coords else None)
         elif action == "RIGHT_CLICK":
             self.click("right", double=False, x=step.x if has_coords else None, y=step.y if has_coords else None)
+        elif action == "DRAG":
+            if has_coords or step.end_x != 0 or step.end_y != 0:
+                self.drag(step.x, step.y, step.end_x, step.end_y, button="left")
         elif action == "WAIT":
             return
         elif action in ("COPY_SELECTION", "COPY_PHONE"):
             if has_coords:
                 self.click("left", double=False, x=step.x, y=step.y)
-                self._sleep_fn(0.03)
+                self._sleep_fn(0.05)
             self.copy_selection()
-        elif action in ("PASTE_TEXT", "PASTE_CLIPBOARD"):
+        elif action in ("PASTE_CLIPBOARD", "PASTE_LAST_COPIED"):
             if has_coords:
                 self.click("left", double=False, x=step.x, y=step.y)
-                self._sleep_fn(0.03)
+                self._sleep_fn(0.05)
+            self.paste_text(None)
+        elif action == "PASTE_TEXT":
+            if has_coords:
+                self.click("left", double=False, x=step.x, y=step.y)
+                self._sleep_fn(0.05)
             self.paste_text(step.text if step.text else None)
         elif action == "TYPE_TEXT":
             if has_coords:
                 self.click("left", double=False, x=step.x, y=step.y)
-                self._sleep_fn(0.03)
+                self._sleep_fn(0.08)
             self.type_text(step.text)
         elif action == "HOTKEY":
             if has_coords:
                 self.click("left", double=False, x=step.x, y=step.y)
-                self._sleep_fn(0.02)
+                self._sleep_fn(0.04)
             spec: str | Sequence[str] = step.keys if step.keys else step.text
             self.hotkey(spec)
         elif action == "SCROLL":

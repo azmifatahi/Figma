@@ -613,7 +613,8 @@ object BluetoothBridgeClient {
             }
 
             "COPY_SUCCESS", "PHONE_COPIED" -> {
-                val text = msg.optString("phone").ifBlank { msg.optString("text") }
+                // Prefer full copied text over extracted phone so non-phone sentences containing digits are preserved.
+                val text = msg.optString("text").ifBlank { msg.optString("phone") }
                 val normalized = msg.optBoolean("normalized", false)
                 if (text.isNotBlank()) {
                     mainHandler.post { listeners.forEach { it.onSelectionCopied(text, normalized) } }

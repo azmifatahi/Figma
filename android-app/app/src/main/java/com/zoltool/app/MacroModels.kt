@@ -27,6 +27,7 @@ enum class ActionType(val wireValue: String, val labelRes: Int) {
     CLICK("CLICK", R.string.act_click),
     DOUBLE_CLICK("DOUBLE_CLICK", R.string.act_double_click),
     RIGHT_CLICK("RIGHT_CLICK", R.string.act_right_click),
+    DRAG("DRAG", R.string.act_drag),
     WAIT("WAIT", R.string.act_wait),
     COPY_SELECTION("COPY_SELECTION", R.string.act_copy_selection),
     PASTE_TEXT("PASTE_TEXT", R.string.act_paste_text),
@@ -46,9 +47,10 @@ enum class ActionType(val wireValue: String, val labelRes: Int) {
                 "CLICK", "LEFT_CLICK" -> CLICK to null
                 "DOUBLE_CLICK" -> DOUBLE_CLICK to null
                 "RIGHT_CLICK" -> RIGHT_CLICK to null
+                "DRAG" -> DRAG to null
                 "WAIT", "DELAY", "SLEEP" -> WAIT to null
                 "COPY_SELECTION", "COPY_PHONE", "COPY" -> COPY_SELECTION to null
-                "PASTE_TEXT", "PASTE_CLIPBOARD", "PASTE" -> PASTE_TEXT to null
+                "PASTE_TEXT", "PASTE_CLIPBOARD", "PASTE_LAST_COPIED", "PASTE" -> PASTE_TEXT to null
                 "TYPE_TEXT", "TYPE" -> TYPE_TEXT to null
                 "HOTKEY", "KEY" -> HOTKEY to null
                 "SCROLL" -> SCROLL to null
@@ -82,6 +84,8 @@ data class MacroStep(
     val scrollDy: Int = 300,
     val delayMs: Long = 0L,
     val label: String = "",
+    val endX: Int = 0,
+    val endY: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -92,12 +96,17 @@ data class MacroStep(
         put("scrollDx", scrollDx)
         put("scrollDy", scrollDy)
         put("delayMs", delayMs.coerceAtLeast(0L))
+        if (type == ActionType.DRAG) {
+            put("endX", endX)
+            put("endY", endY)
+        }
         if (label.isNotBlank()) put("label", label)
     }
 
     companion object {
         fun fromJson(obj: JSONObject): MacroStep {
-            val (action, legacyHotkey) = ActionType.fromWire(obj.optString("type"))
+            val rawType = obj.optString("type").trim().uppercase(Locale.US)
+            val (action, legacyHotkey) = ActionType.fromWire(rawType)
             val rawDelayMs = when {
                 obj.has("delayMs") -> obj.optLong("delayMs", 0L)
                 obj.has("delay_ms") -> obj.optLong("delay_ms", 0L)
@@ -105,7 +114,11 @@ data class MacroStep(
                 obj.has("delay_seconds") -> (obj.optDouble("delay_seconds", 0.0) * 1000.0).roundToLong()
                 else -> 0L
             }
-            var text = obj.optString("text", "")
+            var text = if (rawType == "PASTE_CLIPBOARD" || rawType == "PASTE_LAST_COPIED") {
+                ""
+            } else {
+                obj.optString("text", "")
+            }
             if (text.isBlank() && action == ActionType.HOTKEY) {
                 val keysArr = obj.optJSONArray("keys")
                 if (keysArr != null && keysArr.length() > 0) {
@@ -129,6 +142,8 @@ data class MacroStep(
                 scrollDy = obj.optInt("scrollDy", obj.optInt("scroll_dy", obj.optInt("dy", 0))),
                 delayMs = rawDelayMs.coerceAtLeast(0L),
                 label = obj.optString("label", ""),
+                endX = obj.optInt("endX", obj.optInt("end_x", 0)),
+                endY = obj.optInt("endY", obj.optInt("end_y", 0)),
             )
         }
     }

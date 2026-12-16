@@ -7,11 +7,15 @@ imported lazily via build_qt_recorder_classes().
 
 from __future__ import annotations
 
+import ctypes
 import math
+import sys
+import threading
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from i18n import combine_delay_ms, tr
 from macro_storage import MacroStep
@@ -123,8 +127,103 @@ class ManualPickSession:
         ]
 
 
+_MODIFIER_ORDER = ("ctrl", "alt", "shift", "win")
+_MODIFIER_NAMES = {
+    "ctrl", "control", "lctrl", "rctrl",
+    "alt", "menu", "lalt", "ralt", "alt_gr",
+    "shift", "lshift", "rshift",
+    "win", "lwin", "rwin", "cmd", "super", "meta",
+    "capslock", "numlock", "scrolllock",
+}
+_MODIFIER_CANON: Dict[str, str] = {
+    "ctrl": "ctrl", "control": "ctrl", "lctrl": "ctrl", "rctrl": "ctrl",
+    "alt": "alt", "menu": "alt", "lalt": "alt", "ralt": "alt", "alt_gr": "alt",
+    "shift": "shift", "lshift": "shift", "rshift": "shift",
+    "win": "win", "lwin": "win", "rwin": "win", "cmd": "win", "super": "win", "meta": "win",
+}
+
+_SHIFT_VKS = {0x10, 0xA0, 0xA1}
+_CTRL_VKS = {0x11, 0xA2, 0xA3}
+_ALT_VKS = {0x12, 0xA4, 0xA5}
+_WIN_VKS = {0x5B, 0x5C}
+_ALL_MOD_VKS = _SHIFT_VKS | _CTRL_VKS | _ALT_VKS | _WIN_VKS
+_LOCK_VKS = {0x14, 0x90, 0x91}
+
+_VK_TO_NAME: Dict[int, str] = {
+    0x08: "backspace",
+    0x09: "tab",
+    0x0D: "enter",
+    0x13: "pause",
+    0x1B: "esc",
+    0x20: "space",
+    0x21: "pageup",
+    0x22: "pagedown",
+    0x23: "end",
+    0x24: "home",
+    0x25: "left",
+    0x26: "up",
+    0x27: "right",
+    0x28: "down",
+    0x2C: "printscreen",
+    0x2D: "insert",
+    0x2E: "delete",
+    0x5D: "apps",
+    **{0x6F + i: f"f{i}" for i in range(1, 25)},
+    **{c: chr(c) for c in range(ord("0"), ord("9") + 1)},
+    **{c: chr(c).lower() for c in range(ord("A"), ord("Z") + 1)},
+    0xBA: ";",
+    0xBB: "=",
+    0xBC: ",",
+    0xBD: "-",
+    0xBE: ".",
+    0xBF: "/",
+    0xC0: "`",
+    0xDB: "[",
+    0xDC: "\\",
+    0xDD: "]",
+    0xDE: "'",
+}
+
+# Non-printable navigation/function keys that always record as HOTKEY steps even without modifiers.
+_ALWAYS_HOTKEY_VKS = {
+    0x09, 0x0D, 0x13, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E, 0x5D,
+    *{0x6F + i for i in range(1, 25)},
+}
+
+_NUMPAD_NAV_VKS: Dict[int, str] = {
+    0x60: "insert",
+    0x61: "end",
+    0x62: "down",
+    0x63: "pagedown",
+    0x64: "left",
+    0x66: "right",
+    0x67: "home",
+    0x68: "up",
+    0x69: "pageup",
+    0x6E: "delete",
+}
+
+
+def _is_recordable_char(ch: str) -> bool:
+    if not ch or len(ch) != 1:
+        return False
+    code = ord(ch)
+    if code < 0x20 or 0x7F <= code <= 0x9F or 0xD800 <= code <= 0xDFFF:
+        return False
+    if ch == " " or ch.isprintable():
+        return True
+    # Preserve Arabic/Unicode combining marks (tashkeel/shadda) and joiners.
+    if unicodedata.category(ch) in ("Mn", "Mc", "Me") or ch in ("\u200c", "\u200d"):
+        return True
+    return False
+
+
+def _filter_recordable_text(text: str) -> str:
+    return "".join(ch for ch in str(text or "") if _is_recordable_char(ch))
+
+
 class LiveRecordingSession:
-    """Captures live mouse clicks and exact elapsed timing between consecutive steps."""
+    """Captures live mouse clicks, drags, exact Unicode typing, shortcuts, and timing."""
 
     def __init__(
         self,
@@ -132,30 +231,55 @@ class LiveRecordingSession:
         double_click_px: int = 6,
         monotonic_fn: Callable[[], float] = time.monotonic,
         ignore_point_fn: Optional[Callable[[int, int], bool]] = None,
+        text_merge_ms: int = 4000,
+        drag_threshold_px: int = 12,
     ) -> None:
         self.double_click_ms = max(0, int(double_click_ms))
         self.double_click_px = max(0, int(double_click_px))
+        self.text_merge_ms = max(0, int(text_merge_ms))
+        self.drag_threshold_px = max(4, int(drag_threshold_px))
         self._monotonic = monotonic_fn
         self._ignore_point_fn = ignore_point_fn
+        self._lock = threading.Lock()
 
         self.active = False
         self.started_at: float = 0.0
         self._last_click_at: Optional[float] = None
+        self._last_event_at: Optional[float] = None
+        self._mouse_down_pos: Optional[Tuple[int, int]] = None
         self._steps: List[MacroStep] = []
 
     @property
     def steps(self) -> List[MacroStep]:
-        return list(self._steps)
+        with self._lock:
+            return list(self._steps)
 
     @property
     def step_count(self) -> int:
-        return len(self._steps)
+        with self._lock:
+            return len(self._steps)
 
     def start(self) -> None:
-        self._steps.clear()
-        self.started_at = self._monotonic()
-        self._last_click_at = None
-        self.active = True
+        with self._lock:
+            self._steps.clear()
+            self.started_at = self._monotonic()
+            self._last_click_at = None
+            self._last_event_at = None
+            self._mouse_down_pos = None
+            self.active = True
+
+    def _elapsed_ms_locked(self, now: float) -> int:
+        if self._last_event_at is None:
+            return 0
+        return max(0, int(round((now - self._last_event_at) * 1000.0)))
+
+    def _is_ignored_point(self, px: int, py: int) -> bool:
+        if self._ignore_point_fn is None:
+            return False
+        try:
+            return bool(self._ignore_point_fn(px, py))
+        except Exception:
+            return False
 
     def record_click(
         self,
@@ -165,17 +289,12 @@ class LiveRecordingSession:
         timestamp: Optional[float] = None,
     ) -> Optional[MacroStep]:
         """Record a mouse button press. Collapses rapid left clicks into DOUBLE_CLICK."""
-        if not self.active:
-            return None
-
         px = int(round(x))
         py = int(round(y))
-        if self._ignore_point_fn is not None:
-            try:
-                if self._ignore_point_fn(px, py):
-                    return None
-            except Exception:
-                pass
+        if self._is_ignored_point(px, py):
+            with self._lock:
+                self._mouse_down_pos = None
+            return None
 
         btn = str(button or "left").lower()
         if btn == "right":
@@ -183,52 +302,331 @@ class LiveRecordingSession:
         elif btn == "left":
             action = "CLICK"
         else:
-            # Ignore unsupported auxiliary buttons to avoid stray steps.
             return None
 
-        now = self._monotonic() if timestamp is None else float(timestamp)
-        if self._last_click_at is None:
-            elapsed_ms = 0
-        else:
-            elapsed_ms = max(0, int(round((now - self._last_click_at) * 1000.0)))
+        with self._lock:
+            if not self.active:
+                return None
 
-        # Collapse two rapid consecutive left clicks at the same spot into DOUBLE_CLICK,
-        # preserving the first click's delay before it occurred.
-        if (
-            action == "CLICK"
-            and self._steps
-            and self._steps[-1].type == "CLICK"
-            and self._last_click_at is not None
-            and elapsed_ms <= self.double_click_ms
-            and math.hypot(px - self._steps[-1].x, py - self._steps[-1].y) <= self.double_click_px
-        ):
-            self._steps[-1].type = "DOUBLE_CLICK"
+            now = self._monotonic() if timestamp is None else float(timestamp)
+            elapsed_ms = self._elapsed_ms_locked(now)
+            click_elapsed_ms = (
+                max(0, int(round((now - self._last_click_at) * 1000.0)))
+                if self._last_click_at is not None
+                else elapsed_ms
+            )
+
+            # Collapse two rapid consecutive left clicks at the same spot into DOUBLE_CLICK,
+            # preserving the first click's delay before it occurred.
+            if (
+                action == "CLICK"
+                and self._steps
+                and self._steps[-1].type == "CLICK"
+                and self._last_click_at is not None
+                and click_elapsed_ms <= self.double_click_ms
+                and math.hypot(px - self._steps[-1].x, py - self._steps[-1].y) <= self.double_click_px
+            ):
+                self._steps[-1].type = "DOUBLE_CLICK"
+                self._last_click_at = now
+                self._last_event_at = now
+                self._mouse_down_pos = None
+                return self._steps[-1]
+
+            step = MacroStep(
+                id=str(uuid.uuid4()),
+                type=action,
+                x=px,
+                y=py,
+                delay_ms=elapsed_ms,
+            )
+            self._steps.append(step)
             self._last_click_at = now
-            return self._steps[-1]
+            self._last_event_at = now
+            self._mouse_down_pos = (px, py) if action == "CLICK" else None
+            return step
 
-        step = MacroStep(
-            id=str(uuid.uuid4()),
-            type=action,
-            x=px,
-            y=py,
-            delay_ms=elapsed_ms,
-        )
-        self._steps.append(step)
-        self._last_click_at = now
-        return step
+    def record_mouse_release(
+        self,
+        x: int,
+        y: int,
+        button: str = "left",
+        timestamp: Optional[float] = None,
+    ) -> Optional[MacroStep]:
+        """Upgrade the previous left CLICK into DRAG if the pointer moved significantly while held."""
+        if str(button or "left").lower() != "left":
+            return None
+        px = int(round(x))
+        py = int(round(y))
+        with self._lock:
+            down = self._mouse_down_pos
+            self._mouse_down_pos = None
+            if not self.active or down is None or not self._steps:
+                return None
+            last = self._steps[-1]
+            if last.type != "CLICK" or (last.x, last.y) != down:
+                return None
+            if math.hypot(px - down[0], py - down[1]) < self.drag_threshold_px:
+                return None
+            last.type = "DRAG"
+            last.end_x = px
+            last.end_y = py
+            now = self._monotonic() if timestamp is None else float(timestamp)
+            self._last_event_at = now
+            return last
+
+    def record_text(
+        self,
+        text: str,
+        timestamp: Optional[float] = None,
+    ) -> Optional[MacroStep]:
+        """Record exact typed Unicode characters, merging rapid keystrokes into one TYPE_TEXT step."""
+        filtered = _filter_recordable_text(text)
+        if not filtered:
+            return None
+        with self._lock:
+            if not self.active:
+                return None
+            self._mouse_down_pos = None
+            now = self._monotonic() if timestamp is None else float(timestamp)
+            elapsed_ms = self._elapsed_ms_locked(now)
+            if (
+                self._steps
+                and self._steps[-1].type == "TYPE_TEXT"
+                and self._steps[-1].x == 0
+                and self._steps[-1].y == 0
+                and elapsed_ms <= self.text_merge_ms
+            ):
+                self._steps[-1].text += filtered
+                self._last_event_at = now
+                return self._steps[-1]
+            step = MacroStep(
+                id=str(uuid.uuid4()),
+                type="TYPE_TEXT",
+                text=filtered,
+                delay_ms=elapsed_ms,
+            )
+            self._steps.append(step)
+            self._last_event_at = now
+            return step
+
+    def record_backspace(self, timestamp: Optional[float] = None) -> Optional[MacroStep]:
+        """Erase the last typed character in an active TYPE_TEXT step, or record HOTKEY backspace."""
+        with self._lock:
+            if not self.active:
+                return None
+            self._mouse_down_pos = None
+            now = self._monotonic() if timestamp is None else float(timestamp)
+            elapsed_ms = self._elapsed_ms_locked(now)
+            if (
+                self._steps
+                and self._steps[-1].type == "TYPE_TEXT"
+                and self._steps[-1].x == 0
+                and self._steps[-1].y == 0
+                and elapsed_ms <= self.text_merge_ms
+                and len(self._steps[-1].text) > 0
+            ):
+                self._steps[-1].text = self._steps[-1].text[:-1]
+                self._last_event_at = now
+                if not self._steps[-1].text:
+                    self._steps.pop()
+                    return None
+                return self._steps[-1]
+        return self.record_hotkey(["backspace"], timestamp=now)
+
+    def record_hotkey(
+        self,
+        keys: Sequence[str],
+        timestamp: Optional[float] = None,
+    ) -> Optional[MacroStep]:
+        """Record a keyboard shortcut or special key; maps Ctrl+C/Ctrl+V to semantic clipboard steps."""
+        mods_set: Set[str] = set()
+        mains: List[str] = []
+        for raw in keys:
+            k = str(raw or "").strip().lower()
+            if not k:
+                continue
+            if k in _MODIFIER_CANON:
+                mods_set.add(_MODIFIER_CANON[k])
+            elif k in _MODIFIER_NAMES:
+                continue
+            elif k not in mains:
+                mains.append(k)
+
+        if not mains:
+            return None
+        ordered = [m for m in _MODIFIER_ORDER if m in mods_set] + mains
+        if ordered in (["esc"], ["escape"], ["f9"], ["win", "space"]):
+            return None
+
+        with self._lock:
+            if not self.active:
+                return None
+            self._mouse_down_pos = None
+            now = self._monotonic() if timestamp is None else float(timestamp)
+            elapsed_ms = self._elapsed_ms_locked(now)
+
+            if ordered == ["ctrl", "c"]:
+                step = MacroStep(id=str(uuid.uuid4()), type="COPY_SELECTION", delay_ms=elapsed_ms)
+            elif ordered == ["ctrl", "v"]:
+                # Empty text tells ScreenAutomator to paste the latest item from the clipboard.
+                step = MacroStep(id=str(uuid.uuid4()), type="PASTE_TEXT", text="", delay_ms=elapsed_ms)
+            else:
+                step = MacroStep(
+                    id=str(uuid.uuid4()),
+                    type="HOTKEY",
+                    text="+".join(ordered),
+                    keys=list(ordered),
+                    delay_ms=elapsed_ms,
+                )
+            self._steps.append(step)
+            self._last_event_at = now
+            return step
 
     def stop(self) -> List[MacroStep]:
-        self.active = False
-        return list(self._steps)
+        with self._lock:
+            self.active = False
+            self._mouse_down_pos = None
+            return list(self._steps)
 
     def cancel(self) -> None:
-        self.active = False
-        self._steps.clear()
-        self._last_click_at = None
+        with self._lock:
+            self.active = False
+            self._steps.clear()
+            self._last_click_at = None
+            self._last_event_at = None
+            self._mouse_down_pos = None
+
+
+class _RECT(ctypes.Structure):
+    _fields_ = [
+        ("left", ctypes.c_long),
+        ("top", ctypes.c_long),
+        ("right", ctypes.c_long),
+        ("bottom", ctypes.c_long),
+    ]
+
+
+class _GUITHREADINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", ctypes.c_uint32),
+        ("flags", ctypes.c_uint32),
+        ("hwndActive", ctypes.c_void_p),
+        ("hwndFocus", ctypes.c_void_p),
+        ("hwndCapture", ctypes.c_void_p),
+        ("hwndMenuOwner", ctypes.c_void_p),
+        ("hwndMoveSize", ctypes.c_void_p),
+        ("hwndCaret", ctypes.c_void_p),
+        ("rcCaret", _RECT),
+    ]
+
+
+class _Win32KeyTranslator:
+    """Resolves Win32 virtual-key presses using the active focused window's keyboard layout (HKL).
+
+    Handles Arabic/English layout switching, UWP apps (Windows 11 Notepad, WhatsApp Desktop)
+    via GetGUIThreadInfo, Shift/CapsLock/NumLock/AltGr, multi-char ligatures (e.g. Arabic 'لا'),
+    and VK_PACKET Unicode surrogate pairs without mutating Windows dead-key state.
+    """
+
+    def __init__(self) -> None:
+        self._user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self._user32.GetForegroundWindow.argtypes = []
+        self._user32.GetForegroundWindow.restype = ctypes.c_void_p
+        self._user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        self._user32.GetWindowThreadProcessId.restype = ctypes.c_uint32
+        self._user32.GetGUIThreadInfo.argtypes = [ctypes.c_uint32, ctypes.POINTER(_GUITHREADINFO)]
+        self._user32.GetGUIThreadInfo.restype = ctypes.c_bool
+        self._user32.GetKeyboardLayout.argtypes = [ctypes.c_uint32]
+        self._user32.GetKeyboardLayout.restype = ctypes.c_void_p
+        self._user32.GetKeyState.argtypes = [ctypes.c_int]
+        self._user32.GetKeyState.restype = ctypes.c_short
+        self._user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+        self._user32.GetAsyncKeyState.restype = ctypes.c_short
+        self._user32.ToUnicodeEx.argtypes = [
+            ctypes.c_uint,
+            ctypes.c_uint,
+            ctypes.POINTER(ctypes.c_ubyte),
+            ctypes.c_wchar_p,
+            ctypes.c_int,
+            ctypes.c_uint,
+            ctypes.c_void_p,
+        ]
+        self._user32.ToUnicodeEx.restype = ctypes.c_int
+        self._pending_high_surrogate: Optional[int] = None
+
+    def is_async_down(self, vk: int) -> bool:
+        try:
+            return bool(self._user32.GetAsyncKeyState(int(vk)) & 0x8000)
+        except Exception:
+            return False
+
+    def is_toggled(self, vk: int) -> bool:
+        try:
+            return bool(self._user32.GetKeyState(int(vk)) & 0x0001)
+        except Exception:
+            return False
+
+    def foreground_hkl(self) -> Any:
+        try:
+            gti = _GUITHREADINFO()
+            gti.cbSize = ctypes.sizeof(_GUITHREADINFO)
+            hwnd = None
+            if self._user32.GetGUIThreadInfo(0, ctypes.byref(gti)):
+                hwnd = gti.hwndFocus or gti.hwndActive
+            if not hwnd:
+                hwnd = self._user32.GetForegroundWindow()
+            tid = self._user32.GetWindowThreadProcessId(hwnd, None) if hwnd else 0
+            hkl = self._user32.GetKeyboardLayout(tid)
+            if hkl:
+                return hkl
+            return self._user32.GetKeyboardLayout(0)
+        except Exception:
+            return None
+
+    def decode_packet(self, scan_code: int) -> str:
+        unit = int(scan_code) & 0xFFFF
+        if 0xD800 <= unit <= 0xDBFF:
+            self._pending_high_surrogate = unit
+            return ""
+        if 0xDC00 <= unit <= 0xDFFF and self._pending_high_surrogate is not None:
+            hi = self._pending_high_surrogate
+            self._pending_high_surrogate = None
+            raw = hi.to_bytes(2, "little") + unit.to_bytes(2, "little")
+            return raw.decode("utf-16-le", errors="ignore")
+        self._pending_high_surrogate = None
+        if unit > 0:
+            return chr(unit)
+        return ""
+
+    def to_unicode(self, vk: int, scan_code: int, shift: bool, altgr: bool) -> str:
+        self._pending_high_surrogate = None
+        try:
+            state = (ctypes.c_ubyte * 256)()
+            if shift:
+                state[0x10] = 0x80
+                state[0xA0] = 0x80
+            if altgr:
+                state[0x11] = 0x80
+                state[0xA2] = 0x80
+                state[0x12] = 0x80
+                state[0xA5] = 0x80
+            if self.is_toggled(0x14):  # CapsLock
+                state[0x14] = 0x01
+            if self.is_toggled(0x90):  # NumLock
+                state[0x90] = 0x01
+            hkl = self.foreground_hkl()
+            buf = ctypes.create_unicode_buffer(8)
+            # Flag 0x04 (Win10 1607+): do not disturb keyboard/dead-key state in this call.
+            rc = int(self._user32.ToUnicodeEx(int(vk), int(scan_code), state, buf, 8, 0x04, hkl))
+            if rc > 0:
+                return buf.value[:rc]
+        except Exception:
+            pass
+        return ""
 
 
 class GlobalInputRecorder:
-    """Hooks global mouse clicks and Esc/F9 stop keys using pynput."""
+    """Hooks global mouse clicks/drags and exact keyboard typing/shortcuts using pynput."""
 
     def __init__(
         self,
@@ -241,31 +639,222 @@ class GlobalInputRecorder:
         self._on_stop_hotkey = on_stop_hotkey
         self._mouse_listener = None
         self._key_listener = None
+        self._last_emitted_count = 0
+        self._stop_emitted = False
+
+    def _emit_count_if_changed(self) -> None:
+        count = self.session.step_count
+        if count != self._last_emitted_count:
+            self._last_emitted_count = count
+            if self._on_step_recorded is not None:
+                try:
+                    self._on_step_recorded(count)
+                except Exception:
+                    pass
+
+    def _trigger_stop(self) -> None:
+        if self._stop_emitted:
+            return
+        self._stop_emitted = True
+        if self._on_stop_hotkey is not None:
+            try:
+                self._on_stop_hotkey()
+            except Exception:
+                pass
 
     def start(self) -> None:
         from pynput import keyboard, mouse  # type: ignore
 
         self.stop()
         self.session.start()
+        self._last_emitted_count = 0
+        self._stop_emitted = False
 
         def _on_click(x: float, y: float, button: object, pressed: bool) -> None:
-            if not pressed or not self.session.active:
-                return
-            btn_name = "left" if button == mouse.Button.left else ("right" if button == mouse.Button.right else "other")
-            recorded = self.session.record_click(int(round(x)), int(round(y)), button=btn_name)
-            if recorded is not None and self._on_step_recorded is not None:
-                self._on_step_recorded(self.session.step_count)
-
-        def _on_press(key: object) -> None:
             if not self.session.active:
                 return
-            if key in (keyboard.Key.esc, keyboard.Key.f9):
-                if self._on_stop_hotkey is not None:
-                    self._on_stop_hotkey()
+            btn_name = "left" if button == mouse.Button.left else ("right" if button == mouse.Button.right else "other")
+            px, py = int(round(x)), int(round(y))
+            if pressed:
+                self.session.record_click(px, py, button=btn_name)
+                self._emit_count_if_changed()
+            else:
+                self.session.record_mouse_release(px, py, button=btn_name)
 
         self._mouse_listener = mouse.Listener(on_click=_on_click)
-        self._key_listener = keyboard.Listener(on_press=_on_press)
         self._mouse_listener.daemon = True
+
+        if sys.platform == "win32":
+            translator = _Win32KeyTranslator()
+            pressed_mods: Set[int] = {vk for vk in _ALL_MOD_VKS if translator.is_async_down(vk)}
+            pressed_non_mods: Set[int] = set()
+
+            def _win32_filter(msg: int, data: Any) -> bool:
+                try:
+                    if not self.session.active:
+                        return False
+                    is_down = msg in (0x0100, 0x0104)  # WM_KEYDOWN / WM_SYSKEYDOWN
+                    is_up = msg in (0x0101, 0x0105)    # WM_KEYUP / WM_SYSKEYUP
+                    if not (is_down or is_up):
+                        return False
+                    vk = int(getattr(data, "vkCode", 0))
+                    scan = int(getattr(data, "scanCode", 0))
+                    flags = int(getattr(data, "flags", 0))
+
+                    if is_up:
+                        pressed_mods.discard(vk)
+                        pressed_non_mods.discard(vk)
+                        return False
+
+                    if vk in _ALL_MOD_VKS:
+                        pressed_mods.add(vk)
+                        return False
+                    if vk in _LOCK_VKS:
+                        return False
+                    if vk in (0x1B, 0x78):  # Esc or F9
+                        self._trigger_stop()
+                        return False
+
+                    # Skip synthetic injected keys except VK_PACKET (touch keyboard / emoji picker / IME).
+                    if (flags & 0x10) and vk != 0xE7:
+                        return False
+
+                    if vk == 0xE7:  # VK_PACKET
+                        text = translator.decode_packet(scan)
+                        if text:
+                            self.session.record_text(text)
+                            self._emit_count_if_changed()
+                        return False
+
+                    is_repeat = vk in pressed_non_mods
+                    pressed_non_mods.add(vk)
+
+                    shift = bool(pressed_mods & _SHIFT_VKS)
+                    ctrl = bool(pressed_mods & _CTRL_VKS)
+                    alt = bool(pressed_mods & _ALT_VKS)
+                    win = bool(pressed_mods & _WIN_VKS)
+                    altgr = (0xA5 in pressed_mods) and (not win)
+
+                    # Ctrl / Alt / Win shortcuts use physical VK codes so Ctrl+C / Ctrl+V work
+                    # identically whether the active keyboard layout is Arabic or English.
+                    if (ctrl and not altgr) or (alt and not altgr) or win:
+                        name = _VK_TO_NAME.get(vk)
+                        if name:
+                            combo: List[str] = []
+                            if ctrl:
+                                combo.append("ctrl")
+                            if alt:
+                                combo.append("alt")
+                            if shift:
+                                combo.append("shift")
+                            if win:
+                                combo.append("win")
+                            combo.append(name)
+                            if is_repeat and combo in (["ctrl", "c"], ["ctrl", "v"]):
+                                return False
+                            self.session.record_hotkey(combo)
+                            self._emit_count_if_changed()
+                        return False
+
+                    if vk == 0x08:  # Backspace
+                        self.session.record_backspace()
+                        self._emit_count_if_changed()
+                        return False
+
+                    if vk in _ALWAYS_HOTKEY_VKS:
+                        name = _VK_TO_NAME.get(vk)
+                        if name:
+                            combo = (["shift"] if shift else []) + [name]
+                            self.session.record_hotkey(combo)
+                            self._emit_count_if_changed()
+                        return False
+
+                    # Translate printable character(s) using the foreground window's layout.
+                    chars = translator.to_unicode(vk, scan, shift=shift, altgr=altgr)
+                    if chars and _filter_recordable_text(chars):
+                        self.session.record_text(chars)
+                        self._emit_count_if_changed()
+                        return False
+
+                    # NumPad keys when NumLock is OFF produce navigation actions.
+                    nav = _NUMPAD_NAV_VKS.get(vk)
+                    if nav and not translator.is_toggled(0x90):
+                        combo = (["shift"] if shift else []) + [nav]
+                        self.session.record_hotkey(combo)
+                        self._emit_count_if_changed()
+                except Exception:
+                    pass
+                return False
+
+            self._key_listener = keyboard.Listener(
+                on_press=lambda _k: None,
+                on_release=lambda _k: None,
+                win32_event_filter=_win32_filter,
+            )
+        else:
+            pressed_mod_names: Set[str] = set()
+
+            def _key_mod_name(key: object) -> Optional[str]:
+                name = getattr(key, "name", None)
+                if not name:
+                    return None
+                base = str(name).lower().replace("_l", "").replace("_r", "")
+                return _MODIFIER_CANON.get(base)
+
+            def _on_press(key: object) -> None:
+                if not self.session.active:
+                    return
+                if key in (keyboard.Key.esc, keyboard.Key.f9):
+                    self._trigger_stop()
+                    return
+                mod = _key_mod_name(key)
+                if mod is not None:
+                    pressed_mod_names.add(mod)
+                    return
+                kname = getattr(key, "name", None)
+                if kname == "backspace" and not (pressed_mod_names & {"ctrl", "alt", "win"}):
+                    self.session.record_backspace()
+                    self._emit_count_if_changed()
+                    return
+                if kname == "space" and not (pressed_mod_names & {"ctrl", "alt", "win"}):
+                    self.session.record_text(" ")
+                    self._emit_count_if_changed()
+                    return
+                char = getattr(key, "char", None)
+                vk = getattr(key, "vk", None)
+                if pressed_mod_names & {"ctrl", "alt", "win"}:
+                    target = None
+                    if kname:
+                        target = str(kname).lower()
+                    elif isinstance(vk, int) and vk in _VK_TO_NAME:
+                        target = _VK_TO_NAME[vk]
+                    elif isinstance(char, str) and len(char) == 1:
+                        if 1 <= ord(char) <= 26:
+                            target = chr(ord("a") + ord(char) - 1)
+                        else:
+                            target = char.lower()
+                    if target:
+                        self.session.record_hotkey(list(pressed_mod_names) + [target])
+                        self._emit_count_if_changed()
+                    return
+                if kname:
+                    norm = str(kname).lower()
+                    if norm not in _MODIFIER_NAMES:
+                        combo = (["shift"] if "shift" in pressed_mod_names else []) + [norm]
+                        self.session.record_hotkey(combo)
+                        self._emit_count_if_changed()
+                    return
+                if isinstance(char, str) and char:
+                    self.session.record_text(char)
+                    self._emit_count_if_changed()
+
+            def _on_release(key: object) -> None:
+                mod = _key_mod_name(key)
+                if mod is not None:
+                    pressed_mod_names.discard(mod)
+
+            self._key_listener = keyboard.Listener(on_press=_on_press, on_release=_on_release)
+
         self._key_listener.daemon = True
         self._mouse_listener.start()
         self._key_listener.start()
@@ -558,8 +1147,10 @@ def build_qt_recorder_classes():
                 Qt.WindowType.FramelessWindowHint
                 | Qt.WindowType.WindowStaysOnTopHint
                 | Qt.WindowType.Tool
+                | Qt.WindowType.WindowDoesNotAcceptFocus
             )
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
             frame = QFrame(self)
             frame.setStyleSheet(

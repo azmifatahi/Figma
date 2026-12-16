@@ -1,4 +1,4 @@
-# ZolTool v2.4.1 — Bluetooth Desktop Control & Macro Hub
+# ZolTool v2.4.2 — Bluetooth Desktop Control & Macro Hub
 
 **Zero-network, firewall-friendly Android ↔ Windows remote control & macro automation over Bluetooth Classic SPP/RFCOMM.**
 

@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
@@ -354,6 +355,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
 
     // BluetoothBridgeClient.Listener
     override fun onCoordinatePicked(coordinate: PickedCoordinate) {
+        if (isFinishing || isDestroyed) return
         val targetIdx = pickingStepIndex ?: coordinate.stepIndex
         if (targetIdx !in steps.indices) {
             cancelRemoteCapture(notifyRemote = false)
@@ -376,6 +378,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
     }
 
     override fun onPickerCancelled(reason: String) {
+        if (isFinishing || isDestroyed) return
         if (pickingStepIndex != null) {
             cancelRemoteCapture(notifyRemote = false)
             Toast.makeText(this, R.string.toast_picker_cancelled, Toast.LENGTH_SHORT).show()
@@ -383,6 +386,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
     }
 
     override fun onRecordingStatus(status: RecordingStatus) {
+        if (isFinishing || isDestroyed) return
         if (recordingRequestId != null && status.requestId != null && recordingRequestId != status.requestId) {
             return
         }
@@ -403,6 +407,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
     }
 
     override fun onRecordingCompleted(result: RecordedStepsResult) {
+        if (isFinishing || isDestroyed) return
         if (recordingRequestId != null && result.requestId != null && recordingRequestId != result.requestId) {
             return
         }
@@ -416,7 +421,8 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
             steps[0].type == ActionType.CLICK &&
             steps[0].x == 0 &&
             steps[0].y == 0 &&
-            steps[0].delayMs == 0L
+            steps[0].delayMs == 0L &&
+            steps[0].text.isEmpty()
         ) {
             steps.clear()
         }
@@ -435,9 +441,44 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
         ).show()
     }
 
+    private enum class EditorAction(val actionType: ActionType, val labelRes: Int) {
+        CLICK(ActionType.CLICK, R.string.act_click),
+        DOUBLE_CLICK(ActionType.DOUBLE_CLICK, R.string.act_double_click),
+        RIGHT_CLICK(ActionType.RIGHT_CLICK, R.string.act_right_click),
+        DRAG(ActionType.DRAG, R.string.act_drag),
+        WAIT(ActionType.WAIT, R.string.act_wait),
+        COPY_SELECTION(ActionType.COPY_SELECTION, R.string.act_copy_selection),
+        PASTE_CLIPBOARD(ActionType.PASTE_TEXT, R.string.act_paste_clipboard),
+        PASTE_TEXT(ActionType.PASTE_TEXT, R.string.act_paste_text),
+        TYPE_TEXT(ActionType.TYPE_TEXT, R.string.act_type_text),
+        HOTKEY(ActionType.HOTKEY, R.string.act_hotkey),
+        SCROLL(ActionType.SCROLL, R.string.act_scroll);
+    }
+
+    private val explicitFixedPasteIds = mutableSetOf<String>()
+
+    private fun editorActionFor(step: MacroStep): EditorAction {
+        return when (step.type) {
+            ActionType.CLICK -> EditorAction.CLICK
+            ActionType.DOUBLE_CLICK -> EditorAction.DOUBLE_CLICK
+            ActionType.RIGHT_CLICK -> EditorAction.RIGHT_CLICK
+            ActionType.DRAG -> EditorAction.DRAG
+            ActionType.WAIT -> EditorAction.WAIT
+            ActionType.COPY_SELECTION -> EditorAction.COPY_SELECTION
+            ActionType.PASTE_TEXT -> if (step.text.isEmpty() && step.id !in explicitFixedPasteIds) {
+                EditorAction.PASTE_CLIPBOARD
+            } else {
+                EditorAction.PASTE_TEXT
+            }
+            ActionType.TYPE_TEXT -> EditorAction.TYPE_TEXT
+            ActionType.HOTKEY -> EditorAction.HOTKEY
+            ActionType.SCROLL -> EditorAction.SCROLL
+        }
+    }
+
     private inner class StepsAdapter : RecyclerView.Adapter<StepsAdapter.StepViewHolder>() {
 
-        private val actionTypes = ActionType.entries.toList()
+        private val editorActions = EditorAction.entries.toList()
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): StepViewHolder {
             val view = LayoutInflater.from(parent.context)
@@ -463,9 +504,13 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
             private val layoutCoordinates: View = itemView.findViewById(R.id.layoutCoordinates)
             private val etCoordX: TextInputEditText = itemView.findViewById(R.id.etCoordX)
             private val etCoordY: TextInputEditText = itemView.findViewById(R.id.etCoordY)
+            private val layoutDragEnd: View = itemView.findViewById(R.id.layoutDragEnd)
+            private val etEndX: TextInputEditText = itemView.findViewById(R.id.etEndX)
+            private val etEndY: TextInputEditText = itemView.findViewById(R.id.etEndY)
             private val btnPickPoint: MaterialButton = itemView.findViewById(R.id.btnPickPoint)
             private val tilStepText: TextInputLayout = itemView.findViewById(R.id.tilStepText)
             private val etStepText: TextInputEditText = itemView.findViewById(R.id.etStepText)
+            private val tvStepHint: TextView = itemView.findViewById(R.id.tvStepHint)
             private val layoutScroll: View = itemView.findViewById(R.id.layoutScroll)
             private val etScrollDx: TextInputEditText = itemView.findViewById(R.id.etScrollDx)
             private val etScrollDy: TextInputEditText = itemView.findViewById(R.id.etScrollDy)
@@ -474,6 +519,8 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
 
             private var xWatcher: TextWatcher? = null
             private var yWatcher: TextWatcher? = null
+            private var endXWatcher: TextWatcher? = null
+            private var endYWatcher: TextWatcher? = null
             private var textWatcher: TextWatcher? = null
             private var dxWatcher: TextWatcher? = null
             private var dyWatcher: TextWatcher? = null
@@ -504,15 +551,48 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
                 return watcher
             }
 
-            private fun updateFieldVisibility(type: ActionType) {
-                layoutCoordinates.visibility = if (type.supportsCoordinates()) View.VISIBLE else View.GONE
-                tilStepText.visibility = if (type.supportsText()) View.VISIBLE else View.GONE
-                if (type == ActionType.HOTKEY) {
-                    tilStepText.hint = getString(R.string.hint_hotkey_value)
-                } else {
-                    tilStepText.hint = getString(R.string.hint_text_value)
+            private fun updateFieldVisibility(action: EditorAction) {
+                layoutCoordinates.visibility = if (action.actionType.supportsCoordinates()) View.VISIBLE else View.GONE
+                layoutDragEnd.visibility = if (action == EditorAction.DRAG) View.VISIBLE else View.GONE
+                val showText = action == EditorAction.TYPE_TEXT ||
+                    action == EditorAction.PASTE_TEXT ||
+                    action == EditorAction.HOTKEY
+                tilStepText.visibility = if (showText) View.VISIBLE else View.GONE
+                if (showText) {
+                    val isHotkey = action == EditorAction.HOTKEY
+                    tilStepText.hint = when (action) {
+                        EditorAction.HOTKEY -> getString(R.string.hint_hotkey_value)
+                        EditorAction.PASTE_TEXT -> getString(R.string.hint_paste_fixed_value)
+                        else -> getString(R.string.hint_text_value)
+                    }
+                    val desiredInputType = if (isHotkey) {
+                        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    } else {
+                        InputType.TYPE_CLASS_TEXT or
+                            InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    }
+                    if (etStepText.inputType != desiredInputType) {
+                        etStepText.inputType = desiredInputType
+                    }
+                    etStepText.textDirection = if (isHotkey) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_LOCALE
+                    etStepText.maxLines = if (isHotkey) 1 else 4
                 }
-                layoutScroll.visibility = if (type.supportsScroll()) View.VISIBLE else View.GONE
+                val hintRes = when (action) {
+                    EditorAction.PASTE_CLIPBOARD -> R.string.hint_step_paste_clipboard
+                    EditorAction.PASTE_TEXT -> R.string.hint_step_paste_text
+                    EditorAction.TYPE_TEXT -> R.string.hint_step_type_text
+                    EditorAction.COPY_SELECTION -> R.string.hint_step_copy
+                    EditorAction.DRAG -> R.string.hint_step_drag
+                    else -> null
+                }
+                if (hintRes != null) {
+                    tvStepHint.text = getString(hintRes)
+                    tvStepHint.visibility = View.VISIBLE
+                } else {
+                    tvStepHint.visibility = View.GONE
+                }
+                layoutScroll.visibility = if (action.actionType.supportsScroll()) View.VISIBLE else View.GONE
             }
 
             fun bind(step: MacroStep, position: Int) {
@@ -539,6 +619,11 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
                     if (pos > 0 && pos in steps.indices) {
                         val item = steps.removeAt(pos)
                         steps.add(pos - 1, item)
+                        pickingStepIndex = when (pickingStepIndex) {
+                            pos -> pos - 1
+                            pos - 1 -> pos
+                            else -> pickingStepIndex
+                        }
                         notifyDataSetChanged()
                     }
                 }
@@ -547,14 +632,26 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
                     if (pos in 0 until steps.lastIndex) {
                         val item = steps.removeAt(pos)
                         steps.add(pos + 1, item)
+                        pickingStepIndex = when (pickingStepIndex) {
+                            pos -> pos + 1
+                            pos + 1 -> pos
+                            else -> pickingStepIndex
+                        }
                         notifyDataSetChanged()
                     }
                 }
                 btnDuplicate.setOnClickListener {
                     val pos = bindingAdapterPosition
                     if (pos in steps.indices) {
-                        val copy = steps[pos].copy(id = UUID.randomUUID().toString())
+                        val original = steps[pos]
+                        val copy = original.copy(id = UUID.randomUUID().toString())
+                        if (original.id in explicitFixedPasteIds) {
+                            explicitFixedPasteIds.add(copy.id)
+                        }
                         steps.add(pos + 1, copy)
+                        pickingStepIndex?.let { pk ->
+                            if (pk > pos) pickingStepIndex = pk + 1
+                        }
                         notifyDataSetChanged()
                         updateTotalDelayLabel()
                     }
@@ -562,39 +659,61 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
                 btnDelete.setOnClickListener {
                     val pos = bindingAdapterPosition
                     if (pos in steps.indices && steps.size > 1) {
-                        steps.removeAt(pos)
-                        if (pickingStepIndex == pos) {
-                            cancelRemoteCapture(notifyRemote = true)
+                        val removed = steps.removeAt(pos)
+                        explicitFixedPasteIds.remove(removed.id)
+                        when {
+                            pickingStepIndex == pos -> cancelRemoteCapture(notifyRemote = true)
+                            pickingStepIndex != null && pickingStepIndex!! > pos -> pickingStepIndex = pickingStepIndex!! - 1
                         }
                         notifyDataSetChanged()
                         updateTotalDelayLabel()
                     }
                 }
 
-                val labels = actionTypes.map { getString(it.labelRes) }
+                val currentEditorAction = editorActionFor(step)
+                val labels = editorActions.map { getString(it.labelRes) }
                 val dropdownAdapter = ArrayAdapter(
                     this@MacroEditorActivity,
                     android.R.layout.simple_dropdown_item_1line,
                     labels,
                 )
                 actActionType.setAdapter(dropdownAdapter)
-                actActionType.setText(getString(step.type.labelRes), false)
+                actActionType.setText(getString(currentEditorAction.labelRes), false)
                 actActionType.setOnItemClickListener { _, _, which, _ ->
                     val pos = bindingAdapterPosition
-                    if (pos in steps.indices && which in actionTypes.indices) {
-                        val chosen = actionTypes[which]
-                        steps[pos] = steps[pos].copy(type = chosen)
+                    if (pos in steps.indices && which in editorActions.indices) {
+                        val chosen = editorActions[which]
+                        val cur = steps[pos]
+                        val clearText = chosen !in setOf(EditorAction.TYPE_TEXT, EditorAction.PASTE_TEXT, EditorAction.HOTKEY)
+                        if (chosen == EditorAction.PASTE_TEXT) {
+                            explicitFixedPasteIds.add(cur.id)
+                        } else {
+                            explicitFixedPasteIds.remove(cur.id)
+                        }
+                        val nextText = if (clearText) "" else cur.text
+                        steps[pos] = cur.copy(type = chosen.actionType, text = nextText)
+                        if (clearText) {
+                            textWatcher = attachSimpleWatcher(etStepText, textWatcher, "") { p, txt ->
+                                steps[p] = steps[p].copy(text = txt)
+                            }
+                        }
                         updateFieldVisibility(chosen)
                     }
                 }
 
-                updateFieldVisibility(step.type)
+                updateFieldVisibility(currentEditorAction)
 
                 xWatcher = attachSimpleWatcher(etCoordX, xWatcher, step.x.toString()) { pos, text ->
                     steps[pos] = steps[pos].copy(x = text.toIntOrNull() ?: 0)
                 }
                 yWatcher = attachSimpleWatcher(etCoordY, yWatcher, step.y.toString()) { pos, text ->
                     steps[pos] = steps[pos].copy(y = text.toIntOrNull() ?: 0)
+                }
+                endXWatcher = attachSimpleWatcher(etEndX, endXWatcher, step.endX.toString()) { pos, text ->
+                    steps[pos] = steps[pos].copy(endX = text.toIntOrNull() ?: 0)
+                }
+                endYWatcher = attachSimpleWatcher(etEndY, endYWatcher, step.endY.toString()) { pos, text ->
+                    steps[pos] = steps[pos].copy(endY = text.toIntOrNull() ?: 0)
                 }
                 textWatcher = attachSimpleWatcher(etStepText, textWatcher, step.text) { pos, text ->
                     steps[pos] = steps[pos].copy(text = text)

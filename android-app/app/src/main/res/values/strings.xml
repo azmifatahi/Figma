@@ -76,7 +76,7 @@
     <string name="notif_action_stop">Stop</string>
 
     <!-- Overlay Buttons & Touchpad -->
-    <string name="action_copy_num">Copy Num</string>
+    <string name="action_copy_num">Copy</string>
     <string name="action_paste">Paste</string>
     <string name="action_switch_window">Switch</string>
     <string name="touchpad_hint">Move • Tap=L • 2x=R • 2F=Scroll</string>
@@ -123,9 +123,17 @@
     <string name="hint_action_type">Action Type</string>
     <string name="hint_coord_x">X</string>
     <string name="hint_coord_y">Y</string>
+    <string name="hint_coord_end_x">End X</string>
+    <string name="hint_coord_end_y">End Y</string>
     <string name="btn_pick_point">Pick Point on Laptop</string>
-    <string name="hint_text_value">Text to type or paste (optional for Paste)</string>
-    <string name="hint_hotkey_value">Hotkey (e.g. alt+tab, ctrl+c, enter)</string>
+    <string name="hint_text_value">Exact text to type (Arabic/English/symbols)</string>
+    <string name="hint_paste_fixed_value">Fixed text to paste (previous clipboard is restored)</string>
+    <string name="hint_hotkey_value">Hotkey (e.g. ctrl+a, alt+tab, enter)</string>
+    <string name="hint_step_paste_clipboard">Pastes whatever you last copied to the laptop clipboard (optional X/Y clicks the field first).</string>
+    <string name="hint_step_paste_text">Pastes the fixed text above and automatically restores your previous clipboard.</string>
+    <string name="hint_step_type_text">Types every character exactly as written (Arabic/English) without changing your clipboard.</string>
+    <string name="hint_step_copy">Copies the current selection with Ctrl+C (optional X/Y clicks the window first).</string>
+    <string name="hint_step_drag">Drags from (X, Y) to (End X, End Y) — useful to select text before Copy.</string>
     <string name="hint_scroll_dx">Scroll dX</string>
     <string name="hint_scroll_dy">Scroll dY (+down / -up)</string>
     <string name="label_delay_before_step">Delay before step</string>
@@ -133,11 +141,11 @@
     <string name="hint_delay_seconds">Seconds</string>
     <string name="picking_banner">Click any point on your laptop screen for Step %1$d…</string>
     <string name="picking_multi_banner">Picking points on laptop • %1$d placed</string>
-    <string name="recording_banner">Recording clicks on laptop • %1$d captured</string>
+    <string name="recording_banner">Recording on laptop (clicks &amp; typing) • %1$d step(s)</string>
     <string name="toast_coord_picked">Captured (%1$d, %2$d) for Step %3$d</string>
     <string name="toast_picker_cancelled">Coordinate picking cancelled</string>
     <string name="toast_recording_cancelled">Recording cancelled</string>
-    <string name="toast_recording_empty">No clicks were captured</string>
+    <string name="toast_recording_empty">No steps were captured</string>
     <string name="toast_recording_imported">Imported %1$d step(s) from laptop</string>
     <string name="err_macro_name_required">Please enter a button label</string>
     <string name="err_macro_steps_required">Add at least one step</string>
@@ -155,10 +163,12 @@
     <string name="act_click">Left Click (X, Y)</string>
     <string name="act_double_click">Double Click (X, Y)</string>
     <string name="act_right_click">Right Click (X, Y)</string>
+    <string name="act_drag">Drag / Select (Start → End)</string>
     <string name="act_wait">Wait / Delay Only</string>
     <string name="act_copy_selection">Copy Selection (Ctrl+C + Normalize)</string>
-    <string name="act_paste_text">Paste Clipboard / Text (Ctrl+V)</string>
-    <string name="act_type_text">Type Text</string>
+    <string name="act_paste_clipboard">Paste Last Copied (Clipboard · Ctrl+V)</string>
+    <string name="act_paste_text">Paste Fixed Text (Ctrl+V)</string>
+    <string name="act_type_text">Type Exact Text</string>
     <string name="act_hotkey">Keyboard Hotkey</string>
     <string name="act_scroll">Mouse Scroll</string>
 
@@ -281,6 +291,19 @@
     <string name="pro_rec_saved">Saved %1$d gesture steps.</string>
     <string name="pro_gestures_empty">No recorded phone macros yet. Tap \"Record Gestures\" to capture taps and swipes over any app.</string>
     <string name="pro_gesture_summary">%1$d steps (%2$d taps, %3$d swipes) • Repeat ×%4$d</string>
+    <string name="pro_gesture_summary_actions">%1$d steps (%2$d taps, %3$d swipes, %4$d text/clipboard) • Repeat ×%5$d</string>
+    <string name="pro_step_gesture">Tap / Swipe Gesture</string>
+    <string name="pro_step_type_text">Type Exact Text</string>
+    <string name="pro_step_paste_clipboard">Paste Last Copied (Clipboard)</string>
+    <string name="pro_step_copy_selection">Copy Selected Text</string>
+    <string name="pro_hint_exact_text">Exact text to insert into focused field</string>
+    <string name="pro_hint_paste_clipboard">Pastes the last item copied to your phone clipboard into the focused input field (add a Tap step on the field first if needed).</string>
+    <string name="pro_hint_copy_selection">Copies the selected text (or focused field text) to your phone clipboard.</string>
+    <string name="pro_err_empty_text">Please enter the text to type.</string>
+    <string name="pro_btn_rec_copy">Copy</string>
+    <string name="pro_btn_rec_paste">Paste</string>
+    <string name="pro_toast_copy_no_field">Tap or select text in a field first to copy it.</string>
+    <string name="pro_toast_paste_no_field">Tap inside a text field first to paste into it.</string>
     <string name="pro_dlg_new_gesture">New Gesture Macro</string>
     <string name="pro_dlg_edit_gesture">Edit Gesture Macro</string>
     <string name="pro_field_name">Name</string>

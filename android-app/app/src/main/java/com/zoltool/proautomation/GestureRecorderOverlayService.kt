@@ -332,23 +332,27 @@ class GestureRecorderOverlayService : Service() {
             return
         }
 
-        // Floating control bar positioned near the top (draggable)
+        // Floating control bar positioned near the top (draggable, 2 compact rows)
         val bar = LinearLayout(overlayCtx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = makePillBg("#EE111827", "#66EF4444", 18)
+            elevation = dp(10).toFloat()
+        }
+        val rowTop = LinearLayout(overlayCtx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(10), dp(8))
-            background = makePillBg("#EE111827", "#66EF4444", 22)
-            elevation = dp(10).toFloat()
         }
         val title = TextView(overlayCtx).apply {
             text = overlayCtx.getString(R.string.pro_rec_count, 0)
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(4), 0, dp(10), 0)
+            setPadding(dp(4), 0, dp(8), 0)
         }
         tvBarTitle = title
-        bar.addView(title)
+        rowTop.addView(title)
 
         val btnUndo = makeChipButton(overlayCtx.getString(R.string.pro_btn_undo), "#334155") {
             if (recordedSteps.isNotEmpty()) {
@@ -357,24 +361,69 @@ class GestureRecorderOverlayService : Service() {
                 tvBarTitle?.text = overlayCtx.getString(R.string.pro_rec_count, recordedSteps.size)
             }
         }
-        bar.addView(btnUndo, LinearLayout.LayoutParams(
+        rowTop.addView(btnUndo, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { marginEnd = dp(6) })
+        ).apply { marginEnd = dp(5) })
 
         val btnSave = makeChipButton(overlayCtx.getString(R.string.btn_save), "#16A34A") {
             finishAndSaveRecording()
         }
-        bar.addView(btnSave, LinearLayout.LayoutParams(
+        rowTop.addView(btnSave, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { marginEnd = dp(6) })
+        ).apply { marginEnd = dp(5) })
 
         val btnCancel = makeChipButton(overlayCtx.getString(R.string.btn_cancel), "#DC2626") {
             Toast.makeText(overlayCtx, overlayCtx.getString(R.string.pro_rec_cancelled), Toast.LENGTH_SHORT).show()
             stopSelf()
         }
-        bar.addView(btnCancel)
+        rowTop.addView(btnCancel)
+        bar.addView(rowTop)
+
+        fun appendSemanticStep(actionType: GestureActionType, toastRes: Int) {
+            if (isReplayingPassThrough) return
+            val now = System.currentTimeMillis()
+            val delayBefore = if (recordedSteps.isEmpty()) 0L else (now - lastStepEndMs).coerceIn(0L, 60_000L)
+            val step = GestureStep(
+                durationMs = 50L,
+                delayBeforeMs = delayBefore,
+                actionType = actionType,
+            )
+            recordedSteps.add(step)
+            cView.addMarker(step, recordedSteps.size)
+            lastStepEndMs = now
+            tvBarTitle?.text = overlayCtx.getString(R.string.pro_rec_count, recordedSteps.size)
+            val svc = ProAccessibilityService.instance
+            if (svc != null) {
+                svc.dispatchStepAsync(step) { ok ->
+                    mainHandler.post {
+                        if (!ok) {
+                            Toast.makeText(overlayCtx, overlayCtx.getString(toastRes), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+
+        val rowActions = LinearLayout(overlayCtx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        }
+        val btnCopy = makeChipButton(overlayCtx.getString(R.string.pro_btn_rec_copy), "#0284C7") {
+            appendSemanticStep(GestureActionType.COPY_SELECTION, R.string.pro_toast_copy_no_field)
+        }
+        rowActions.addView(btnCopy, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginEnd = dp(6) })
+
+        val btnPaste = makeChipButton(overlayCtx.getString(R.string.pro_btn_rec_paste), "#4F46E5") {
+            appendSemanticStep(GestureActionType.PASTE_CLIPBOARD, R.string.pro_toast_paste_no_field)
+        }
+        rowActions.addView(btnPaste)
+        bar.addView(rowActions)
 
         val bParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -626,6 +675,7 @@ class GestureRecorderOverlayService : Service() {
             val textOffset = -(textPaint.descent() + textPaint.ascent()) / 2f
 
             for ((step, idx) in markers) {
+                if (step.actionType != GestureActionType.GESTURE) continue
                 val sx = step.startX - ox
                 val sy = step.startY - oy
                 if (step.isSwipe) {
