@@ -1,28 +1,28 @@
 {
-  "version": "2.1.0",
+  "version": "2.2.0",
   "version_code": 6,
-  "released_at": "2026-12-16T00:00:03Z",
+  "released_at": "2026-12-16T00:00:00Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.1.0/zoltool.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.1.0",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.2.0/zoltool.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.2.0",
   "changelog": {
-    "en": "ZolTool v2.1.0: Silent macro execution on Windows (on-screen step HUD disabled by default, optional toggle in Preferences), freely draggable expanded Floating Control Pad on Android (with drag grip, safe status/nav-bar inset clamping, and persisted position), deterministic persistent APK signing for seamless in-place Android OTA updates without uninstalling, automatic stale-APK cleanup, and improved Windows %LOCALAPPDATA%\\ZolTool\\updates atomic self-updater.",
-    "ar": "الإصدار 2.1.0 من ZolTool: تشغيل صامت للماكرو على ويندوز (تعطيل شريط تقدم الخطوات العائم افتراضياً مع خيار اختياري في التفضيلات)، إمكانية سحب وتحريك لوحة التحكم العائمة الموسّعة بحرية في أي مكان على شاشة أندرويد (مع مقبض سحب، الالتزام بحدود شريط الحالة والتنقل، وحفظ آخر موضع)، توقيع APK ثابت ومتسق لتحديثات OTA فورية بدون إلغاء التثبيت أو فقدان البيانات، تنظيف ملفات APK القديمة تلقائياً، وتحسين المحدّث الذاتي لويندوز عبر %LOCALAPPDATA%\\ZolTool\\updates."
+    "en": "ZolTool v2.2.0: Complete reliability overhaul of in-app OTA auto-updates on both Android and Windows Desktop. Adds persistent one-click 'Update Now' banners, real-time progress bars with Cancel support, strict SHA-256 & binary/APK validation, in-place Android PackageInstaller session updates (with pre-flight signing certificate & versionCode checks, Android 10–14 background-launch-safe notifications, and FileProvider fallback), and fixes the Windows white/black screen hang during updates (replaces QProgressDialog with a themed throttled dialog, fixes PyInstaller parent/child PID wait and mutually exclusive creationflags, replaces console-dependent timeout.exe with a hidden non-interactive sleep, and adds automatic rollback with clear error messages).",
+    "ar": "الإصدار 2.2.0 من ZolTool: إصلاح شامل وموثوقية عالية للتحديث التلقائي داخل التطبيق (OTA) على كلٍ من أندرويد وويندوز. إضافة شريط «تحديث الآن» واضح بنقرة واحدة مع شريط تقدم حي وزر إلغاء، التحقق الصارم من SHA-256 وسلامة الملفات، استبدال محرك تحديث أندرويد إلى تحميل مباشر عبر OkHttp مع واجهة PackageInstaller (فحص مسبق لتوقيع الشهادة ورقم البناء، إشعارات آمنة على أندرويد 10–14 عند التحديث في الخلفية، ومسار بديل تلقائي عبر FileProvider)، وإصلاح الشاشة البيضاء/السوداء والتعليق في ويندوز (استبدال QProgressDialog بنافذة تقدم مصممة ومقنّنة الإشارات، انتظار عمليتَي PyInstaller الأب والابن معاً، إصلاح أعلام إنشاء العملية المتعارضة، استبدال timeout.exe بانتظار صامت، وإضافة تراجع آمن مع رسالة خطأ واضحة)."
   },
   "desktop": {
-    "version": "2.1.0",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.1.0/ZolTool-Desktop.exe",
-    "sha256": "46afd6994568342091b53ead961bae9167fbf4b8982d5dd176bbec02ded918d7",
-    "changelog_en": "ZolTool Desktop v2.1.0: Macros now execute silently in the background with no floating on-screen step HUD or banner (Esc abort, STOP_MACRO, and live phone status remain active; optional 'Show on-screen macro progress' checkbox added in Preferences, off by default). Improved one-click self-updater stages ZolTool-Desktop-new.exe and apply_update.bat in %LOCALAPPDATA%\\ZolTool\\updates with SHA-256 verification, atomic .bak swap/rollback, AV-lock retries, and clean PyInstaller relaunch preserving config.json and macros.json.",
-    "changelog_ar": "ZolTool Desktop v2.1.0: يعمل الماكرو الآن بصمت تام في الخلفية بدون ظهور شريط تقدم الخطوات العائم على الشاشة (مع بقاء الإيقاف الفوري عبر Esc أو الهاتف وإرسال الحالة المباشرة للهاتف؛ وإضافة خيار «إظهار شريط تقدم الماكرو على الشاشة» في التفضيلات معطّل افتراضياً). تحسين المحدّث الذاتي بنقرة واحدة لتنزيل ZolTool-Desktop-new.exe و apply_update.bat في %LOCALAPPDATA%\\ZolTool\\updates مع التحقق من SHA-256، استبدال ذري مع نسخة احتياطية .bak، إعادة المحاولة عند قفل مضاد الفيروسات، وإعادة التشغيل النظيف مع الحفاظ على config.json و macros.json."
+    "version": "2.2.0",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.2.0/ZolTool-Desktop.exe",
+    "sha256": "",
+    "changelog_en": "ZolTool Desktop v2.2.0: Fixes the white/black frozen screen during updates. Adds a persistent top 'Update Now' banner and card button, replaces QProgressDialog with a themed, non-blocking, cancellable progress dialog with throttled progress signals, validates MZ header + Content-Length + SHA-256, checks folder write permissions before restarting, waits for both PyInstaller bootloader (parent) and Python (child) PIDs, fixes CREATE_NO_WINDOW vs DETACHED_PROCESS conflict and non-interactive sleep in apply_update.bat, adds bounded Bluetooth teardown with a safe exit watchdog, and automatically rolls back & shows the exact error dialog from %LOCALAPPDATA%\\ZolTool\\updates\\update.log if replacement fails.",
+    "changelog_ar": "ZolTool Desktop v2.2.0: إصلاح الشاشة البيضاء/السوداء والتعليق أثناء التحديث. إضافة شريط «تحديث الآن» علوي وزر مباشر في بطاقة التحديثات، استبدال QProgressDialog بنافذة تقدم مصممة قابلة للإلغاء بدون تجميد الواجهة، التحقق من ترويسة MZ وحجم الملف وبصمة SHA-256، فحص صلاحيات الكتابة في المجلد قبل إعادة التشغيل، انتظار إغلاق عمليتَي PyInstaller (الأب والابن) معاً، إصلاح تعارض CREATE_NO_WINDOW مع DETACHED_PROCESS والانتظار الصامت في apply_update.bat، إيقاف سريع ومحدود للبلوتوث مع حارس خروج آمن، وتراجع تلقائي مع عرض رسالة الخطأ الواضحة من %LOCALAPPDATA%\\ZolTool\\updates\\update.log عند تعذّر الاستبدال."
   },
   "android": {
-    "version": "2.1.0",
+    "version": "2.2.0",
     "version_code": 6,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.1.0/zoltool.apk",
-    "sha256": "f84154f77bd8c8cef242db9295ddada10c93c5269632980a1194c748f2339d70",
-    "changelog_en": "ZolTool Android v2.1.0: Expanded Floating Control Pad can now be dragged freely anywhere on screen from anywhere on its header bar (with a new drag grip icon), smoothly clamped inside status/navigation bar & cutout insets, and saved/restored across minimizes and restarts (while touches outside continue passing through natively). Signed with a persistent certificate so future OTA updates install in-place without uninstalling or losing macros/settings; clears stale downloaded APKs, auto-resumes after granting install permission, verifies SHA-256, and launches the installer cleanly.",
-    "changelog_ar": "ZolTool Android v2.1.0: أصبح بالإمكان سحب لوحة التحكم العائمة الموسّعة بحرية إلى أي مكان على الشاشة من أي نقطة في الشريط العلوي (مع أيقونة مقبض سحب جديدة)، مع الالتزام السلس بحدود شريط الحالة والتنقل وحفظ الموضع واستعادته عند التصغير أو إعادة التشغيل (مع بقاء اللمس خارج اللوحة نافذاً للتطبيقات الأخرى). تم اعتماد شهادة توقيع ثابتة لتثبيت التحديثات المستقبلية فوق التطبيق مباشرة بدون حذف أو فقدان الماكرو والإعدادات، مع حذف ملفات APK القديمة تلقائياً واستئناف التثبيت تلقائياً بعد منح إذن التثبيت."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.2.0/zoltool.apk",
+    "sha256": "",
+    "changelog_en": "ZolTool Android v2.2.0: Fixes in-place OTA APK installation reliability across Android 8–14. Replaces system DownloadManager with direct HTTPS OkHttp downloads into internal app storage (files/updates/) with live MB/% progress bar and Cancel button, verifies ZIP magic + Content-Length + SHA-256, performs a pre-flight check of package name, versionCode, and signing certificate (showing a clear one-time migration guide if upgrading from a legacy debug-signed v2.0.0 build), installs via Android's PackageInstaller session API with explicit PendingIntent callbacks and automatic FileProvider fallback (with ClipData URI grant), posts a tap-to-install notification if backgrounded, and adds a persistent top 'Update Now' banner. Signed with the same persistent OTA keystore as v2.1.0 for seamless in-place upgrades.",
+    "changelog_ar": "ZolTool Android v2.2.0: إصلاح موثوقية تثبيت تحديثات APK فوق التطبيق مباشرة على أندرويد 8–14. استبدال DownloadManager بتحميل HTTPS مباشر عبر OkHttp داخل الذاكرة الداخلية للتطبيق (files/updates/) مع شريط تقدم حي (م.ب/%) وزر إلغاء، التحقق من ترويسة ZIP وحجم الملف وبصمة SHA-256، فحص مسبق لاسم الحزمة ورقم البناء وشهادة التوقيع (مع عرض إرشاد واضح لمرة واحدة عند الترقية من نسخة v2.0.0 القديمة الموقّعة بمفتاح مؤقت)، التثبيت عبر واجهة PackageInstaller الرسمية مع ردود فعل واضحة ومسار بديل عبر FileProvider، إشعار للضغط والتثبيت عند وجود التطبيق في الخلفية، وشريط «تحديث الآن» علوي واضح. موقّع بنفس مفتاح OTA الدائم لإصدار v2.1.0 للتحديث المباشر بدون حذف."
   }
 }

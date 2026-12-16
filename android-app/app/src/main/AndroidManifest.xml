@@ -68,6 +68,10 @@
                 android:value="Provides a user-initiated non-blocking floating control pad overlay to trigger remote Windows desktop macros and cursor actions directly over Bluetooth Classic SPP." />
         </service>
 
+        <receiver
+            android:name=".UpdateInstallReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

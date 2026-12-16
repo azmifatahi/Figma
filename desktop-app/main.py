@@ -5,9 +5,11 @@ from __future__ import annotations
 import argparse
 import copy
 import datetime
+import os
 import socket
 import sys
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -38,10 +40,17 @@ from macro_storage import (
 from screen_automator import MacroRunStatus, ScreenAutomator, enable_dpi_awareness
 from updater import (
     APP_VERSION,
+    UpdateCancelledError,
     UpdateInfo,
     apply_update_and_restart,
+    can_write_target_exe,
     check_for_updates,
+    cleanup_stale_updates,
+    consume_last_update_error,
+    consume_last_update_success,
     download_update,
+    is_frozen_exe,
+    update_log_path,
 )
 
 
@@ -119,6 +128,24 @@ def build_stylesheet(theme: str) -> str:
         background-color: {danger_bg};
         border: 1px solid {danger};
         border-radius: 10px;
+    }}
+    QFrame#UpdateBanner {{
+        background-color: {badge_bg};
+        border: 1px solid {accent};
+        border-radius: 10px;
+    }}
+    QProgressBar {{
+        background-color: {surface_alt};
+        border: 1px solid {border_strong};
+        border-radius: 6px;
+        height: 12px;
+        text-align: center;
+        color: {text};
+        font-size: 11px;
+    }}
+    QProgressBar::chunk {{
+        background-color: {primary};
+        border-radius: 5px;
     }}
     QFrame#PinBox {{
         background-color: {pin_bg};
@@ -287,7 +314,7 @@ def build_stylesheet(theme: str) -> str:
 
 
 def run_gui() -> int:
-    from PySide6.QtCore import QObject, QSize, Qt, Signal  # type: ignore
+    from PySide6.QtCore import QObject, QSize, QTimer, Qt, Signal  # type: ignore
     from PySide6.QtGui import QAction, QCloseEvent, QIcon, QPixmap  # type: ignore
     from PySide6.QtWidgets import (  # type: ignore
         QApplication,
@@ -304,7 +331,7 @@ def run_gui() -> int:
         QMenu,
         QMessageBox,
         QPlainTextEdit,
-        QProgressDialog,
+        QProgressBar,
         QPushButton,
         QScrollArea,
         QSizePolicy,
@@ -325,9 +352,104 @@ def run_gui() -> int:
         record_count = Signal(int)
         record_stop_hotkey = Signal()
         update_checked = Signal(bool, object, str)  # silent, UpdateInfo|None, error
-        update_progress = Signal(int, int)
-        update_downloaded = Signal(object, str)  # Path|None, error
+        update_progress = Signal(object, object)  # Python ints (bytes done, total)
+        update_stage = Signal(str)  # downloading | verifying
+        update_downloaded = Signal(object, str, bool)  # Path|None, error, cancelled
         log_line = Signal(str)
+
+    class UpdateProgressDialog(QDialog):
+        """Non-blocking, themed update progress dialog with working Cancel support."""
+
+        def __init__(self, version: str, lang: str, on_cancel: Callable[[], None], parent=None) -> None:
+            super().__init__(parent)
+            self._version = version
+            self._lang = lang
+            self._on_cancel = on_cancel
+            self._allow_close = False
+            self._cancel_requested = False
+
+            self.setWindowTitle(tr("section_updates", lang))
+            self.setWindowModality(Qt.WindowModality.WindowModal)
+            self.setMinimumWidth(420)
+            self.setMaximumWidth(520)
+
+            lay = QVBoxLayout(self)
+            lay.setContentsMargins(20, 18, 20, 16)
+            lay.setSpacing(10)
+
+            self.lbl_title = QLabel(tr("update_downloading", lang, version=version, percent=0))
+            self.lbl_title.setObjectName("SectionTitle")
+            self.lbl_title.setWordWrap(True)
+            lay.addWidget(self.lbl_title)
+
+            self.bar = QProgressBar()
+            self.bar.setRange(0, 0)  # indeterminate until first byte/total
+            self.bar.setTextVisible(False)
+            lay.addWidget(self.bar)
+
+            self.lbl_detail = QLabel(tr("update_connecting", lang))
+            self.lbl_detail.setObjectName("Muted")
+            self.lbl_detail.setWordWrap(True)
+            lay.addWidget(self.lbl_detail)
+
+            btn_row = QHBoxLayout()
+            btn_row.addStretch(1)
+            self.btn_cancel = QPushButton(tr("update_btn_cancel", lang))
+            self.btn_cancel.clicked.connect(self._request_cancel)
+            btn_row.addWidget(self.btn_cancel)
+            lay.addLayout(btn_row)
+
+        def set_progress(self, done: int, total: int) -> None:
+            if self._cancel_requested:
+                return
+            done_mb = max(0, done) / (1024.0 * 1024.0)
+            if total > 0:
+                pct = max(0, min(100, int((done * 100) / total)))
+                total_mb = total / (1024.0 * 1024.0)
+                if self.bar.maximum() != 100:
+                    self.bar.setRange(0, 100)
+                self.bar.setValue(pct)
+                self.lbl_title.setText(tr("update_downloading", self._lang, version=self._version, percent=pct))
+                self.lbl_detail.setText(
+                    tr("update_downloading_bytes", self._lang, done_mb=done_mb, total_mb=total_mb, percent=pct)
+                )
+            else:
+                if self.bar.maximum() != 0:
+                    self.bar.setRange(0, 0)
+                self.lbl_detail.setText(tr("update_downloading_indeterminate", self._lang, done_mb=done_mb))
+
+        def set_stage(self, stage: str) -> None:
+            if stage == "verifying":
+                self.bar.setRange(0, 0)
+                self.lbl_title.setText(tr("update_verifying", self._lang))
+                self.lbl_detail.setText("")
+                self.btn_cancel.setEnabled(False)
+            elif stage == "restarting":
+                self.bar.setRange(0, 100)
+                self.bar.setValue(100)
+                self.lbl_title.setText(tr("update_restarting", self._lang))
+                self.btn_cancel.setEnabled(False)
+
+        def _request_cancel(self) -> None:
+            if self._cancel_requested or not self.btn_cancel.isEnabled():
+                return
+            self._cancel_requested = True
+            self.btn_cancel.setEnabled(False)
+            self.lbl_detail.setText(tr("update_cancelling", self._lang))
+            self._on_cancel()
+
+        def finish_and_close(self) -> None:
+            self._allow_close = True
+            self.hide()
+            self.deleteLater()
+
+        def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+            if self._allow_close:
+                super().closeEvent(event)
+                return
+            if self.btn_cancel.isEnabled():
+                self._request_cancel()
+            event.ignore()
 
     class StepRowWidget(QFrame):
         changed = Signal()
@@ -813,6 +935,7 @@ def run_gui() -> int:
             self._macros: List[CustomMacro] = self._storage.load_macros()
             self._bridge = MainBridge()
             self._force_quit = False
+            self._is_quitting = False
             self._notified_tray = False
             self._last_bt_status = ServerStatus(state="stopped")
 
@@ -822,7 +945,12 @@ def run_gui() -> int:
             self._remote_pick_req: Optional[tuple[Optional[str], int]] = None
             self._remote_rec_req: Optional[tuple[Optional[str], str]] = None
             self._local_rec_callback: Optional[Callable[[List[MacroStep]], None]] = None
-            self._progress_dialog: Optional[QProgressDialog] = None
+            self._progress_dialog: Optional[UpdateProgressDialog] = None
+            self._is_checking_updates = False
+            self._is_downloading_update = False
+            self._available_update: Optional[UpdateInfo] = None
+            self._pending_update_info: Optional[UpdateInfo] = None
+            self._update_cancel_event: Optional[threading.Event] = None
             self._hud_ctrl = MacroHudController(factory=MacroRunHud, enabled=self._config.show_macro_hud)
 
             self._automator = ScreenAutomator(
@@ -857,8 +985,10 @@ def run_gui() -> int:
 
             self._bt_server.start()
 
+            # Defer post-startup update hooks so the main window paints cleanly first.
+            QTimer.singleShot(500, self._check_previous_update_result)
             if self._config.check_updates_on_start:
-                self._start_update_check(silent=True)
+                QTimer.singleShot(1400, lambda: self._start_update_check(silent=True))
 
         @property
         def _lang(self) -> str:
@@ -882,6 +1012,7 @@ def run_gui() -> int:
             self._bridge.record_stop_hotkey.connect(lambda: self._finish_live_recording(cancelled=False))
             self._bridge.update_checked.connect(self._on_update_checked)
             self._bridge.update_progress.connect(self._on_update_progress)
+            self._bridge.update_stage.connect(self._on_update_stage)
             self._bridge.update_downloaded.connect(self._on_update_downloaded)
             self._bridge.log_line.connect(self._append_log)
 
@@ -945,6 +1076,22 @@ def run_gui() -> int:
             b_lay.addWidget(self.lbl_banner_macro, 1)
             b_lay.addWidget(self.btn_banner_stop)
             outer.addWidget(self.banner_macro)
+
+            # Update Available Banner (hidden when up to date)
+            self.banner_update = QFrame()
+            self.banner_update.setObjectName("UpdateBanner")
+            self.banner_update.setVisible(False)
+            ub_lay = QHBoxLayout(self.banner_update)
+            ub_lay.setContentsMargins(14, 8, 12, 8)
+            self.lbl_banner_update = QLabel()
+            self.lbl_banner_update.setWordWrap(True)
+            self.lbl_banner_update.setStyleSheet("font-weight: 600;")
+            self.btn_banner_update = QPushButton()
+            self.btn_banner_update.setObjectName("PrimaryBtn")
+            self.btn_banner_update.clicked.connect(self._install_available_update)
+            ub_lay.addWidget(self.lbl_banner_update, 1)
+            ub_lay.addWidget(self.btn_banner_update)
+            outer.addWidget(self.banner_update)
 
             # Main Two-Column Splitter
             splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -1106,11 +1253,16 @@ def run_gui() -> int:
             self.lbl_update_status.setObjectName("Muted")
             self.lbl_update_status.setWordWrap(True)
             self.lbl_update_status.setVisible(False)
+            self.btn_install_update = QPushButton()
+            self.btn_install_update.setObjectName("PrimaryBtn")
+            self.btn_install_update.setVisible(False)
+            self.btn_install_update.clicked.connect(self._install_available_update)
             self.btn_check_updates = QPushButton()
             self.btn_check_updates.clicked.connect(lambda: self._start_update_check(silent=False))
             upd_lay.addWidget(self.lbl_sec_updates)
             upd_lay.addWidget(self.lbl_version)
             upd_lay.addWidget(self.lbl_update_status)
+            upd_lay.addWidget(self.btn_install_update)
             upd_lay.addWidget(self.btn_check_updates)
             left_col.addWidget(upd_card)
             left_col.addStretch(1)
@@ -1231,7 +1383,7 @@ def run_gui() -> int:
             self.act_tray_updates = QAction(self)
             self.act_tray_updates.triggered.connect(lambda: self._start_update_check(silent=False))
             self.act_tray_quit = QAction(self)
-            self.act_tray_quit.triggered.connect(self._quit_app)
+            self.act_tray_quit.triggered.connect(lambda _checked=False: self._quit_app(fast_for_update=False))
 
             menu.addAction(self.act_tray_show)
             menu.addSeparator()
@@ -1259,14 +1411,30 @@ def run_gui() -> int:
             self.raise_()
             self.activateWindow()
 
-        def _quit_app(self) -> None:
+        def _quit_app(self, fast_for_update: bool = False) -> None:
+            if self._is_quitting:
+                return
+            self._is_quitting = True
             self._force_quit = True
+            if self._update_cancel_event is not None:
+                self._update_cancel_event.set()
             self._automator.stop_macro()
             self._cleanup_recorders()
             self._hud_ctrl.hide()
-            self._bt_server.stop()
             if self._tray is not None:
                 self._tray.hide()
+            if fast_for_update:
+                # Hide immediately so the user never sees a frozen white/black frame while stopping.
+                self.hide()
+                self._app.processEvents()
+                # Bound Bluetooth teardown and arm a daemon safety net so the child Python process
+                # always exits promptly and the PyInstaller bootloader releases the EXE file lock.
+                self._bt_server.stop(timeout=0.4)
+                watchdog = threading.Timer(2.5, os._exit, args=(0,))
+                watchdog.daemon = True
+                watchdog.start()
+            else:
+                self._bt_server.stop(timeout=2.0)
             self.close()
             self._app.quit()
 
@@ -1283,9 +1451,11 @@ def run_gui() -> int:
                         3000,
                     )
                 return
-            self._automator.stop_macro()
-            self._cleanup_recorders()
-            self._bt_server.stop()
+            if not self._is_quitting:
+                self._is_quitting = True
+                self._automator.stop_macro()
+                self._cleanup_recorders()
+                self._bt_server.stop(timeout=2.0)
             super().closeEvent(event)
 
         def _apply_theme_and_locale(self) -> None:
@@ -1332,6 +1502,7 @@ def run_gui() -> int:
             self.lbl_sec_updates.setText(tr("section_updates", lang))
             self.lbl_version.setText(tr("version_label", lang, version=APP_VERSION))
             self.btn_check_updates.setText(tr("btn_check_updates", lang))
+            self._render_update_banner()
 
             self.lbl_sec_macros.setText(tr("section_macros", lang))
             self.lbl_macros_hint.setText(tr("macros_hint", lang))
@@ -2080,9 +2251,67 @@ def run_gui() -> int:
                 local_cb([] if cancelled else steps)
 
         # --- Updates ---
+        def _render_update_banner(self) -> None:
+            info = self._available_update
+            has_update = info is not None and info.is_update_available
+            self.banner_update.setVisible(has_update)
+            self.btn_install_update.setVisible(has_update)
+            if has_update and info is not None:
+                self.lbl_banner_update.setText(tr("update_banner_text", self._lang, version=info.version))
+                btn_label = tr("update_btn_now", self._lang, version=info.version)
+                self.btn_banner_update.setText(btn_label)
+                self.btn_install_update.setText(btn_label)
+
+        def _check_previous_update_result(self) -> None:
+            prev_err = consume_last_update_error()
+            prev_ok = consume_last_update_success()
+            cleanup_stale_updates()
+            if prev_err:
+                self.lbl_update_status.setText(prev_err)
+                self.lbl_update_status.setVisible(True)
+                self._append_log(f"Update rollback: {prev_err}")
+                QMessageBox.warning(
+                    self,
+                    tr("update_rollback_title", self._lang),
+                    tr("update_rollback_body", self._lang, error=prev_err, log_path=str(update_log_path())),
+                )
+            elif prev_ok:
+                msg = tr("update_success_banner", self._lang, version=prev_ok)
+                self.lbl_update_status.setText(msg)
+                self.lbl_update_status.setVisible(True)
+                self._append_log(msg)
+
+        def _install_available_update(self) -> None:
+            info = self._available_update
+            if info is not None and info.is_update_available:
+                self._show_update_dialog(info)
+
+        def _show_update_dialog(self, info: UpdateInfo) -> None:
+            if self._is_downloading_update:
+                return
+            box = QMessageBox(self)
+            box.setWindowTitle(tr("update_dialog_title", self._lang, version=info.version))
+            box.setText(
+                tr(
+                    "update_dialog_body",
+                    self._lang,
+                    current=APP_VERSION,
+                    version=info.version,
+                    notes=info.changelog_for(self._lang),
+                )
+            )
+            btn_install = box.addButton(tr("update_btn_install", self._lang), QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(tr("update_btn_later", self._lang), QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            if box.clickedButton() == btn_install:
+                self._start_update_download(info)
+
         def _start_update_check(self, silent: bool) -> None:
+            if self._is_checking_updates or self._is_downloading_update:
+                return
+            self._is_checking_updates = True
+            self.btn_check_updates.setEnabled(False)
             if not silent:
-                self.btn_check_updates.setEnabled(False)
                 self.lbl_update_status.setText(tr("update_checking", self._lang))
                 self.lbl_update_status.setVisible(True)
 
@@ -2096,7 +2325,8 @@ def run_gui() -> int:
             threading.Thread(target=_worker, name="zoltool-updater", daemon=True).start()
 
         def _on_update_checked(self, silent: bool, info: Optional[UpdateInfo], error: str) -> None:
-            self.btn_check_updates.setEnabled(True)
+            self._is_checking_updates = False
+            self.btn_check_updates.setEnabled(not self._is_downloading_update)
             if error:
                 if not silent:
                     self.lbl_update_status.setText(tr("update_failed", self._lang, error=error))
@@ -2105,53 +2335,82 @@ def run_gui() -> int:
             if info is None:
                 return
             if info.is_update_available:
+                self._available_update = info
+                self._render_update_banner()
                 self.lbl_update_status.setText(tr("update_available", self._lang, version=info.version))
                 self.lbl_update_status.setVisible(True)
-                box = QMessageBox(self)
-                box.setWindowTitle(tr("update_dialog_title", self._lang, version=info.version))
-                box.setText(
-                    tr(
-                        "update_dialog_body",
-                        self._lang,
-                        current=APP_VERSION,
-                        version=info.version,
-                        notes=info.changelog_for(self._lang),
-                    )
-                )
-                btn_install = box.addButton(tr("update_btn_install", self._lang), QMessageBox.ButtonRole.AcceptRole)
-                box.addButton(tr("update_btn_later", self._lang), QMessageBox.ButtonRole.RejectRole)
-                box.exec()
-                if box.clickedButton() == btn_install:
-                    self._start_update_download(info)
-            elif not silent:
-                self.lbl_update_status.setText(tr("update_up_to_date", self._lang, version=APP_VERSION))
-                self.lbl_update_status.setVisible(True)
+                if not silent:
+                    self._show_update_dialog(info)
+                elif self.isVisible() and not self._is_downloading_update:
+                    QTimer.singleShot(150, lambda i=info: self._show_update_dialog(i))
+            else:
+                self._available_update = None
+                self._render_update_banner()
+                if not silent:
+                    self.lbl_update_status.setText(tr("update_up_to_date", self._lang, version=APP_VERSION))
+                    self.lbl_update_status.setVisible(True)
 
         def _start_update_download(self, info: UpdateInfo) -> None:
-            dlg = QProgressDialog(
-                tr("update_downloading", self._lang, version=info.version, percent=0),
-                "",
-                0,
-                100,
-                self,
+            if self._is_downloading_update:
+                return
+            if is_frozen_exe():
+                writable, reason = can_write_target_exe(sys.executable)
+                if not writable:
+                    QMessageBox.warning(
+                        self,
+                        tr("section_updates", self._lang),
+                        tr("update_readonly_error", self._lang, error=reason),
+                    )
+                    return
+
+            self._is_downloading_update = True
+            self._pending_update_info = info
+            self.btn_check_updates.setEnabled(False)
+            self.btn_install_update.setEnabled(False)
+            self.btn_banner_update.setEnabled(False)
+            cancel_event = threading.Event()
+            self._update_cancel_event = cancel_event
+
+            dlg = UpdateProgressDialog(
+                version=info.version,
+                lang=self._lang,
+                on_cancel=cancel_event.set,
+                parent=self,
             )
-            dlg.setCancelButton(None)
-            dlg.setWindowTitle(tr("section_updates", self._lang))
-            dlg.setWindowModality(Qt.WindowModality.WindowModal)
-            dlg.setAutoClose(False)
-            dlg.show()
             self._progress_dialog = dlg
-            self._downloading_version = info.version
+            dlg.show()
 
             def _worker() -> None:
+                last_emit_ts = 0.0
+                last_pct = -1
+
+                def _throttled_progress(done: int, total: int) -> None:
+                    nonlocal last_emit_ts, last_pct
+                    now = time.monotonic()
+                    pct = int((done * 100) / total) if total > 0 else -1
+                    should_emit = (
+                        done == 0
+                        or (total > 0 and done >= total)
+                        or (now - last_emit_ts >= 0.10)
+                        or (pct != last_pct and now - last_emit_ts >= 0.04)
+                    )
+                    if should_emit:
+                        last_emit_ts = now
+                        last_pct = pct
+                        self._bridge.update_progress.emit(done, total)
+
                 try:
                     path = download_update(
                         info,
-                        on_progress=lambda done, total: self._bridge.update_progress.emit(done, total),
+                        on_progress=_throttled_progress,
+                        cancel_event=cancel_event,
+                        on_stage=lambda st: self._bridge.update_stage.emit(st),
                     )
-                    self._bridge.update_downloaded.emit(path, "")
+                    self._bridge.update_downloaded.emit(path, "", False)
+                except UpdateCancelledError:
+                    self._bridge.update_downloaded.emit(None, "", True)
                 except Exception as exc:
-                    self._bridge.update_downloaded.emit(None, str(exc))
+                    self._bridge.update_downloaded.emit(None, str(exc), False)
 
             threading.Thread(target=_worker, name="zoltool-update-dl", daemon=True).start()
 
@@ -2159,31 +2418,75 @@ def run_gui() -> int:
             dlg = self._progress_dialog
             if dlg is None:
                 return
-            pct = int(round((done / total) * 100)) if total > 0 else 0
-            dlg.setValue(min(99, pct))
-            if total > 0 and done >= total:
-                dlg.setLabelText(tr("update_verifying", self._lang))
-            else:
-                dlg.setLabelText(
-                    tr("update_downloading", self._lang, version=getattr(self, "_downloading_version", ""), percent=pct)
-                )
+            dlg.set_progress(int(done), int(total))
 
-        def _on_update_downloaded(self, path: Optional[Path], error: str) -> None:
+        def _on_update_stage(self, stage: str) -> None:
+            dlg = self._progress_dialog
+            if dlg is None:
+                return
+            dlg.set_stage(stage)
+
+        def _on_update_downloaded(self, path: Optional[Path], error: str, cancelled: bool) -> None:
+            self._is_downloading_update = False
+            self._update_cancel_event = None
+            info = self._pending_update_info
+            self._pending_update_info = None
+            self.btn_check_updates.setEnabled(True)
+            self.btn_install_update.setEnabled(True)
+            self.btn_banner_update.setEnabled(True)
+
             dlg = self._progress_dialog
             self._progress_dialog = None
             if dlg is not None:
-                dlg.close()
+                dlg.finish_and_close()
+
+            if cancelled:
+                msg = tr("update_cancelled", self._lang)
+                self.lbl_update_status.setText(msg)
+                self.lbl_update_status.setVisible(True)
+                self._append_log(msg)
+                return
+
             if error or path is None:
+                err_text = error or "download failed"
+                self.lbl_update_status.setText(tr("update_download_failed", self._lang, error=err_text))
+                self.lbl_update_status.setVisible(True)
+                self._append_log(f"Update download failed: {err_text}")
                 QMessageBox.warning(
                     self,
                     tr("section_updates", self._lang),
-                    tr("update_failed", self._lang, error=error or "download failed"),
+                    tr("update_download_failed", self._lang, error=err_text),
                 )
                 return
-            launched = apply_update_and_restart(path)
+
+            try:
+                launched = apply_update_and_restart(path, version=info.version if info else "")
+            except PermissionError as exc:
+                QMessageBox.warning(
+                    self,
+                    tr("section_updates", self._lang),
+                    tr("update_readonly_error", self._lang, error=str(exc)),
+                )
+                return
+            except Exception as exc:
+                self._append_log(f"Update launch failed: {exc}")
+                QMessageBox.warning(
+                    self,
+                    tr("section_updates", self._lang),
+                    tr("update_apply_failed", self._lang, error=str(exc)),
+                )
+                return
+
             if launched:
                 self.lbl_update_status.setText(tr("update_restarting", self._lang))
-                self._quit_app()
+                self.lbl_update_status.setVisible(True)
+                self._append_log(tr("update_restarting", self._lang))
+                # Flush config before exiting so zero user settings are lost.
+                try:
+                    self._storage.save_config(self._config)
+                except OSError:
+                    pass
+                self._quit_app(fast_for_update=True)
             else:
                 QMessageBox.information(
                     self,

@@ -23,13 +23,14 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.android.material.textfield.TextInputEditText
 import java.util.Locale
 import kotlin.math.roundToInt
 
-class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
+class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, UpdateManager.Listener {
 
     companion object {
         @Volatile
@@ -59,9 +60,17 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
     private lateinit var tvActiveMacroLabel: TextView
     private lateinit var cardMacrosEmpty: View
     private lateinit var rvMacros: RecyclerView
+    private lateinit var cardUpdateBanner: View
+    private lateinit var tvUpdateBanner: TextView
+    private lateinit var btnUpdateBannerNow: MaterialButton
     private lateinit var tvVersionInfo: TextView
     private lateinit var tvUpdateStatus: TextView
+    private lateinit var progressUpdate: LinearProgressIndicator
+    private lateinit var btnInstallUpdate: MaterialButton
+    private lateinit var btnCancelUpdate: MaterialButton
     private lateinit var btnCheckUpdates: MaterialButton
+    private var availableUpdate: UpdateManager.UpdateInfo? = null
+    private var lastShownUpdateError: UpdateManager.UpdateState.Error? = null
 
     private lateinit var macrosAdapter: MacrosAdapter
     private var macros: MutableList<CustomMacro> = mutableListOf()
@@ -154,16 +163,22 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
 
         if (!checkedUpdatesThisSession) {
             checkedUpdatesThisSession = true
+            UpdateManager.cleanupStaleApks(this)
             checkForUpdates(silent = true)
+        } else {
+            availableUpdate = UpdateManager.latestInfo
+            renderUpdateBanner()
         }
     }
 
     override fun onResume() {
         super.onResume()
-        UpdateManager.resumePendingInstall(this) { statusMsg ->
-            tvUpdateStatus.text = statusMsg
-            tvUpdateStatus.visibility = View.VISIBLE
-        }
+        UpdateManager.onActivityResumed(this)
+    }
+
+    override fun onPause() {
+        UpdateManager.onActivityPaused(this)
+        super.onPause()
     }
 
     override fun onStart() {
@@ -171,6 +186,9 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
         BluetoothBridgeClient.addListener(this)
         FloatingOverlayService.addStateListener(overlayStateListener)
         MacroStorage.addListener(macroStorageListener)
+        UpdateManager.addListener(this)
+        availableUpdate = UpdateManager.latestInfo ?: availableUpdate
+        renderUpdateBanner()
         renderSelectedBluetoothDevice()
         renderConnectionStatus(BluetoothBridgeClient.lastStatus)
         updateOverlayButton(FloatingOverlayService.isRunning)
@@ -179,6 +197,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
     }
 
     override fun onStop() {
+        UpdateManager.removeListener(this)
         BluetoothBridgeClient.removeListener(this)
         FloatingOverlayService.removeStateListener(overlayStateListener)
         MacroStorage.removeListener(macroStorageListener)
@@ -202,8 +221,14 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
         tvActiveMacroLabel = findViewById(R.id.tvActiveMacroLabel)
         cardMacrosEmpty = findViewById(R.id.cardMacrosEmpty)
         rvMacros = findViewById(R.id.rvMacros)
+        cardUpdateBanner = findViewById(R.id.cardUpdateBanner)
+        tvUpdateBanner = findViewById(R.id.tvUpdateBanner)
+        btnUpdateBannerNow = findViewById(R.id.btnUpdateBannerNow)
         tvVersionInfo = findViewById(R.id.tvVersionInfo)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
+        progressUpdate = findViewById(R.id.progressUpdate)
+        btnInstallUpdate = findViewById(R.id.btnInstallUpdate)
+        btnCancelUpdate = findViewById(R.id.btnCancelUpdate)
         btnCheckUpdates = findViewById(R.id.btnCheckUpdates)
     }
 
@@ -309,6 +334,18 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
 
         findViewById<View>(R.id.btnAddMacro).setOnClickListener {
             macroEditorLauncher.launch(Intent(this, MacroEditorActivity::class.java))
+        }
+
+        btnUpdateBannerNow.setOnClickListener {
+            availableUpdate?.let { UpdateManager.showUpdateDialog(this, it) }
+        }
+
+        btnInstallUpdate.setOnClickListener {
+            availableUpdate?.let { UpdateManager.startDownloadAndInstall(this, it) }
+        }
+
+        btnCancelUpdate.setOnClickListener {
+            UpdateManager.cancelDownload()
         }
 
         btnCheckUpdates.setOnClickListener {
@@ -550,7 +587,24 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
         macrosAdapter.notifyDataSetChanged()
     }
 
+    private fun renderUpdateBanner() {
+        val info = availableUpdate?.takeIf { it.isUpdateAvailable }
+        val busy = UpdateManager.isBusy()
+        if (info != null) {
+            cardUpdateBanner.visibility = if (busy) View.GONE else View.VISIBLE
+            tvUpdateBanner.text = getString(R.string.update_banner_text, info.version)
+            btnUpdateBannerNow.isEnabled = !busy
+            btnInstallUpdate.visibility = if (busy) View.GONE else View.VISIBLE
+            btnInstallUpdate.text = getString(R.string.update_btn_now_version, info.version)
+            btnInstallUpdate.isEnabled = !busy
+        } else {
+            cardUpdateBanner.visibility = View.GONE
+            btnInstallUpdate.visibility = View.GONE
+        }
+    }
+
     private fun checkForUpdates(silent: Boolean) {
+        if (UpdateManager.isBusy()) return
         if (!silent) {
             btnCheckUpdates.isEnabled = false
             tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
@@ -558,26 +612,137 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener {
             tvUpdateStatus.visibility = View.VISIBLE
         }
         UpdateManager.checkForUpdates { result ->
-            btnCheckUpdates.isEnabled = true
+            btnCheckUpdates.isEnabled = !UpdateManager.isBusy()
             result.onSuccess { info ->
                 if (info.isUpdateAvailable) {
+                    availableUpdate = info
+                    renderUpdateBanner()
                     tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.color_accent))
                     tvUpdateStatus.text = getString(R.string.update_available_title, info.version)
                     tvUpdateStatus.visibility = View.VISIBLE
-                    UpdateManager.showUpdateDialog(this, info) { statusMsg ->
-                        tvUpdateStatus.text = statusMsg
+                    if (!isFinishing && !isDestroyed) {
+                        UpdateManager.showUpdateDialog(this, info)
+                    }
+                } else {
+                    availableUpdate = null
+                    renderUpdateBanner()
+                    if (!silent) {
+                        tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.status_connected))
+                        tvUpdateStatus.text = getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME)
                         tvUpdateStatus.visibility = View.VISIBLE
                     }
-                } else if (!silent) {
-                    tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.status_connected))
-                    tvUpdateStatus.text = getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME)
-                    tvUpdateStatus.visibility = View.VISIBLE
                 }
             }.onFailure { err ->
                 if (!silent) {
                     tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.status_error))
                     tvUpdateStatus.text = getString(R.string.update_failed, err.message ?: "network")
                     tvUpdateStatus.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
+    private fun setUpdateProgressIndeterminate(indeterminate: Boolean, percent: Int = 0) {
+        if (indeterminate) {
+            if (!progressUpdate.isIndeterminate) {
+                progressUpdate.visibility = View.GONE
+                progressUpdate.isIndeterminate = true
+            }
+            progressUpdate.visibility = View.VISIBLE
+        } else {
+            progressUpdate.visibility = View.VISIBLE
+            progressUpdate.setProgressCompat(percent.coerceIn(0, 100), true)
+        }
+    }
+
+    // UpdateManager.Listener
+    override fun onUpdateStateChanged(state: UpdateManager.UpdateState) {
+        when (state) {
+            is UpdateManager.UpdateState.Idle -> {
+                progressUpdate.visibility = View.GONE
+                btnCancelUpdate.visibility = View.GONE
+                btnCheckUpdates.isEnabled = true
+                renderUpdateBanner()
+            }
+
+            is UpdateManager.UpdateState.Downloading -> {
+                val doneMb = state.bytesRead / (1024.0 * 1024.0)
+                if (state.totalBytes > 0L) {
+                    val totalMb = state.totalBytes / (1024.0 * 1024.0)
+                    setUpdateProgressIndeterminate(false, state.percent)
+                    tvUpdateStatus.text = getString(
+                        R.string.update_downloading_progress,
+                        state.version,
+                        doneMb,
+                        totalMb,
+                        state.percent,
+                    )
+                } else {
+                    setUpdateProgressIndeterminate(true)
+                    tvUpdateStatus.text = getString(R.string.update_downloading_bytes_only, state.version, doneMb)
+                }
+                tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.color_accent))
+                tvUpdateStatus.visibility = View.VISIBLE
+                btnCancelUpdate.visibility = View.VISIBLE
+                btnCancelUpdate.isEnabled = true
+                btnCheckUpdates.isEnabled = false
+                cardUpdateBanner.visibility = View.GONE
+                btnInstallUpdate.visibility = View.GONE
+            }
+
+            is UpdateManager.UpdateState.Verifying -> {
+                setUpdateProgressIndeterminate(true)
+                tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.color_accent))
+                tvUpdateStatus.setText(R.string.update_verifying)
+                tvUpdateStatus.visibility = View.VISIBLE
+                btnCancelUpdate.visibility = View.GONE
+                btnCheckUpdates.isEnabled = false
+                cardUpdateBanner.visibility = View.GONE
+                btnInstallUpdate.visibility = View.GONE
+            }
+
+            is UpdateManager.UpdateState.Installing -> {
+                setUpdateProgressIndeterminate(true)
+                tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.color_accent))
+                tvUpdateStatus.text = getString(R.string.update_installing, state.version)
+                tvUpdateStatus.visibility = View.VISIBLE
+                btnCancelUpdate.visibility = View.GONE
+                btnCheckUpdates.isEnabled = false
+                cardUpdateBanner.visibility = View.GONE
+                btnInstallUpdate.visibility = View.GONE
+            }
+
+            is UpdateManager.UpdateState.WaitingPermission -> {
+                progressUpdate.visibility = View.GONE
+                btnCancelUpdate.visibility = View.GONE
+                btnCheckUpdates.isEnabled = true
+                tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.status_connecting))
+                tvUpdateStatus.setText(R.string.update_waiting_perm)
+                tvUpdateStatus.visibility = View.VISIBLE
+                renderUpdateBanner()
+            }
+
+            is UpdateManager.UpdateState.Cancelled -> {
+                progressUpdate.visibility = View.GONE
+                btnCancelUpdate.visibility = View.GONE
+                btnCheckUpdates.isEnabled = true
+                tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
+                tvUpdateStatus.setText(R.string.update_cancelled)
+                tvUpdateStatus.visibility = View.VISIBLE
+                renderUpdateBanner()
+            }
+
+            is UpdateManager.UpdateState.Error -> {
+                progressUpdate.visibility = View.GONE
+                btnCancelUpdate.visibility = View.GONE
+                btnCheckUpdates.isEnabled = true
+                tvUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.status_error))
+                tvUpdateStatus.text = getString(R.string.update_failed, state.message.lineSequence().firstOrNull() ?: state.message)
+                tvUpdateStatus.visibility = View.VISIBLE
+                renderUpdateBanner()
+                if (lastShownUpdateError !== state && !isFinishing && !isDestroyed) {
+                    lastShownUpdateError = state
+                    UpdateManager.showErrorDialog(this, state)
                 }
             }
         }
