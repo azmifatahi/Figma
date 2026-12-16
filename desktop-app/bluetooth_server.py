@@ -516,11 +516,12 @@ class _BLUETOOTH_RADIO_INFO(ctypes.Structure):
     ]
 
 
-def _list_local_bluetooth_addresses() -> List[str]:
-    """Return MAC strings ('AA:BB:CC:DD:EE:FF') for active local Windows Bluetooth radios."""
+def list_local_bluetooth_radios() -> List[Dict[str, str]]:
+    """Return [{'mac': 'AA:BB:CC:DD:EE:FF', 'name': '...'}] for active local Windows Bluetooth radios."""
     if sys.platform != "win32":
         return []
-    addresses: List[str] = []
+    radios: List[Dict[str, str]] = []
+    seen_macs = set()
     try:
         bth = ctypes.WinDLL("BluetoothAPIs", use_last_error=True)
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -546,8 +547,10 @@ def _list_local_bluetooth_addresses() -> List[str]:
                     info = _BLUETOOTH_RADIO_INFO(dwSize=ctypes.sizeof(_BLUETOOTH_RADIO_INFO))
                     if bth.BluetoothGetRadioInfo(h_radio, ctypes.byref(info)) == 0 and info.address:
                         mac = ":".join(f"{(info.address >> (8 * shift)) & 0xFF:02X}" for shift in range(5, -1, -1))
-                        if mac != "00:00:00:00:00:00" and mac not in addresses:
-                            addresses.append(mac)
+                        if mac != "00:00:00:00:00:00" and mac not in seen_macs:
+                            seen_macs.add(mac)
+                            radio_name = str(info.szName or "").strip() or socket.gethostname()
+                            radios.append({"mac": mac, "name": radio_name})
                 finally:
                     if h_radio.value:
                         k32.CloseHandle(h_radio)
@@ -558,7 +561,12 @@ def _list_local_bluetooth_addresses() -> List[str]:
             bth.BluetoothFindRadioClose(h_find)
     except Exception:
         return []
-    return addresses
+    return radios
+
+
+def _list_local_bluetooth_addresses() -> List[str]:
+    """Return MAC strings ('AA:BB:CC:DD:EE:FF') for active local Windows Bluetooth radios."""
+    return [radio["mac"] for radio in list_local_bluetooth_radios()]
 
 
 @dataclass

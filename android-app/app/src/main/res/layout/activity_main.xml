@@ -303,6 +303,24 @@
                     </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnScanQrPair"
+                        style="@style/Widget.Material3.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/bt_btn_scan_qr"
+                        android:textColor="@color/color_on_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/color_accent"
+                        app:cornerRadius="12dp"
+                        app:icon="@drawable/ic_qr_code_scanner"
+                        app:iconGravity="textStart"
+                        app:iconPadding="8dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/color_on_primary" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSelectBtDevice"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"

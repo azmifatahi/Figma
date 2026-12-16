@@ -23,4 +23,12 @@
         <item name="strokeWidth">1dp</item>
         <item name="cardElevation">0dp</item>
     </style>
+
+    <style name="Theme.ZolTool.Scanner" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/color_primary</item>
+        <item name="colorSecondary">@color/color_accent</item>
+        <item name="android:windowBackground">#070B14</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#070B14</item>
+    </style>
 </resources>

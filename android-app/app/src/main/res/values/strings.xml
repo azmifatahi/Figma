@@ -405,4 +405,26 @@
     <string name="day_thu">Thu</string>
     <string name="day_fri">Fri</string>
     <string name="day_sat">Sat</string>
+
+    <!-- QR Code Bluetooth Pairing -->
+    <string name="bt_btn_scan_qr">Scan QR Code to Connect</string>
+    <string name="qr_scanner_title">Scan Laptop QR</string>
+    <string name="qr_scanner_headline">Quick Bluetooth Pairing</string>
+    <string name="qr_scanner_hint">Open ZolTool on your laptop and point the camera at its QR code. Device &amp; PIN are filled automatically.</string>
+    <string name="qr_scanner_manual">Enter PIN Manually</string>
+    <string name="qr_scanner_cd_torch">Toggle flashlight</string>
+    <string name="qr_scanner_found">Found %1$s · PIN %2$s</string>
+    <string name="qr_err_invalid_code">Not a ZolTool pairing QR code</string>
+    <string name="qr_err_camera_permission">Camera permission is needed to scan the laptop QR code.</string>
+    <string name="qr_err_camera_start">Could not start the camera. Try selecting your laptop manually.</string>
+    <string name="qr_perm_camera_title">Allow Camera Access</string>
+    <string name="qr_perm_camera_msg">ZolTool only uses your camera while scanning the Bluetooth QR code shown on your laptop screen.</string>
+    <string name="qr_btn_open_settings">Open Settings</string>
+    <string name="qr_toast_connecting">Connecting to %1$s…</string>
+    <string name="qr_pairing_title">Pairing with %1$s…</string>
+    <string name="qr_pairing_msg">Accept the Bluetooth pairing request on both your phone and laptop. ZolTool will connect automatically once paired.</string>
+    <string name="qr_pairing_success">Paired! Connecting to %1$s…</string>
+    <string name="qr_pairing_failed_title">Finish Pairing in Bluetooth Settings</string>
+    <string name="qr_pairing_failed_msg">Could not complete pairing with %1$s automatically. Pair it once in Bluetooth settings — your PIN (%2$s) is already saved, then tap Connect.</string>
+    <string name="qr_btn_bt_settings">Bluetooth Settings</string>
 </resources>

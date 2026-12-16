@@ -23,6 +23,8 @@ a = Analysis(
         "serial.tools.list_ports",
         "serial.tools.list_ports_windows",
         "serial.win32",
+        "segno",
+        "segno.encoder",
     ],
     hookspath=[],
     hooksconfig={},
