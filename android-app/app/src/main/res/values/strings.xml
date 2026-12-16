@@ -200,4 +200,6 @@
     <string name="update_notif_channel">App Updates</string>
     <string name="update_notif_ready_title">ZolTool v%1$s is ready to install</string>
     <string name="update_notif_ready_body">Tap to confirm and finish updating ZolTool.</string>
+    <string name="btn_exit_app">Exit App</string>
+    <string name="cd_exit_app">Exit ZolTool and close floating overlay</string>
 </resources>

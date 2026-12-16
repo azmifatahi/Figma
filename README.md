@@ -1,4 +1,4 @@
-# ZolTool v2.2.0 — Bluetooth Desktop Control & Macro Hub
+# ZolTool v2.3.0 — Bluetooth Desktop Control & Macro Hub
 
 **Zero-network, firewall-friendly Android ↔ Windows remote control & macro automation over Bluetooth Classic SPP/RFCOMM.**
 
@@ -10,12 +10,12 @@
 
 ### Overview
 
-**ZolTool v2.2.0** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
+**ZolTool v2.3.0** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
 
 - **Zero TCP/UDP sockets:** No `127.0.0.1` or `0.0.0.0` listeners, no local HTTP/WebSocket servers, no Wi-Fi/Hotspot requirement, and no browser extension needed.
 - **Standalone Windows Desktop App (`ZolTool-Desktop.exe`):** Single-file Python 3.11 + PySide6 executable that communicates directly with your Android phone over **Bluetooth Classic SPP/RFCOMM** (UUID `00001101-0000-1000-8000-00805F9B34FB`), with an automatic **Bluetooth COM port** fallback.
 - **Native OS-Level Automation:** DPI-aware Windows `user32.dll` `SendInput` controls mouse movement, left/right/double clicks, scroll, typing, hotkeys, and clipboard actions across **any** Windows application (not just Chrome).
-- **Updated Android Companion App (`zoltool.apk`):** Direct Bluetooth Classic SPP pairing, 4–6 digit PIN handshake, non-blocking floating overlay pad, 48dp collapsible bubble, ~30fps mini touchpad, and live macro countdowns.
+- **Updated Android Companion App (`zoltool.apk`):** Direct Bluetooth Classic SPP pairing, 4–6 digit PIN handshake, non-blocking floating overlay pad, 48dp collapsible bubble, ~100 Hz precision mini touchpad (with velocity-adaptive acceleration & Bluetooth packet coalescing), and live macro countdowns.
 
 ### Repository Structure
 
@@ -70,7 +70,7 @@ During execution, macros run **silently in the background** on Windows by defaul
 
 ### Quick Actions & Clipboard Normalization
 
-- **Copy Num (`COPY_SELECTION`):** Sends `Ctrl+C` on Windows, normalizes Arabic-Indic/Persian digits and Sudanese/international prefixes (`+249`, `00249`, bare `249…`) into local `0…` format, updates the clipboard, and sends the result back to Android (`COPY_SUCCESS`). Non-phone text is left untouched.
+- **Copy Num (`COPY_SELECTION`):** Sends `Ctrl+C` on Windows, normalizes Arabic-Indic/Persian digits, and strips Sudanese/international prefixes (`+249`, `00249`, bare `249…`) as well as the leading `0` into compact subscriber format (e.g. `249913014126` or `0913014126` → `913014126`), updates the clipboard, and sends the result back to Android (`COPY_SUCCESS`). Non-phone text is left untouched.
 - **Paste (`PASTE_TEXT`):** Sends `Ctrl+V` (or pastes custom step text).
 - **Switch (`HOTKEY`):** Sends `Alt+Tab` to switch active desktop windows.
 
@@ -93,7 +93,7 @@ python -m PyInstaller --noconfirm --clean build_exe.spec
 #### Android App
 ```bash
 cd android-app
-gradle assembleRelease -PversionCode=7 -PversionName=2.2.0
+gradle assembleRelease -PversionCode=9 -PversionName=2.3.0
 # Output: android-app/app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -105,12 +105,12 @@ gradle assembleRelease -PversionCode=7 -PversionName=2.2.0
 
 ### نظرة عامة
 
-يمثّل **ZolTool v2.2.0** إعادة بناء معمارية كاملة مصممة للعمل بسلاسة على أجهزة ويندوز المؤسسية المقيدة (بما في ذلك جدران الحماية الصارمة مثل **Symantec Endpoint Protection**):
+يمثّل **ZolTool v2.3.0** إعادة بناء معمارية كاملة مصممة للعمل بسلاسة على أجهزة ويندوز المؤسسية المقيدة (بما في ذلك جدران الحماية الصارمة مثل **Symantec Endpoint Protection**):
 
 - **بدون أي منافذ TCP/UDP:** لا يتم فتح `127.0.0.1` أو `0.0.0.0`، ولا خوادم HTTP/WebSocket محلية، ولا حاجة لشبكة Wi-Fi أو نقطة اتصال (Hotspot)، ولا حاجة لإضافة متصفح كروم.
 - **تطبيق ويندوز مستقل (`ZolTool-Desktop.exe`):** ملف تنفيذي واحد مبني بـ Python 3.11 و PySide6 يتصل مباشرة بهاتف أندرويد عبر **بلوتوث كلاسيك SPP/RFCOMM** (المعرّف `00001101-0000-1000-8000-00805F9B34FB`) مع بديل تلقائي عبر **منفذ Bluetooth COM**.
 - **أتمتة أصلية على مستوى نظام ويندوز:** يستخدم `user32.dll` (`SendInput`) مع دعم دقة DPI لتحريك الماوس، النقرات (يسار/يمين/مزدوجة)، التمرير، الكتابة، الاختصارات، والحافظة داخل **أي تطبيق** على ويندوز وليس المتصفح فقط.
-- **تطبيق أندرويد محدث (`zoltool.apk`):** اتصال مباشر عبر البلوتوث، اقتران برمز PIN من ٤ إلى ٦ أرقام، لوحة تحكم عائمة غير حاجبة للمس، فقاعة قابلة للتصغير بحجم `48dp`، لوحة لمس مصغّرة (~30fps)، وعدّاد تنازلي مباشر للماكرو.
+- **تطبيق أندرويد محدث (`zoltool.apk`):** اتصال مباشر عبر البلوتوث، اقتران برمز PIN من ٤ إلى ٦ أرقام، لوحة تحكم عائمة غير حاجبة للمس، فقاعة قابلة للتصغير بحجم `48dp`، لوحة لمس مصغّرة عالية السلاسة (~100Hz مع تسارع ذكي ودمج حزم البلوتوث)، وعدّاد تنازلي مباشر للماكرو.
 
 ### التحميل (GitHub Releases)
 

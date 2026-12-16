@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.DisplayMetrics
@@ -39,6 +40,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
@@ -50,7 +52,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         private const val CHANNEL_ID = "zoltool_overlay_channel"
         private const val NOTIFICATION_ID = 2401
-        private const val TOUCHPAD_FLUSH_MS = 33L // ~30 fps
+        private const val TOUCHPAD_FLUSH_MS = 10L // ~100 Hz high-responsiveness pacing
         private const val DOUBLE_TAP_WINDOW_MS = 190L
 
         @Volatile
@@ -112,12 +114,13 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var isMinimized: Boolean = false
     private var isTouchpadVisible: Boolean = true
 
-    // Touchpad throttling state (~30 fps)
+    // Touchpad pacing & sub-pixel accumulation state (~100 Hz, paired with BT writer coalescing)
     private var pendingMoveX = 0f
     private var pendingMoveY = 0f
     private var pendingScrollX = 0f
     private var pendingScrollY = 0f
     private var flushScheduled = false
+    private var lastFlushMs = 0L
     private var pendingLeftClickRunnable: Runnable? = null
     private var lastTapUpTime = 0L
 
@@ -126,7 +129,13 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     private val flushTouchpadRunnable = Runnable {
+        flushTouchpadNow()
+    }
+
+    private fun flushTouchpadNow() {
         flushScheduled = false
+        mainHandler.removeCallbacks(flushTouchpadRunnable)
+        lastFlushMs = SystemClock.uptimeMillis()
         val mx = pendingMoveX.roundToInt()
         val my = pendingMoveY.roundToInt()
         if (mx != 0 || my != 0) {
@@ -682,48 +691,111 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun attachTouchpadBehavior(pad: View) {
-        val touchSlop = (ViewConfiguration.get(overlayContext).scaledTouchSlop * 0.75f).coerceAtLeast(6f)
+        val density = pad.resources.displayMetrics.density.coerceIn(1.25f, 4.5f)
+        val dpiNorm = (2.6f / density).coerceIn(0.65f, 1.55f)
+        val touchSlop = (ViewConfiguration.get(overlayContext).scaledTouchSlop * 0.55f).coerceAtLeast(4f)
+        var activePointerId = MotionEvent.INVALID_POINTER_ID
+        var cachedSensitivity = 1.8f
         var lastX = 0f
         var lastY = 0f
         var downX = 0f
         var downY = 0f
         var downTime = 0L
+        var lastEventTime = 0L
+        var smoothDx = 0f
+        var smoothDy = 0f
         var moved = false
         var multiTouch = false
         var lastMidX = 0f
         var lastMidY = 0f
 
         fun scheduleFlush() {
-            if (!flushScheduled) {
+            val elapsed = SystemClock.uptimeMillis() - lastFlushMs
+            if (!flushScheduled && elapsed >= TOUCHPAD_FLUSH_MS) {
+                flushTouchpadNow()
+            } else if (!flushScheduled) {
                 flushScheduled = true
-                mainHandler.postDelayed(flushTouchpadRunnable, TOUCHPAD_FLUSH_MS)
+                val wait = (TOUCHPAD_FLUSH_MS - elapsed).coerceIn(1L, TOUCHPAD_FLUSH_MS)
+                mainHandler.postDelayed(flushTouchpadRunnable, wait)
             }
+        }
+
+        fun resetSmoothing() {
+            smoothDx = 0f
+            smoothDy = 0f
+        }
+
+        fun processPointerSample(x: Float, y: Float, eventTime: Long) {
+            val rawDx = x - lastX
+            val rawDy = y - lastY
+            lastX = x
+            lastY = y
+            val dtMs = (eventTime - lastEventTime).coerceIn(1L, 60L).toFloat()
+            lastEventTime = eventTime
+
+            if (!moved) {
+                if (hypot(x - downX, y - downY) > touchSlop) {
+                    moved = true
+                    resetSmoothing()
+                }
+                return
+            }
+
+            val distDp = hypot(rawDx, rawDy) / density
+            if (distDp < 0.04f) return
+
+            // Velocity-adaptive curve: high precision for slow targeting, effortless glide for quick flicks.
+            val speed = distDp / dtMs
+            val t = ((speed - 0.12f) / 1.08f).coerceIn(0f, 1f)
+            val smoothT = t * t * (3f - 2f * t)
+            val fastBoost = ((speed - 1.2f) * 0.55f).coerceIn(0f, 0.90f)
+            val accel = 0.72f + smoothT * 0.78f + fastBoost
+            val gain = cachedSensitivity * dpiNorm * accel
+
+            val scaledDx = rawDx * gain
+            val scaledDy = rawDy * gain
+
+            // Time-step-aware smoothing: filters micro-tremor at low speed, stays crisp at high speed.
+            val tauMs = 10f * (1f - 0.78f * smoothT)
+            val alpha = (dtMs / (tauMs + dtMs)).coerceIn(0.45f, 0.95f)
+            smoothDx += alpha * (scaledDx - smoothDx)
+            smoothDy += alpha * (scaledDy - smoothDy)
+
+            pendingMoveX += smoothDx
+            pendingMoveY += smoothDy
         }
 
         pad.setOnTouchListener { v, event ->
             v.parent?.requestDisallowInterceptTouchEvent(true)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    activePointerId = event.getPointerId(0)
+                    cachedSensitivity = ZolToolPrefs.getSensitivity(this)
                     downX = event.x
                     downY = event.y
                     lastX = event.x
                     lastY = event.y
                     downTime = event.eventTime
+                    lastEventTime = event.eventTime
                     moved = false
                     multiTouch = false
+                    resetSmoothing()
+                    pendingMoveX = 0f
+                    pendingMoveY = 0f
                     true
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     if (event.pointerCount >= 2) {
                         multiTouch = true
                         moved = true
+                        resetSmoothing()
                         lastMidX = (event.getX(0) + event.getX(1)) / 2f
                         lastMidY = (event.getY(0) + event.getY(1)) / 2f
+                        lastEventTime = event.eventTime
                     }
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val sensitivity = ZolToolPrefs.getSensitivity(this)
                     if (event.pointerCount >= 2) {
                         val midX = (event.getX(0) + event.getX(1)) / 2f
                         val midY = (event.getY(0) + event.getY(1)) / 2f
@@ -731,38 +803,59 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                         val dy = midY - lastMidY
                         lastMidX = midX
                         lastMidY = midY
-                        pendingScrollX += -dx * sensitivity * 2.2f
-                        pendingScrollY += -dy * sensitivity * 2.2f
+                        lastEventTime = event.eventTime
+                        val scrollGain = cachedSensitivity * dpiNorm * 2.2f
+                        pendingScrollX += -dx * scrollGain
+                        pendingScrollY += -dy * scrollGain
                         multiTouch = true
                         moved = true
                         scheduleFlush()
                     } else if (!multiTouch && event.pointerCount == 1) {
-                        val dx = event.x - lastX
-                        val dy = event.y - lastY
-                        lastX = event.x
-                        lastY = event.y
-                        if (!moved && (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop)) {
-                            moved = true
-                        }
-                        if (moved) {
-                            pendingMoveX += dx * sensitivity
-                            pendingMoveY += dy * sensitivity
-                            scheduleFlush()
+                        val ptrIdx = event.findPointerIndex(activePointerId)
+                        if (ptrIdx >= 0) {
+                            val history = event.historySize
+                            for (h in 0 until history) {
+                                processPointerSample(
+                                    event.getHistoricalX(ptrIdx, h),
+                                    event.getHistoricalY(ptrIdx, h),
+                                    event.getHistoricalEventTime(h),
+                                )
+                            }
+                            processPointerSample(event.getX(ptrIdx), event.getY(ptrIdx), event.eventTime)
+                            if (moved && (pendingMoveX != 0f || pendingMoveY != 0f)) {
+                                scheduleFlush()
+                            }
                         }
                     }
                     true
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
-                    if (event.pointerCount <= 2) {
-                        val remainingIndex = if (event.actionIndex == 0) 1 else 0
-                        if (remainingIndex < event.pointerCount) {
-                            lastX = event.getX(remainingIndex)
-                            lastY = event.getY(remainingIndex)
+                    val liftedIdx = event.actionIndex
+                    val liftedId = event.getPointerId(liftedIdx)
+                    if (liftedId == activePointerId) {
+                        val newIdx = if (liftedIdx == 0) 1 else 0
+                        if (newIdx < event.pointerCount) {
+                            activePointerId = event.getPointerId(newIdx)
+                            lastX = event.getX(newIdx)
+                            lastY = event.getY(newIdx)
+                        } else {
+                            activePointerId = MotionEvent.INVALID_POINTER_ID
+                        }
+                    } else {
+                        val idx = event.findPointerIndex(activePointerId)
+                        if (idx >= 0) {
+                            lastX = event.getX(idx)
+                            lastY = event.getY(idx)
                         }
                     }
+                    lastEventTime = event.eventTime
+                    resetSmoothing()
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    if (moved) {
+                        flushTouchpadNow()
+                    }
                     val duration = event.eventTime - downTime
                     if (!moved && !multiTouch && duration < 260L) {
                         val now = event.eventTime
@@ -782,11 +875,23 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                             mainHandler.postDelayed(clickRunnable, DOUBLE_TAP_WINDOW_MS)
                         }
                     }
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
                     multiTouch = false
+                    resetSmoothing()
+                    pendingMoveX = 0f
+                    pendingMoveY = 0f
+                    pendingScrollX = 0f
+                    pendingScrollY = 0f
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
                     multiTouch = false
+                    resetSmoothing()
+                    pendingMoveX = 0f
+                    pendingMoveY = 0f
+                    pendingScrollX = 0f
+                    pendingScrollY = 0f
                     true
                 }
                 else -> false

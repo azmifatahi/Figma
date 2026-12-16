@@ -62,10 +62,11 @@ def resource_path(relative: str) -> Path:
 def build_stylesheet(theme: str) -> str:
     dark = theme != "light"
     if dark:
-        bg = "#0B1120"
+        bg = "#090E1A"
         surface = "#111827"
-        surface_alt = "#1E293B"
-        border = "#1F2937"
+        surface_alt = "#182235"
+        surface_hover = "#1F2C44"
+        border = "#1E2B40"
         border_strong = "#334155"
         text = "#F8FAFC"
         text_sec = "#CBD5E1"
@@ -74,18 +75,24 @@ def build_stylesheet(theme: str) -> str:
         primary_hover = "#4F46E5"
         accent = "#06B6D4"
         accent_hover = "#0891B2"
-        danger = "#DC2626"
-        danger_bg = "rgba(220, 38, 38, 0.16)"
-        badge_bg = "rgba(6, 182, 212, 0.16)"
+        danger = "#EF4444"
+        danger_hover = "#DC2626"
+        danger_bg = "rgba(239, 68, 68, 0.14)"
+        badge_bg = "rgba(6, 182, 212, 0.14)"
         badge_text = "#67E8F9"
-        pin_bg = "#0F172A"
+        pill_bg = "#0F172A"
+        pin_bg = "#0D1526"
+        log_bg = "#0B1220"
+        disabled_bg = "#131C2E"
+        disabled_text = "#64748B"
         scroll_handle = "#334155"
     else:
-        bg = "#F1F5F9"
+        bg = "#EEF2F7"
         surface = "#FFFFFF"
-        surface_alt = "#F8FAFC"
-        border = "#E2E8F0"
-        border_strong = "#CBD5E1"
+        surface_alt = "#F4F6FA"
+        surface_hover = "#E9EEF5"
+        border = "#DCE3EE"
+        border_strong = "#C5D0E0"
         text = "#0F172A"
         text_sec = "#334155"
         text_muted = "#64748B"
@@ -94,10 +101,15 @@ def build_stylesheet(theme: str) -> str:
         accent = "#0891B2"
         accent_hover = "#0E7490"
         danger = "#DC2626"
+        danger_hover = "#B91C1C"
         danger_bg = "rgba(220, 38, 38, 0.10)"
-        badge_bg = "rgba(8, 145, 178, 0.12)"
+        badge_bg = "rgba(8, 145, 178, 0.11)"
         badge_text = "#0E7490"
+        pill_bg = "#EEF2F6"
         pin_bg = "#EEF2FF"
+        log_bg = "#F8FAFC"
+        disabled_bg = "#E8EDF3"
+        disabled_text = "#94A3B8"
         scroll_handle = "#CBD5E1"
 
     return f"""
@@ -111,18 +123,35 @@ def build_stylesheet(theme: str) -> str:
         color: {text};
         font-family: "Segoe UI", "Cairo", "Tahoma", sans-serif;
     }}
+    QFrame#HeaderBar {{
+        background-color: {surface};
+        border: 1px solid {border};
+        border-radius: 14px;
+    }}
     QFrame#Card {{
         background-color: {surface};
         border: 1px solid {border};
         border-radius: 14px;
     }}
+    QFrame#StatusPill {{
+        background-color: {pill_bg};
+        border: 1px solid {border};
+        border-radius: 10px;
+    }}
+    QFrame#Divider {{
+        background-color: {border};
+        border: none;
+        min-height: 1px;
+        max-height: 1px;
+    }}
     QFrame#MacroCard {{
         background-color: {surface_alt};
         border: 1px solid {border};
-        border-radius: 12px;
+        border-radius: 11px;
     }}
     QFrame#MacroCard:hover {{
         border-color: {border_strong};
+        background-color: {surface_hover};
     }}
     QFrame#DangerBanner {{
         background-color: {danger_bg};
@@ -138,7 +167,7 @@ def build_stylesheet(theme: str) -> str:
         background-color: {surface_alt};
         border: 1px solid {border_strong};
         border-radius: 6px;
-        height: 12px;
+        height: 10px;
         text-align: center;
         color: {text};
         font-size: 11px;
@@ -157,22 +186,28 @@ def build_stylesheet(theme: str) -> str:
         border: none;
     }}
     QLabel#Title {{
-        font-size: 20px;
+        font-size: 18px;
         font-weight: 700;
         color: {text};
     }}
     QLabel#Subtitle {{
-        font-size: 12px;
+        font-size: 11.5px;
         color: {text_muted};
     }}
     QLabel#SectionTitle {{
-        font-size: 14px;
+        font-size: 13.5px;
         font-weight: 700;
         color: {text};
     }}
     QLabel#Muted {{
-        font-size: 12px;
+        font-size: 11.5px;
         color: {text_muted};
+    }}
+    QLabel#Hint {{
+        font-size: 11px;
+        color: {text_muted};
+        padding-left: 4px;
+        padding-right: 4px;
     }}
     QLabel#Secondary {{
         font-size: 12.5px;
@@ -187,35 +222,77 @@ def build_stylesheet(theme: str) -> str:
         font-size: 11px;
         font-weight: 700;
     }}
+    QLabel#CountBadge {{
+        background-color: {pill_bg};
+        color: {text_sec};
+        border: 1px solid {border_strong};
+        border-radius: 9px;
+        padding: 1px 8px;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+    QLabel#PillBadge {{
+        background-color: {pill_bg};
+        color: {text_muted};
+        border: 1px solid {border};
+        border-radius: 8px;
+        padding: 2px 8px;
+        font-size: 10.5px;
+        font-weight: 600;
+    }}
     QLabel#PinDigits {{
         font-family: "Consolas", "Cascadia Mono", monospace;
         font-size: 30px;
         font-weight: 800;
         letter-spacing: 8px;
         color: {primary};
+        padding-top: 2px;
+        padding-bottom: 2px;
     }}
     QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit {{
         background-color: {surface_alt};
         color: {text};
         border: 1px solid {border_strong};
         border-radius: 8px;
-        padding: 6px 10px;
+        padding: 5px 10px;
         font-size: 12.5px;
         selection-background-color: {primary};
     }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
         border-color: {primary};
     }}
+    QPlainTextEdit#LogBox {{
+        background-color: {log_bg};
+        border: 1px solid {border};
+        border-radius: 9px;
+        padding: 6px 10px;
+        font-family: "Consolas", "Cascadia Mono", monospace;
+        font-size: 11.5px;
+        color: {text_sec};
+    }}
     QComboBox::drop-down {{
+        subcontrol-origin: padding;
+        subcontrol-position: center right;
         border: none;
         width: 24px;
+    }}
+    QComboBox::down-arrow {{
+        width: 0px;
+        height: 0px;
+        border-left: 5px solid transparent;
+        border-right: 5px solid transparent;
+        border-top: 5px solid {text_muted};
+        margin-right: 6px;
     }}
     QComboBox QAbstractItemView {{
         background-color: {surface};
         color: {text};
         border: 1px solid {border_strong};
+        border-radius: 8px;
+        padding: 4px;
         selection-background-color: {primary};
         selection-color: #FFFFFF;
+        outline: 0;
     }}
     QCheckBox {{
         spacing: 8px;
@@ -229,26 +306,40 @@ def build_stylesheet(theme: str) -> str:
         border: 1.5px solid {border_strong};
         background-color: {surface_alt};
     }}
-    QCheckBox::indicator:checked {{
-        background-color: {primary};
+    QCheckBox::indicator:hover {{
         border-color: {primary};
+    }}
+    QCheckBox::indicator:checked {{
+        border-color: {primary};
+        background-color: qradialgradient(
+            cx: 0.5, cy: 0.5, radius: 0.5,
+            fx: 0.5, fy: 0.5,
+            stop: 0.0 #FFFFFF,
+            stop: 0.42 #FFFFFF,
+            stop: 0.48 {primary},
+            stop: 1.0 {primary}
+        );
     }}
     QPushButton {{
         background-color: {surface_alt};
         color: {text};
         border: 1px solid {border_strong};
         border-radius: 9px;
-        padding: 7px 13px;
+        padding: 6px 13px;
         font-size: 12.5px;
         font-weight: 600;
     }}
     QPushButton:hover {{
         border-color: {primary};
-        background-color: {surface};
+        background-color: {surface_hover};
+    }}
+    QPushButton:pressed {{
+        background-color: {pill_bg};
     }}
     QPushButton:disabled {{
-        opacity: 0.45;
-        color: {text_muted};
+        background-color: {disabled_bg};
+        border-color: {border};
+        color: {disabled_text};
     }}
     QPushButton#PrimaryBtn {{
         background-color: {primary};
@@ -257,6 +348,10 @@ def build_stylesheet(theme: str) -> str:
     }}
     QPushButton#PrimaryBtn:hover {{
         background-color: {primary_hover};
+    }}
+    QPushButton#PrimaryBtn:disabled {{
+        background-color: {disabled_bg};
+        color: {disabled_text};
     }}
     QPushButton#AccentBtn {{
         background-color: {accent};
@@ -272,15 +367,27 @@ def build_stylesheet(theme: str) -> str:
         border: none;
     }}
     QPushButton#DangerBtn:hover {{
-        background-color: #B91C1C;
+        background-color: {danger_hover};
+    }}
+    QPushButton#DangerOutlineBtn {{
+        background-color: transparent;
+        color: {danger};
+        border: 1px solid {danger};
+        border-radius: 9px;
+        padding: 6px 13px;
+        font-size: 12.5px;
+        font-weight: 600;
+    }}
+    QPushButton#DangerOutlineBtn:hover {{
+        background-color: {danger_bg};
     }}
     QPushButton#SmallBtn {{
-        padding: 4px 9px;
+        padding: 4px 10px;
         font-size: 11.5px;
         border-radius: 7px;
     }}
     QPushButton#SmallDangerBtn {{
-        padding: 4px 9px;
+        padding: 4px 10px;
         font-size: 11.5px;
         border-radius: 7px;
         color: {danger};
@@ -290,6 +397,10 @@ def build_stylesheet(theme: str) -> str:
         border-color: {danger};
         background-color: {danger_bg};
     }}
+    QSplitter::handle {{
+        background: transparent;
+        width: 12px;
+    }}
     QScrollArea {{
         border: none;
         background: transparent;
@@ -298,17 +409,34 @@ def build_stylesheet(theme: str) -> str:
         background: transparent;
     }}
     QScrollBar:vertical {{
-        width: 8px;
+        width: 7px;
         background: transparent;
         margin: 2px;
     }}
     QScrollBar::handle:vertical {{
         background: {scroll_handle};
-        border-radius: 4px;
+        border-radius: 3px;
         min-height: 28px;
     }}
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
         height: 0px;
+        background: transparent;
+    }}
+    QMenu {{
+        background-color: {surface};
+        color: {text};
+        border: 1px solid {border_strong};
+        border-radius: 8px;
+        padding: 4px;
+    }}
+    QMenu::item {{
+        padding: 6px 18px;
+        border-radius: 6px;
+    }}
+    QMenu::item:selected {{
+        background-color: {primary};
+        color: #FFFFFF;
     }}
     """
 
@@ -1017,50 +1145,72 @@ def run_gui() -> int:
             self._bridge.log_line.connect(self._append_log)
 
         def _build_ui(self) -> None:
-            self.resize(1040, 700)
-            self.setMinimumSize(860, 580)
+            self.resize(1140, 740)
+            self.setMinimumSize(920, 620)
+            hand = Qt.CursorShape.PointingHandCursor
+
+            def _make_divider() -> QFrame:
+                div = QFrame()
+                div.setObjectName("Divider")
+                return div
 
             central = QWidget()
             self.setCentralWidget(central)
             outer = QVBoxLayout(central)
-            outer.setContentsMargins(18, 14, 18, 14)
+            outer.setContentsMargins(16, 14, 16, 14)
             outer.setSpacing(12)
 
             # Top Header Bar
-            header = QHBoxLayout()
-            header.setSpacing(10)
+            header_frame = QFrame()
+            header_frame.setObjectName("HeaderBar")
+            header = QHBoxLayout(header_frame)
+            header.setContentsMargins(16, 10, 14, 10)
+            header.setSpacing(12)
 
             self.lbl_logo = QLabel()
+            self.lbl_logo.setFixedSize(40, 40)
             png_path = resource_path("assets/icon.png")
             if png_path.exists():
                 pix = QPixmap(str(png_path)).scaled(
-                    42, 42, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                    40, 40, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
                 )
                 self.lbl_logo.setPixmap(pix)
-            header.addWidget(self.lbl_logo)
+            header.addWidget(self.lbl_logo, 0, Qt.AlignmentFlag.AlignVCenter)
 
             title_col = QVBoxLayout()
             title_col.setSpacing(1)
+            title_row = QHBoxLayout()
+            title_row.setSpacing(8)
             self.lbl_title = QLabel()
             self.lbl_title.setObjectName("Title")
-            self.lbl_subtitle = QLabel()
-            self.lbl_subtitle.setObjectName("Subtitle")
-            title_col.addWidget(self.lbl_title)
-            title_col.addWidget(self.lbl_subtitle)
-            header.addLayout(title_col)
-
             self.lbl_enterprise = QLabel()
             self.lbl_enterprise.setObjectName("Badge")
-            header.addWidget(self.lbl_enterprise)
-            header.addStretch(1)
+            title_row.addWidget(self.lbl_title)
+            title_row.addWidget(self.lbl_enterprise, 0, Qt.AlignmentFlag.AlignVCenter)
+            title_row.addStretch(1)
+            self.lbl_subtitle = QLabel()
+            self.lbl_subtitle.setObjectName("Subtitle")
+            title_col.addLayout(title_row)
+            title_col.addWidget(self.lbl_subtitle)
+            header.addLayout(title_col, 1)
 
             self.btn_lang = QPushButton()
+            self.btn_lang.setFixedHeight(34)
+            self.btn_lang.setCursor(hand)
             self.btn_lang.clicked.connect(self._toggle_language)
             self.btn_theme = QPushButton()
+            self.btn_theme.setFixedHeight(34)
+            self.btn_theme.setCursor(hand)
             self.btn_theme.clicked.connect(self._toggle_theme)
-            header.addWidget(self.btn_lang)
-            header.addWidget(self.btn_theme)
-            outer.addLayout(header)
+            self.btn_quit = QPushButton()
+            self.btn_quit.setObjectName("DangerOutlineBtn")
+            self.btn_quit.setFixedHeight(34)
+            self.btn_quit.setCursor(hand)
+            self.btn_quit.clicked.connect(lambda _checked=False: self._quit_app(fast_for_update=False))
+            header.addWidget(self.btn_lang, 0, Qt.AlignmentFlag.AlignVCenter)
+            header.addWidget(self.btn_theme, 0, Qt.AlignmentFlag.AlignVCenter)
+            header.addWidget(self.btn_quit, 0, Qt.AlignmentFlag.AlignVCenter)
+            outer.addWidget(header_frame)
 
             # Active Macro Banner (hidden when idle)
             self.banner_macro = QFrame()
@@ -1072,6 +1222,7 @@ def run_gui() -> int:
             self.lbl_banner_macro.setStyleSheet("font-weight: 700;")
             self.btn_banner_stop = QPushButton()
             self.btn_banner_stop.setObjectName("DangerBtn")
+            self.btn_banner_stop.setCursor(hand)
             self.btn_banner_stop.clicked.connect(self._automator.stop_macro)
             b_lay.addWidget(self.lbl_banner_macro, 1)
             b_lay.addWidget(self.btn_banner_stop)
@@ -1088,6 +1239,7 @@ def run_gui() -> int:
             self.lbl_banner_update.setStyleSheet("font-weight: 600;")
             self.btn_banner_update = QPushButton()
             self.btn_banner_update.setObjectName("PrimaryBtn")
+            self.btn_banner_update.setCursor(hand)
             self.btn_banner_update.clicked.connect(self._install_available_update)
             ub_lay.addWidget(self.lbl_banner_update, 1)
             ub_lay.addWidget(self.btn_banner_update)
@@ -1096,43 +1248,49 @@ def run_gui() -> int:
             # Main Two-Column Splitter
             splitter = QSplitter(Qt.Orientation.Horizontal)
             splitter.setChildrenCollapsible(False)
+            splitter.setHandleWidth(12)
 
-            # Left Sidebar: Bluetooth Pairing, Settings, Updates
+            # Sidebar: Bluetooth Pairing, Settings, Updates
             left_scroll = QScrollArea()
             left_scroll.setWidgetResizable(True)
-            left_scroll.setMinimumWidth(330)
-            left_scroll.setMaximumWidth(400)
+            left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            left_scroll.setMinimumWidth(350)
+            left_scroll.setMaximumWidth(420)
             left_widget = QWidget()
             left_col = QVBoxLayout(left_widget)
-            left_col.setContentsMargins(0, 0, 8, 0)
+            left_col.setContentsMargins(2, 2, 2, 2)
             left_col.setSpacing(12)
 
             # Bluetooth Card
             bt_card = QFrame()
             bt_card.setObjectName("Card")
             bt_lay = QVBoxLayout(bt_card)
-            bt_lay.setContentsMargins(14, 14, 14, 14)
+            bt_lay.setContentsMargins(16, 14, 16, 14)
             bt_lay.setSpacing(10)
 
             self.lbl_sec_bt = QLabel()
             self.lbl_sec_bt.setObjectName("SectionTitle")
             bt_lay.addWidget(self.lbl_sec_bt)
 
-            status_row = QHBoxLayout()
+            status_pill = QFrame()
+            status_pill.setObjectName("StatusPill")
+            status_row = QHBoxLayout(status_pill)
+            status_row.setContentsMargins(10, 7, 10, 7)
+            status_row.setSpacing(8)
             self.lbl_status_dot = QLabel("●")
-            self.lbl_status_dot.setStyleSheet("color: #94A3B8; font-size: 16px;")
+            self.lbl_status_dot.setStyleSheet("color: #94A3B8; font-size: 13px;")
             self.lbl_status_text = QLabel()
             self.lbl_status_text.setWordWrap(True)
-            self.lbl_status_text.setStyleSheet("font-weight: 600;")
-            status_row.addWidget(self.lbl_status_dot)
+            self.lbl_status_text.setStyleSheet("font-size: 12px; font-weight: 600;")
+            status_row.addWidget(self.lbl_status_dot, 0, Qt.AlignmentFlag.AlignVCenter)
             status_row.addWidget(self.lbl_status_text, 1)
-            bt_lay.addLayout(status_row)
+            bt_lay.addWidget(status_pill)
 
             pin_box = QFrame()
             pin_box.setObjectName("PinBox")
             pb_lay = QVBoxLayout(pin_box)
             pb_lay.setContentsMargins(12, 10, 12, 10)
-            pb_lay.setSpacing(4)
+            pb_lay.setSpacing(6)
             self.lbl_pin_title = QLabel()
             self.lbl_pin_title.setObjectName("Muted")
             self.lbl_pin_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1144,32 +1302,44 @@ def run_gui() -> int:
             pb_lay.addWidget(self.lbl_pin_digits)
 
             pin_btns = QHBoxLayout()
+            pin_btns.setSpacing(8)
             self.btn_copy_pin = QPushButton()
             self.btn_copy_pin.setObjectName("SmallBtn")
+            self.btn_copy_pin.setFixedHeight(30)
+            self.btn_copy_pin.setCursor(hand)
             self.btn_copy_pin.clicked.connect(self._copy_pin)
             self.btn_regen_pin = QPushButton()
             self.btn_regen_pin.setObjectName("SmallBtn")
+            self.btn_regen_pin.setFixedHeight(30)
+            self.btn_regen_pin.setCursor(hand)
             self.btn_regen_pin.clicked.connect(self._regenerate_pin)
-            pin_btns.addWidget(self.btn_copy_pin)
-            pin_btns.addWidget(self.btn_regen_pin)
+            pin_btns.addWidget(self.btn_copy_pin, 1)
+            pin_btns.addWidget(self.btn_regen_pin, 1)
             pb_lay.addLayout(pin_btns)
             bt_lay.addWidget(pin_box)
 
             custom_pin_row = QHBoxLayout()
+            custom_pin_row.setSpacing(8)
             self.edit_pin = QLineEdit(self._config.pin)
+            self.edit_pin.setFixedHeight(34)
             self.edit_pin.setMaxLength(6)
             self.edit_pin.setPlaceholderText("4–6 digits")
             self.edit_pin.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
             self.btn_apply_pin = QPushButton()
             self.btn_apply_pin.setObjectName("SmallBtn")
+            self.btn_apply_pin.setFixedHeight(34)
+            self.btn_apply_pin.setCursor(hand)
             self.btn_apply_pin.clicked.connect(self._apply_custom_pin)
             custom_pin_row.addWidget(self.edit_pin, 1)
             custom_pin_row.addWidget(self.btn_apply_pin)
             bt_lay.addLayout(custom_pin_row)
 
+            bt_lay.addWidget(_make_divider())
+
             self.lbl_transport = QLabel()
             self.lbl_transport.setObjectName("Muted")
             self.cmb_transport = QComboBox()
+            self.cmb_transport.setFixedHeight(34)
             self.cmb_transport.addItem("", "auto")
             self.cmb_transport.addItem("", "rfcomm")
             self.cmb_transport.addItem("", "com")
@@ -1181,10 +1351,14 @@ def run_gui() -> int:
             self.lbl_com_port = QLabel()
             self.lbl_com_port.setObjectName("Muted")
             com_row = QHBoxLayout()
+            com_row.setSpacing(8)
             self.cmb_com_port = QComboBox()
+            self.cmb_com_port.setFixedHeight(34)
             self.cmb_com_port.currentIndexChanged.connect(self._on_com_changed)
             self.btn_refresh_com = QPushButton()
             self.btn_refresh_com.setObjectName("SmallBtn")
+            self.btn_refresh_com.setFixedHeight(34)
+            self.btn_refresh_com.setCursor(hand)
             self.btn_refresh_com.clicked.connect(self._refresh_com_ports)
             com_row.addWidget(self.cmb_com_port, 1)
             com_row.addWidget(self.btn_refresh_com)
@@ -1192,6 +1366,8 @@ def run_gui() -> int:
             bt_lay.addLayout(com_row)
 
             self.btn_restart_bt = QPushButton()
+            self.btn_restart_bt.setFixedHeight(36)
+            self.btn_restart_bt.setCursor(hand)
             self.btn_restart_bt.clicked.connect(self._restart_bt)
             bt_lay.addWidget(self.btn_restart_bt)
 
@@ -1205,18 +1381,21 @@ def run_gui() -> int:
             set_card = QFrame()
             set_card.setObjectName("Card")
             set_lay = QVBoxLayout(set_card)
-            set_lay.setContentsMargins(14, 12, 14, 12)
-            set_lay.setSpacing(8)
+            set_lay.setContentsMargins(16, 14, 16, 14)
+            set_lay.setSpacing(9)
             self.lbl_sec_settings = QLabel()
             self.lbl_sec_settings.setObjectName("SectionTitle")
             set_lay.addWidget(self.lbl_sec_settings)
 
             cc_row = QHBoxLayout()
+            cc_row.setSpacing(8)
             self.lbl_cc = QLabel()
             self.lbl_cc.setObjectName("Secondary")
+            self.lbl_cc.setWordWrap(True)
             self.edit_cc = QLineEdit(self._config.country_code)
-            self.edit_cc.setMaximumWidth(80)
+            self.edit_cc.setFixedSize(78, 32)
             self.edit_cc.setMaxLength(5)
+            self.edit_cc.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.edit_cc.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
             self.edit_cc.editingFinished.connect(self._save_preferences)
             cc_row.addWidget(self.lbl_cc, 1)
@@ -1225,16 +1404,26 @@ def run_gui() -> int:
 
             self.chk_normalize = QCheckBox()
             self.chk_normalize.setChecked(self._config.normalize_phone)
+            self.chk_normalize.setCursor(hand)
             self.chk_normalize.stateChanged.connect(self._save_preferences)
             set_lay.addWidget(self.chk_normalize)
 
+            self.lbl_normalize_hint = QLabel()
+            self.lbl_normalize_hint.setObjectName("Hint")
+            self.lbl_normalize_hint.setWordWrap(True)
+            set_lay.addWidget(self.lbl_normalize_hint)
+
+            set_lay.addWidget(_make_divider())
+
             self.chk_tray = QCheckBox()
             self.chk_tray.setChecked(self._config.minimize_to_tray)
+            self.chk_tray.setCursor(hand)
             self.chk_tray.stateChanged.connect(self._save_preferences)
             set_lay.addWidget(self.chk_tray)
 
             self.chk_show_hud = QCheckBox()
             self.chk_show_hud.setChecked(self._config.show_macro_hud)
+            self.chk_show_hud.setCursor(hand)
             self.chk_show_hud.stateChanged.connect(self._save_preferences)
             set_lay.addWidget(self.chk_show_hud)
             left_col.addWidget(set_card)
@@ -1243,24 +1432,32 @@ def run_gui() -> int:
             upd_card = QFrame()
             upd_card.setObjectName("Card")
             upd_lay = QVBoxLayout(upd_card)
-            upd_lay.setContentsMargins(14, 12, 14, 12)
-            upd_lay.setSpacing(6)
+            upd_lay.setContentsMargins(16, 14, 16, 14)
+            upd_lay.setSpacing(8)
+            upd_hdr = QHBoxLayout()
+            upd_hdr.setSpacing(8)
             self.lbl_sec_updates = QLabel()
             self.lbl_sec_updates.setObjectName("SectionTitle")
             self.lbl_version = QLabel()
-            self.lbl_version.setObjectName("Muted")
+            self.lbl_version.setObjectName("CountBadge")
+            upd_hdr.addWidget(self.lbl_sec_updates, 1)
+            upd_hdr.addWidget(self.lbl_version, 0, Qt.AlignmentFlag.AlignVCenter)
+            upd_lay.addLayout(upd_hdr)
+
             self.lbl_update_status = QLabel("")
             self.lbl_update_status.setObjectName("Muted")
             self.lbl_update_status.setWordWrap(True)
             self.lbl_update_status.setVisible(False)
             self.btn_install_update = QPushButton()
             self.btn_install_update.setObjectName("PrimaryBtn")
+            self.btn_install_update.setFixedHeight(36)
+            self.btn_install_update.setCursor(hand)
             self.btn_install_update.setVisible(False)
             self.btn_install_update.clicked.connect(self._install_available_update)
             self.btn_check_updates = QPushButton()
+            self.btn_check_updates.setFixedHeight(36)
+            self.btn_check_updates.setCursor(hand)
             self.btn_check_updates.clicked.connect(lambda: self._start_update_check(silent=False))
-            upd_lay.addWidget(self.lbl_sec_updates)
-            upd_lay.addWidget(self.lbl_version)
             upd_lay.addWidget(self.lbl_update_status)
             upd_lay.addWidget(self.btn_install_update)
             upd_lay.addWidget(self.btn_check_updates)
@@ -1270,10 +1467,10 @@ def run_gui() -> int:
             left_scroll.setWidget(left_widget)
             splitter.addWidget(left_scroll)
 
-            # Right Column: Visual Macros + Activity Log
+            # Main Column: Visual Macros + Activity Log
             right_widget = QWidget()
             right_col = QVBoxLayout(right_widget)
-            right_col.setContentsMargins(6, 0, 0, 0)
+            right_col.setContentsMargins(0, 2, 0, 2)
             right_col.setSpacing(12)
 
             macro_card = QFrame()
@@ -1282,46 +1479,57 @@ def run_gui() -> int:
             mc_lay.setContentsMargins(16, 14, 16, 14)
             mc_lay.setSpacing(10)
 
+            mc_hdr = QHBoxLayout()
+            mc_hdr.setSpacing(8)
             self.lbl_sec_macros = QLabel()
             self.lbl_sec_macros.setObjectName("SectionTitle")
+            self.lbl_macro_count = QLabel("0")
+            self.lbl_macro_count.setObjectName("CountBadge")
+            self.btn_sync_phone = QPushButton()
+            self.btn_sync_phone.setObjectName("SmallBtn")
+            self.btn_sync_phone.setFixedHeight(32)
+            self.btn_sync_phone.setCursor(hand)
+            self.btn_sync_phone.clicked.connect(self._manual_sync_to_phone)
+            mc_hdr.addWidget(self.lbl_sec_macros)
+            mc_hdr.addWidget(self.lbl_macro_count, 0, Qt.AlignmentFlag.AlignVCenter)
+            mc_hdr.addStretch(1)
+            mc_hdr.addWidget(self.btn_sync_phone)
+            mc_lay.addLayout(mc_hdr)
+
             self.lbl_macros_hint = QLabel()
             self.lbl_macros_hint.setObjectName("Muted")
             self.lbl_macros_hint.setWordWrap(True)
-            mc_lay.addWidget(self.lbl_sec_macros)
             mc_lay.addWidget(self.lbl_macros_hint)
 
             action_bar = QHBoxLayout()
             action_bar.setSpacing(8)
             self.btn_pick_points = QPushButton()
             self.btn_pick_points.setObjectName("PrimaryBtn")
-            self.btn_pick_points.setMinimumHeight(38)
+            self.btn_pick_points.setFixedHeight(38)
+            self.btn_pick_points.setCursor(hand)
             self.btn_pick_points.clicked.connect(self._start_local_point_picker)
 
             self.btn_record_live = QPushButton()
             self.btn_record_live.setObjectName("AccentBtn")
-            self.btn_record_live.setMinimumHeight(38)
+            self.btn_record_live.setFixedHeight(38)
+            self.btn_record_live.setCursor(hand)
             self.btn_record_live.clicked.connect(self._start_local_live_recording)
 
             self.btn_new_macro = QPushButton()
-            self.btn_new_macro.setMinimumHeight(38)
+            self.btn_new_macro.setFixedHeight(38)
+            self.btn_new_macro.setCursor(hand)
             self.btn_new_macro.clicked.connect(lambda: self._open_editor(None))
 
-            self.btn_sync_phone = QPushButton()
-            self.btn_sync_phone.setMinimumHeight(38)
-            self.btn_sync_phone.clicked.connect(self._manual_sync_to_phone)
-
-            action_bar.addWidget(self.btn_pick_points)
-            action_bar.addWidget(self.btn_record_live)
-            action_bar.addWidget(self.btn_new_macro)
-            action_bar.addStretch(1)
-            action_bar.addWidget(self.btn_sync_phone)
+            action_bar.addWidget(self.btn_pick_points, 1)
+            action_bar.addWidget(self.btn_record_live, 1)
+            action_bar.addWidget(self.btn_new_macro, 1)
             mc_lay.addLayout(action_bar)
 
             # Empty state
             self.empty_box = QFrame()
             self.empty_box.setObjectName("MacroCard")
             eb_lay = QVBoxLayout(self.empty_box)
-            eb_lay.setContentsMargins(24, 30, 24, 30)
+            eb_lay.setContentsMargins(24, 34, 24, 34)
             eb_lay.setSpacing(6)
             self.lbl_empty_title = QLabel()
             self.lbl_empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1336,34 +1544,48 @@ def run_gui() -> int:
 
             self.macros_scroll = QScrollArea()
             self.macros_scroll.setWidgetResizable(True)
+            self.macros_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             self.macros_container = QWidget()
             self.macros_layout = QVBoxLayout(self.macros_container)
-            self.macros_layout.setContentsMargins(0, 0, 4, 0)
+            self.macros_layout.setContentsMargins(0, 2, 2, 2)
             self.macros_layout.setSpacing(8)
             self.macros_layout.addStretch(1)
             self.macros_scroll.setWidget(self.macros_container)
             mc_lay.addWidget(self.macros_scroll, 1)
-            right_col.addWidget(macro_card, 3)
+            right_col.addWidget(macro_card, 4)
 
             # Activity Log Card
             log_card = QFrame()
             log_card.setObjectName("Card")
             log_lay = QVBoxLayout(log_card)
-            log_lay.setContentsMargins(14, 10, 14, 10)
+            log_lay.setContentsMargins(16, 10, 16, 12)
             log_lay.setSpacing(6)
+            log_hdr = QHBoxLayout()
+            log_hdr.setSpacing(8)
             self.lbl_sec_log = QLabel()
             self.lbl_sec_log.setObjectName("SectionTitle")
+            self.btn_clear_log = QPushButton()
+            self.btn_clear_log.setObjectName("SmallBtn")
+            self.btn_clear_log.setFixedHeight(26)
+            self.btn_clear_log.setCursor(hand)
+            log_hdr.addWidget(self.lbl_sec_log)
+            log_hdr.addStretch(1)
+            log_hdr.addWidget(self.btn_clear_log)
+            log_lay.addLayout(log_hdr)
+
             self.txt_log = QPlainTextEdit()
+            self.txt_log.setObjectName("LogBox")
             self.txt_log.setReadOnly(True)
-            self.txt_log.setMaximumBlockCount(120)
-            self.txt_log.setMaximumHeight(125)
-            log_lay.addWidget(self.lbl_sec_log)
+            self.txt_log.setMaximumBlockCount(150)
+            self.txt_log.setMaximumHeight(120)
+            self.btn_clear_log.clicked.connect(self.txt_log.clear)
             log_lay.addWidget(self.txt_log)
             right_col.addWidget(log_card, 1)
 
             splitter.addWidget(right_widget)
             splitter.setStretchFactor(0, 0)
             splitter.setStretchFactor(1, 1)
+            splitter.setSizes([370, 770])
             outer.addWidget(splitter, 1)
 
         def _setup_tray(self) -> None:
@@ -1475,6 +1697,8 @@ def run_gui() -> int:
             self.btn_lang.setToolTip(tr("lang_tooltip", lang))
             self.btn_theme.setText(tr("theme_light" if self._config.theme == "dark" else "theme_dark", lang))
             self.btn_theme.setToolTip(tr("theme_tooltip", lang))
+            self.btn_quit.setText(tr("btn_exit_app", lang))
+            self.btn_quit.setToolTip(tr("btn_exit_tooltip", lang))
 
             self.btn_banner_stop.setText(tr("btn_stop_esc", lang))
             self.lbl_sec_bt.setText(tr("section_bluetooth", lang))
@@ -1496,6 +1720,7 @@ def run_gui() -> int:
             self.lbl_sec_settings.setText(tr("section_settings", lang))
             self.lbl_cc.setText(tr("label_country_code", lang))
             self.chk_normalize.setText(tr("chk_normalize_phone", lang))
+            self.lbl_normalize_hint.setText(tr("chk_normalize_hint", lang, cc=self._config.country_code or "249"))
             self.chk_tray.setText(tr("chk_minimize_tray", lang))
             self.chk_show_hud.setText(tr("chk_show_macro_hud", lang))
 
@@ -1513,6 +1738,7 @@ def run_gui() -> int:
             self.lbl_empty_title.setText(tr("macros_empty_title", lang))
             self.lbl_empty_desc.setText(tr("macros_empty_desc", lang))
             self.lbl_sec_log.setText(tr("section_log", lang))
+            self.btn_clear_log.setText(tr("btn_clear_log", lang))
 
             if self._tray is not None:
                 self.act_tray_show.setText(tr("tray_show", lang))
@@ -1601,6 +1827,7 @@ def run_gui() -> int:
                 self.banner_macro.setVisible(False)
             self._automator.country_code = cc
             self._automator.normalize_phone = self._config.normalize_phone
+            self.lbl_normalize_hint.setText(tr("chk_normalize_hint", self._lang, cc=cc))
             self._storage.save_config(self._config)
 
         def _render_bt_status(self, status: ServerStatus) -> None:
@@ -1659,8 +1886,8 @@ def run_gui() -> int:
 
             if mtype == "MOUSE_MOVE":
                 self._automator.move_mouse(
-                    int(msg.get("dx") or 0),
-                    int(msg.get("dy") or 0),
+                    float(msg.get("dx") or 0),
+                    float(msg.get("dy") or 0),
                     sensitivity=self._config.mouse_sensitivity,
                 )
                 return
@@ -1820,6 +2047,7 @@ def run_gui() -> int:
                 if widget is not None:
                     widget.deleteLater()
 
+            self.lbl_macro_count.setText(str(len(self._macros)))
             empty = len(self._macros) == 0
             self.empty_box.setVisible(empty)
             self.macros_scroll.setVisible(not empty)
@@ -1860,7 +2088,7 @@ def run_gui() -> int:
                 row.addLayout(info, 1)
 
                 badge = QLabel(tr("badge_overlay" if macro.show_on_overlay else "badge_hidden", lang))
-                badge.setObjectName("Muted")
+                badge.setObjectName("PillBadge")
                 row.addWidget(badge)
 
                 btn_run = QPushButton(tr("btn_run", lang))
@@ -1869,11 +2097,13 @@ def run_gui() -> int:
 
                 btn_up = QPushButton("↑")
                 btn_up.setObjectName("SmallBtn")
+                btn_up.setFixedWidth(28)
                 btn_up.setEnabled(idx > 0)
                 btn_up.clicked.connect(lambda _=False, i=idx: self._move_macro(i, i - 1))
 
                 btn_down = QPushButton("↓")
                 btn_down.setObjectName("SmallBtn")
+                btn_down.setFixedWidth(28)
                 btn_down.setEnabled(idx < len(self._macros) - 1)
                 btn_down.clicked.connect(lambda _=False, i=idx: self._move_macro(i, i + 1))
 
@@ -1890,6 +2120,8 @@ def run_gui() -> int:
                 btn_del.clicked.connect(lambda _=False, m=macro: self._delete_macro(m))
 
                 for b in (btn_run, btn_up, btn_down, btn_edit, btn_dup, btn_del):
+                    b.setFixedHeight(28)
+                    b.setCursor(Qt.CursorShape.PointingHandCursor)
                     row.addWidget(b)
 
                 self.macros_layout.insertWidget(idx, card)
@@ -2496,6 +2728,7 @@ def run_gui() -> int:
 
     enable_dpi_awareness()
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")
     app.setApplicationName("ZolTool Desktop")
     app.setApplicationVersion(APP_VERSION)
     app.setQuitOnLastWindowClosed(False)
