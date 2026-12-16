@@ -1,7 +1,7 @@
 {
   "version": "2.4.1",
-  "version_code": 13,
-  "released_at": "2026-12-16T04:00:00Z",
+  "version_code": 14,
+  "released_at": "2026-12-16T12:52:40Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.1/zoltool.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.4.1",
@@ -12,16 +12,16 @@
   "desktop": {
     "version": "2.4.1",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.1/ZolTool-Desktop.exe",
-    "sha256": "",
+    "sha256": "fe8815769b786e6efedba5f17da973d6dc95e897f651c1cb98f7e937253ddcd5",
     "changelog_en": "ZolTool Desktop v2.4.1 stability update: atomic JSON writes with unique temp files & retry backoff for Windows antivirus/OneDrive locks, thread-safe `MacroStorage` (`RLock`), non-destructive `config.json` handling on transient `OSError` (with `.corrupt-*.bak` quarantine on corrupt JSON), isolated Bluetooth message handler exceptions so bad payloads never drop the connection, serialized Bluetooth restart lock, 15s unauthenticated client timeout, safe numeric/timestamp guards, non-overlapping backup checks, and `crash.log` uncaught exception recording.",
     "changelog_ar": "تحديث استقرار لويندوز ZolTool v2.4.1: كتابة JSON ذرية بملفات مؤقتة فريدة وإعادة محاولة لتفادي قفل مضاد الفيروسات/OneDrive، تأمين `MacroStorage` عبر `RLock`، عدم استبدال `config.json` عند أخطاء القراءة المؤقتة (مع حفظ نسخة `.corrupt-*.bak` عند تلف الملف)، عزل أخطاء معالجة رسائل البلوتوث لمنع انقطاع الاتصال، تسلسل إعادة تشغيل البلوتوث، مهلة 15 ثانية للاتصالات غير المصادَق عليها، حماية القيم الرقمية والتواريخ، منع تداخل النسخ الاحتياطي، وتسجيل الأخطاء غير المتوقعة في `crash.log`."
   },
   "android": {
     "version": "2.4.1",
-    "version_code": 13,
+    "version_code": 14,
     "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.4.1/zoltool.apk",
-    "sha256": "",
+    "sha256": "5f97e8e17fac17a366085acb4b91a7874cbb6a1c9ca49ce2d5b857fc08246b70",
     "changelog_en": "ZolTool Android v2.4.1: Major voice control fix for Facebook, TikTok & other apps (AR/EN) — auto-save & auto-enable voice scroll on picking apps/switches/language, Accessibility banner & accurate 3-state check right in the Voice tab, live `windows`/`rootInActiveWindow` foreground detection, stabilized `SpeechRecognizer` reuse + watchdog + locale fallbacks + single-shot reset + Arabic/English transliteration aliases, optional \"All apps\" mode, optional floating mic status pill, and live diagnostics in UI & notification. Stability improvements: `START_NOT_STICKY` microphone FGS safety on Android 14+, overlay/dialog crash guards, bounded 12 MB backup reading, async installed-apps picker, bounded accessibility tree traversal, and Bluetooth 45s dead-link watchdog + 12s auth timeout.",
     "changelog_ar": "تطبيق أندرويد ZolTool v2.4.1: إصلاح جذري للتحكم الصوتي في فيسبوك وتيك توك وبقية التطبيقات (عربي وإنجليزي) — حفظ وتفعيل تلقائي عند اختيار التطبيقات أو تبديل المفاتيح أو اللغة، تنبيه إمكانية الوصول وفحص دقيق لحالتها داخل تبويب الصوت، اكتشاف فوري للتطبيق المفتوح من النوافذ النشطة، استقرار `SpeechRecognizer` مع إعادة الاستخدام ومراقب إنعاش تلقائي وبدائل اللغة ودعم النطق العربي للكلمات الإنجليزية، خيار «جميع التطبيقات»، مؤشر ميكروفون عائم اختياري، وتشخيص حي في الواجهة والإشعار. تحسينات استقرار: أمان خدمة الميكروفون على أندرويد 14+، حماية الطبقات والحوارات، قراءة محدودة لملفات النسخ الاحتياطي، تحميل التطبيقات في الخلفية، ومراقب اتصال البلوتوث."
   }
