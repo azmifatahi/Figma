@@ -391,14 +391,17 @@ def test_bind_rfcomm_socket_falls_back_to_local_radio_mac() -> None:
 
 
 def test_updater_version_and_post_swap_settle_pause(tmp_path: Path) -> None:
-    assert APP_VERSION == "2.4.3"
+    import json
+
+    manifest = json.loads((APP_DIR.parent / "updates" / "version.json").read_text(encoding="utf-8"))
+    assert APP_VERSION == manifest["desktop"]["version"]
     bat = create_swap_batch_script(
         downloaded_exe=tmp_path / "new.exe",
         target_exe=tmp_path / "ZolTool-Desktop.exe",
         pid=99999,
         script_path=tmp_path / "apply_update.bat",
         relaunch=True,
-        version="2.4.3",
+        version=APP_VERSION,
     )
     text = bat.read_text(encoding="utf-8")
     swap_ok_part = text.split(":swap_ok", 1)[1]

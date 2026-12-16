@@ -98,6 +98,13 @@ from bluetooth_server import (
     ServerStatus,
     list_bluetooth_com_ports,
     list_bluetooth_com_ports_detailed,
+    list_local_bluetooth_radios,
+)
+from qr_pairing import (
+    build_pairing_payload,
+    build_qt_qr_pixmap,
+    format_pin_spaced,
+    generate_qr_matrix,
 )
 from i18n import combine_delay_ms, format_duration, is_rtl, split_delay_ms, tr
 from macro_recorder import (
@@ -259,6 +266,40 @@ def build_stylesheet(theme: str) -> str:
         background-color: {pin_bg};
         border: 1.5px solid {primary};
         border-radius: 12px;
+    }}
+    QFrame#QrQuickCard {{
+        background-color: {surface_alt};
+        border: 1px solid {border_strong};
+        border-radius: 12px;
+    }}
+    QPushButton#QrThumbBtn {{
+        background-color: #FFFFFF;
+        border: 1.5px solid {border_strong};
+        border-radius: 12px;
+        padding: 0px;
+        color: #475569;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+    QPushButton#QrThumbBtn:hover {{
+        border-color: {accent};
+    }}
+    QFrame#QrPinPill {{
+        background-color: {pin_bg};
+        border: 1.5px solid {primary};
+        border-radius: 12px;
+    }}
+    QLabel#QrPinDigits {{
+        font-family: "Consolas", "Cascadia Mono", monospace;
+        font-size: 26px;
+        font-weight: 800;
+        color: {text};
+        letter-spacing: 2px;
+    }}
+    QFrame#QrStepBox {{
+        background-color: {surface_alt};
+        border: 1px solid {border};
+        border-radius: 10px;
     }}
     QLabel {{
         background: transparent;
@@ -1390,6 +1431,290 @@ def run_gui() -> int:
                 self.result_macro = draft
                 self.accept()
 
+    def _open_windows_bt_settings() -> None:
+        if sys.platform != "win32":
+            return
+        try:
+            os.startfile("ms-settings:bluetooth")  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+    class QrPairingDialog(QDialog):
+        """Modern high-contrast QR pairing modal that updates live with PIN and BT status."""
+
+        def __init__(
+            self,
+            lang_provider: Callable[[], str],
+            pin_provider: Callable[[], str],
+            on_copy_pin: Callable[[], None],
+            on_regen_pin: Callable[[], None],
+            on_adapter_changed: Callable[[str], None],
+            initial_mac: str = "",
+            parent: Optional[QWidget] = None,
+        ) -> None:
+            super().__init__(parent)
+            self._lang_provider = lang_provider
+            self._pin_provider = pin_provider
+            self._on_copy_pin = on_copy_pin
+            self._on_regen_pin = on_regen_pin
+            self._on_adapter_changed = on_adapter_changed
+            self._selected_mac = initial_mac
+            self._radios: List[Dict[str, str]] = []
+            self._auto_close_timer: Optional[QTimer] = None
+            self.setModal(False)
+            self.setFixedWidth(416)
+            hand = Qt.CursorShape.PointingHandCursor
+
+            root = QVBoxLayout(self)
+            root.setContentsMargins(22, 20, 22, 18)
+            root.setSpacing(12)
+
+            # Accent top strip + header
+            accent_bar = QFrame()
+            accent_bar.setFixedHeight(4)
+            accent_bar.setStyleSheet(
+                "background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4F46E5, stop:1 #06B6D4); "
+                "border-radius: 2px; border: none;"
+            )
+            root.addWidget(accent_bar)
+
+            self.lbl_title = QLabel()
+            self.lbl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_title.setStyleSheet("font-size: 18px; font-weight: 800;")
+            self.lbl_sub = QLabel()
+            self.lbl_sub.setObjectName("Muted")
+            self.lbl_sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_sub.setWordWrap(True)
+            root.addWidget(self.lbl_title)
+            root.addWidget(self.lbl_sub)
+
+            # Centered elevated white QR frame (high contrast in both Dark & Light themes)
+            qr_wrap = QHBoxLayout()
+            qr_wrap.addStretch(1)
+            self.lbl_qr = QLabel()
+            self.lbl_qr.setFixedSize(244, 244)
+            self.lbl_qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_qr.setWordWrap(True)
+            qr_wrap.addWidget(self.lbl_qr)
+            qr_wrap.addStretch(1)
+            root.addLayout(qr_wrap)
+
+            # Adapter selector (shown only when >1 local Bluetooth adapter exists)
+            self.adapter_row = QWidget()
+            ar_lay = QHBoxLayout(self.adapter_row)
+            ar_lay.setContentsMargins(0, 0, 0, 0)
+            ar_lay.setSpacing(8)
+            self.lbl_adapter = QLabel()
+            self.lbl_adapter.setObjectName("Muted")
+            self.cmb_adapter = QComboBox()
+            self.cmb_adapter.setFixedHeight(32)
+            self.cmb_adapter.currentIndexChanged.connect(self._handle_adapter_pick)
+            ar_lay.addWidget(self.lbl_adapter)
+            ar_lay.addWidget(self.cmb_adapter, 1)
+            self.adapter_row.setVisible(False)
+            root.addWidget(self.adapter_row)
+
+            # PC Name + Bluetooth MAC badge
+            self.lbl_device_meta = QLabel()
+            self.lbl_device_meta.setObjectName("PillBadge")
+            self.lbl_device_meta.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_device_meta.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            meta_row = QHBoxLayout()
+            meta_row.addStretch(1)
+            meta_row.addWidget(self.lbl_device_meta)
+            meta_row.addStretch(1)
+            root.addLayout(meta_row)
+
+            # Live PIN pill with Copy & New PIN
+            pin_pill = QFrame()
+            pin_pill.setObjectName("QrPinPill")
+            pp_lay = QVBoxLayout(pin_pill)
+            pp_lay.setContentsMargins(14, 10, 14, 10)
+            pp_lay.setSpacing(4)
+            self.lbl_pin_hdr = QLabel()
+            self.lbl_pin_hdr.setObjectName("Muted")
+            self.lbl_pin_hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_pin_hdr.setStyleSheet("font-size: 10px; font-weight: 700; letter-spacing: 0.8px;")
+            pin_val_row = QHBoxLayout()
+            pin_val_row.setSpacing(8)
+            self.lbl_pin_val = QLabel()
+            self.lbl_pin_val.setObjectName("QrPinDigits")
+            self.lbl_pin_val.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_pin_val.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            self.btn_copy = QPushButton()
+            self.btn_copy.setObjectName("SmallBtn")
+            self.btn_copy.setFixedHeight(30)
+            self.btn_copy.setCursor(hand)
+            self.btn_copy.clicked.connect(self._on_copy_pin)
+            self.btn_regen = QPushButton()
+            self.btn_regen.setObjectName("SmallBtn")
+            self.btn_regen.setFixedHeight(30)
+            self.btn_regen.setCursor(hand)
+            self.btn_regen.clicked.connect(self._on_regen_pin)
+            pin_val_row.addWidget(self.lbl_pin_val, 1)
+            pin_val_row.addWidget(self.btn_copy)
+            pin_val_row.addWidget(self.btn_regen)
+            pp_lay.addWidget(self.lbl_pin_hdr)
+            pp_lay.addLayout(pin_val_row)
+            root.addWidget(pin_pill)
+
+            # Compact 3-step guide
+            step_box = QFrame()
+            step_box.setObjectName("QrStepBox")
+            sb_lay = QVBoxLayout(step_box)
+            sb_lay.setContentsMargins(12, 8, 12, 8)
+            sb_lay.setSpacing(3)
+            self.lbl_step1 = QLabel()
+            self.lbl_step2 = QLabel()
+            self.lbl_step3 = QLabel()
+            for lbl in (self.lbl_step1, self.lbl_step2, self.lbl_step3):
+                lbl.setObjectName("Secondary")
+                lbl.setStyleSheet("font-size: 11.5px;")
+                lbl.setWordWrap(True)
+                sb_lay.addWidget(lbl)
+            root.addWidget(step_box)
+
+            # Live connection status pill
+            self.status_pill = QFrame()
+            self.status_pill.setObjectName("StatusPill")
+            sp_lay = QHBoxLayout(self.status_pill)
+            sp_lay.setContentsMargins(12, 7, 12, 7)
+            sp_lay.setSpacing(8)
+            sp_lay.addStretch(1)
+            self.lbl_sp_dot = QLabel("●")
+            self.lbl_sp_dot.setStyleSheet("color: #38BDF8; font-size: 12px;")
+            self.lbl_sp_text = QLabel()
+            self.lbl_sp_text.setStyleSheet("font-size: 12px; font-weight: 700;")
+            sp_lay.addWidget(self.lbl_sp_dot)
+            sp_lay.addWidget(self.lbl_sp_text)
+            sp_lay.addStretch(1)
+            root.addWidget(self.status_pill)
+
+            # Bottom actions
+            btn_row = QHBoxLayout()
+            btn_row.setSpacing(8)
+            self.btn_bt_settings = QPushButton()
+            self.btn_bt_settings.setObjectName("SmallBtn")
+            self.btn_bt_settings.setFixedHeight(32)
+            self.btn_bt_settings.setCursor(hand)
+            self.btn_bt_settings.clicked.connect(_open_windows_bt_settings)
+            self.btn_bt_settings.setVisible(sys.platform == "win32")
+            self.btn_refresh = QPushButton()
+            self.btn_refresh.setObjectName("SmallBtn")
+            self.btn_refresh.setFixedHeight(32)
+            self.btn_refresh.setCursor(hand)
+            self.btn_refresh.clicked.connect(lambda: self.refresh(scan_radios=True))
+            self.btn_close = QPushButton()
+            self.btn_close.setObjectName("PrimaryBtn")
+            self.btn_close.setFixedHeight(32)
+            self.btn_close.setCursor(hand)
+            self.btn_close.clicked.connect(self.close)
+            btn_row.addWidget(self.btn_bt_settings)
+            btn_row.addWidget(self.btn_refresh)
+            btn_row.addStretch(1)
+            btn_row.addWidget(self.btn_close)
+            root.addLayout(btn_row)
+
+            self.refresh(scan_radios=True)
+
+        def _handle_adapter_pick(self) -> None:
+            mac = str(self.cmb_adapter.currentData() or "").strip()
+            if mac:
+                self._selected_mac = mac
+                self._on_adapter_changed(mac)
+                self.refresh(scan_radios=False)
+
+        def set_connection_status(self, status: ServerStatus) -> None:
+            lang = self._lang_provider()
+            if self._auto_close_timer is not None:
+                self._auto_close_timer.stop()
+                self._auto_close_timer = None
+            if status.state == "connected":
+                self.lbl_sp_dot.setStyleSheet("color: #22C55E; font-size: 13px;")
+                self.lbl_sp_text.setText(tr("qr_dlg_connected", lang, device=status.device_name or "Phone"))
+                self.status_pill.setStyleSheet(
+                    "QFrame#StatusPill { background-color: rgba(34, 197, 94, 0.16); "
+                    "border: 1.5px solid #22C55E; border-radius: 10px; }"
+                )
+                timer = QTimer(self)
+                timer.setSingleShot(True)
+                timer.timeout.connect(self.close)
+                timer.start(1400)
+                self._auto_close_timer = timer
+            else:
+                self.lbl_sp_dot.setStyleSheet("color: #38BDF8; font-size: 12px;")
+                self.lbl_sp_text.setText(tr("qr_dlg_waiting", lang))
+                self.status_pill.setStyleSheet("")
+
+        def refresh(self, scan_radios: bool = False, status: Optional[ServerStatus] = None) -> None:
+            lang = self._lang_provider()
+            self.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl(lang) else Qt.LayoutDirection.LeftToRight)
+            self.setWindowTitle(tr("qr_dlg_title", lang))
+            self.lbl_title.setText(tr("qr_dlg_title", lang))
+            self.lbl_sub.setText(tr("qr_dlg_sub", lang))
+            self.lbl_adapter.setText(tr("qr_dlg_adapter", lang))
+            self.lbl_pin_hdr.setText(tr("qr_dlg_pin_label", lang))
+            self.btn_copy.setText(tr("btn_copy", lang))
+            self.btn_regen.setText(tr("btn_regenerate", lang))
+            self.lbl_step1.setText(tr("qr_dlg_step1", lang))
+            self.lbl_step2.setText(tr("qr_dlg_step2", lang))
+            self.lbl_step3.setText(tr("qr_dlg_step3", lang))
+            self.btn_bt_settings.setText(tr("qr_dlg_bt_settings", lang))
+            self.btn_refresh.setText(tr("btn_refresh", lang))
+            self.btn_close.setText(tr("btn_close", lang))
+
+            pin = self._pin_provider()
+            self.lbl_pin_val.setText(format_pin_spaced(pin))
+
+            if scan_radios or not self._radios:
+                self._radios = list_local_bluetooth_radios()
+
+            chosen: Optional[Dict[str, str]] = None
+            if self._radios:
+                chosen = next((r for r in self._radios if r["mac"] == self._selected_mac), self._radios[0])
+                self._selected_mac = chosen["mac"]
+                self.adapter_row.setVisible(len(self._radios) > 1)
+                if len(self._radios) > 1:
+                    self.cmb_adapter.blockSignals(True)
+                    self.cmb_adapter.clear()
+                    for r in self._radios:
+                        self.cmb_adapter.addItem(f"{r['name']} ({r['mac']})", r["mac"])
+                    idx = self.cmb_adapter.findData(chosen["mac"])
+                    if idx >= 0:
+                        self.cmb_adapter.setCurrentIndex(idx)
+                    self.cmb_adapter.blockSignals(False)
+            else:
+                self.adapter_row.setVisible(False)
+
+            if chosen is not None:
+                try:
+                    payload = build_pairing_payload(chosen["mac"], pin, chosen["name"])
+                    matrix = generate_qr_matrix(payload, error="h")
+                    pix = build_qt_qr_pixmap(matrix, size_px=244, quiet_modules=3, show_badge=True, corner_radius=18.0)
+                    self.lbl_qr.setStyleSheet("background: transparent; border: none;")
+                    self.lbl_qr.setPixmap(pix)
+                    self.lbl_device_meta.setText(f"{chosen['name']}  ·  {chosen['mac']}")
+                    self.lbl_device_meta.setVisible(True)
+                except Exception as exc:
+                    self.lbl_qr.setPixmap(QPixmap())
+                    self.lbl_qr.setStyleSheet(
+                        "background-color: #FFFFFF; color: #334155; border: 1.5px dashed #94A3B8; "
+                        "border-radius: 16px; padding: 18px; font-size: 12px;"
+                    )
+                    self.lbl_qr.setText(str(exc))
+                    self.lbl_device_meta.setVisible(False)
+            else:
+                self.lbl_qr.setPixmap(QPixmap())
+                self.lbl_qr.setStyleSheet(
+                    "background-color: #FFFFFF; color: #475569; border: 1.5px dashed #94A3B8; "
+                    "border-radius: 16px; padding: 22px; font-size: 12.5px; font-weight: 600;"
+                )
+                self.lbl_qr.setText(tr("qr_dlg_unavailable", lang))
+                self.lbl_device_meta.setVisible(False)
+
+            if status is not None:
+                self.set_connection_status(status)
+
     class MainWindow(QMainWindow):
         def __init__(self, app: QApplication) -> None:
             super().__init__()
@@ -1403,6 +1728,8 @@ def run_gui() -> int:
             self._is_quitting = False
             self._notified_tray = False
             self._last_bt_status = ServerStatus(state="stopped")
+            self._qr_dialog: Optional[QrPairingDialog] = None
+            self._selected_radio_mac: str = ""
 
             self._picker_overlay: Optional[ManualPointPickerOverlay] = None
             self._rec_toolbar: Optional[LiveRecordingToolbar] = None
@@ -1446,6 +1773,7 @@ def run_gui() -> int:
             self._setup_tray()
             self._apply_theme_and_locale()
             self._refresh_com_ports()
+            self._refresh_qr_preview(scan_radios=True)
             self._render_macros()
             self._append_log(tr("log_ready", self._lang))
 
@@ -1661,6 +1989,40 @@ def run_gui() -> int:
             pin_btns.addWidget(self.btn_regen_pin, 1)
             pb_lay.addLayout(pin_btns)
             bt_lay.addWidget(pin_box)
+
+            # Quick QR Pairing Card (clickable live thumbnail + modal launcher)
+            qr_card = QFrame()
+            qr_card.setObjectName("QrQuickCard")
+            qc_lay = QHBoxLayout(qr_card)
+            qc_lay.setContentsMargins(10, 10, 12, 10)
+            qc_lay.setSpacing(12)
+            self.btn_qr_thumb = QPushButton()
+            self.btn_qr_thumb.setObjectName("QrThumbBtn")
+            self.btn_qr_thumb.setFixedSize(84, 84)
+            self.btn_qr_thumb.setIconSize(QSize(80, 80))
+            self.btn_qr_thumb.setCursor(hand)
+            self.btn_qr_thumb.clicked.connect(self._open_qr_dialog)
+            qc_info = QVBoxLayout()
+            qc_info.setContentsMargins(0, 0, 0, 0)
+            qc_info.setSpacing(4)
+            self.lbl_qr_title = QLabel()
+            self.lbl_qr_title.setStyleSheet("font-size: 13px; font-weight: 700;")
+            self.lbl_qr_sub = QLabel()
+            self.lbl_qr_sub.setObjectName("Muted")
+            self.lbl_qr_sub.setWordWrap(True)
+            self.lbl_qr_sub.setStyleSheet("font-size: 11px;")
+            self.btn_open_qr = QPushButton()
+            self.btn_open_qr.setObjectName("PrimaryBtn")
+            self.btn_open_qr.setFixedHeight(29)
+            self.btn_open_qr.setCursor(hand)
+            self.btn_open_qr.clicked.connect(self._open_qr_dialog)
+            qc_info.addWidget(self.lbl_qr_title)
+            qc_info.addWidget(self.lbl_qr_sub)
+            qc_info.addStretch(1)
+            qc_info.addWidget(self.btn_open_qr)
+            qc_lay.addWidget(self.btn_qr_thumb, 0, Qt.AlignmentFlag.AlignVCenter)
+            qc_lay.addLayout(qc_info, 1)
+            bt_lay.addWidget(qr_card)
 
             custom_pin_row = QHBoxLayout()
             custom_pin_row.setSpacing(8)
@@ -2040,6 +2402,11 @@ def run_gui() -> int:
             self._automator.stop_macro()
             self._cleanup_recorders()
             self._hud_ctrl.hide()
+            if self._qr_dialog is not None:
+                try:
+                    self._qr_dialog.close()
+                except Exception:
+                    pass
             if self._tray is not None:
                 self._tray.hide()
             if fast_for_update:
@@ -2107,6 +2474,12 @@ def run_gui() -> int:
             self.btn_copy_pin.setText(tr("btn_copy", lang))
             self.btn_regen_pin.setText(tr("btn_regenerate", lang))
             self.btn_apply_pin.setText(tr("btn_save_pin", lang))
+            if hasattr(self, "lbl_qr_title"):
+                self.lbl_qr_title.setText(tr("qr_card_title", lang))
+                self.lbl_qr_sub.setText(tr("qr_card_sub", lang))
+                self.btn_open_qr.setText(tr("qr_btn_open", lang))
+                self.btn_qr_thumb.setToolTip(tr("qr_thumb_tip", lang))
+                self._refresh_qr_preview(scan_radios=False)
             self.lbl_transport.setText(tr("label_transport", lang))
             self.cmb_transport.setItemText(0, tr("mode_auto", lang))
             self.cmb_transport.setItemText(1, tr("mode_rfcomm", lang))
@@ -2183,6 +2556,7 @@ def run_gui() -> int:
             self._storage.save_config(self._config)
             self.lbl_pin_digits.setText(self._config.pin)
             self.edit_pin.setText(self._config.pin)
+            self._refresh_qr_preview(scan_radios=False)
             self._append_log(tr("toast_pin_updated", self._lang))
 
         def _apply_custom_pin(self) -> None:
@@ -2193,7 +2567,57 @@ def run_gui() -> int:
             self._config.pin = candidate
             self._storage.save_config(self._config)
             self.lbl_pin_digits.setText(self._config.pin)
+            self._refresh_qr_preview(scan_radios=False)
             self._append_log(tr("toast_pin_updated", self._lang))
+
+        def _refresh_qr_preview(self, scan_radios: bool = False) -> None:
+            if not hasattr(self, "btn_qr_thumb"):
+                return
+            radios = getattr(self, "_cached_radios", None)
+            if scan_radios or radios is None:
+                radios = list_local_bluetooth_radios()
+                self._cached_radios = radios
+            chosen = next((r for r in radios if r["mac"] == self._selected_radio_mac), radios[0]) if radios else None
+            if chosen is not None:
+                self._selected_radio_mac = chosen["mac"]
+                try:
+                    payload = build_pairing_payload(chosen["mac"], self._config.pin, chosen["name"])
+                    matrix = generate_qr_matrix(payload, error="h")
+                    pix = build_qt_qr_pixmap(matrix, size_px=80, quiet_modules=2, show_badge=False, corner_radius=10.0)
+                    self.btn_qr_thumb.setText("")
+                    self.btn_qr_thumb.setIcon(QIcon(pix))
+                except Exception:
+                    self.btn_qr_thumb.setIcon(QIcon())
+                    self.btn_qr_thumb.setText("QR")
+            else:
+                self.btn_qr_thumb.setIcon(QIcon())
+                self.btn_qr_thumb.setText(tr("qr_off_short", self._lang))
+
+            if self._qr_dialog is not None and self._qr_dialog.isVisible():
+                self._qr_dialog.refresh(scan_radios=scan_radios, status=self._last_bt_status)
+
+        def _on_qr_adapter_changed(self, mac: str) -> None:
+            self._selected_radio_mac = mac
+            self._refresh_qr_preview(scan_radios=False)
+
+        def _open_qr_dialog(self) -> None:
+            self._refresh_qr_preview(scan_radios=True)
+            if self._qr_dialog is None:
+                self._qr_dialog = QrPairingDialog(
+                    lang_provider=lambda: self._lang,
+                    pin_provider=lambda: self._config.pin,
+                    on_copy_pin=self._copy_pin,
+                    on_regen_pin=self._regenerate_pin,
+                    on_adapter_changed=self._on_qr_adapter_changed,
+                    initial_mac=self._selected_radio_mac,
+                    parent=self,
+                )
+            else:
+                self._qr_dialog.refresh(scan_radios=True, status=self._last_bt_status)
+            self._qr_dialog.set_connection_status(self._last_bt_status)
+            self._qr_dialog.show()
+            self._qr_dialog.raise_()
+            self._qr_dialog.activateWindow()
 
         def _refresh_com_ports(self) -> None:
             lang = self._lang
@@ -2319,6 +2743,10 @@ def run_gui() -> int:
             prev_detail = self._last_bt_status.detail
             self._last_bt_status = status
             self._render_bt_status(status)
+            if status.state in ("listening_rfcomm", "listening_com") and prev_state in ("stopped", "unavailable", "error"):
+                self._refresh_qr_preview(scan_radios=True)
+            if self._qr_dialog is not None and self._qr_dialog.isVisible() and status.state != prev_state:
+                self._qr_dialog.set_connection_status(status)
             if status.state == prev_state and status.detail == prev_detail:
                 return
             if status.state == "connected":
@@ -3549,11 +3977,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             import pynput.keyboard  # type: ignore  # noqa: F401
             import pynput.mouse  # type: ignore  # noqa: F401
             import pyperclip  # type: ignore  # noqa: F401
+            import segno  # type: ignore  # noqa: F401
             import serial  # type: ignore  # noqa: F401
             import serial.tools.list_ports  # type: ignore  # noqa: F401
             from backup_manager import BackupManager  # noqa: F401
             from macro_recorder import build_qt_recorder_classes  # noqa: F401
+            from qr_pairing import build_pairing_payload, generate_qr_matrix  # noqa: F401
             build_qt_recorder_classes()
+            if not generate_qr_matrix(build_pairing_payload("AA:BB:CC:DD:EE:FF", "1234", "ZolTool")):
+                raise RuntimeError("QR matrix generation returned empty output")
             if not resource_path("assets/icon.ico").exists():
                 raise FileNotFoundError("Bundled assets/icon.ico is missing")
         except Exception as exc:

@@ -405,4 +405,26 @@
     <string name="day_thu">خمي</string>
     <string name="day_fri">جمع</string>
     <string name="day_sat">سبت</string>
+
+    <!-- QR Code Bluetooth Pairing -->
+    <string name="bt_btn_scan_qr">مسح الباركود للربط</string>
+    <string name="qr_scanner_title">امسح باركود اللابتوب</string>
+    <string name="qr_scanner_headline">ربط سريع بالبلوتوث</string>
+    <string name="qr_scanner_hint">افتح تطبيق ZolTool على اللابتوب ووجّه الكاميرا نحو الباركود. سيتم ملء الجهاز ورمز PIN تلقائياً.</string>
+    <string name="qr_scanner_manual">إدخال الرمز يدوياً</string>
+    <string name="qr_scanner_cd_torch">تشغيل أو إيقاف الفلاش</string>
+    <string name="qr_scanner_found">تم العثور على %1$s · الرمز %2$s</string>
+    <string name="qr_err_invalid_code">هذا ليس باركود ربط خاص بتطبيق ZolTool</string>
+    <string name="qr_err_camera_permission">مطلوب إذن الكاميرا لمسح باركود اللابتوب.</string>
+    <string name="qr_err_camera_start">تعذر تشغيل الكاميرا. يمكنك اختيار اللابتوب يدوياً.</string>
+    <string name="qr_perm_camera_title">السماح بالوصول للكاميرا</string>
+    <string name="qr_perm_camera_msg">يستخدم ZolTool الكاميرا فقط لمسح باركود البلوتوث الظاهر على شاشة اللابتوب.</string>
+    <string name="qr_btn_open_settings">فتح الإعدادات</string>
+    <string name="qr_toast_connecting">جارٍ الاتصال بـ %1$s…</string>
+    <string name="qr_pairing_title">جارٍ الاقتران مع %1$s…</string>
+    <string name="qr_pairing_msg">وافق على طلب اقتران البلوتوث على الهاتف واللابتوب معاً، وسيتم الاتصال تلقائياً فور اكتمال الاقتران.</string>
+    <string name="qr_pairing_success">تم الاقتران! جارٍ الاتصال بـ %1$s…</string>
+    <string name="qr_pairing_failed_title">أكمل الاقتران من إعدادات البلوتوث</string>
+    <string name="qr_pairing_failed_msg">تعذر إكمال الاقتران تلقائياً مع %1$s. قم بإقرانه مرة واحدة من إعدادات البلوتوث — رمز PIN (%2$s) محفوظ بالفعل، ثم اضغط اتصال.</string>
+    <string name="qr_btn_bt_settings">إعدادات البلوتوث</string>
 </resources>

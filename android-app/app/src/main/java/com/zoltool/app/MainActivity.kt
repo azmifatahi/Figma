@@ -1,16 +1,22 @@
 package com.zoltool.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
@@ -24,7 +30,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -56,6 +64,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         PICK_DEVICE,
         REFRESH_DEVICES,
         CONNECT,
+        QR_PAIR_AND_CONNECT,
     }
 
     private lateinit var viewStatusDot: View
@@ -63,6 +72,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     private lateinit var tvConnectionError: TextView
     private lateinit var tvSelectedBtDevice: TextView
     private lateinit var tvSelectedBtAddress: TextView
+    private lateinit var btnScanQrPair: MaterialButton
     private lateinit var btnSelectBtDevice: MaterialButton
     private lateinit var btnRefreshBtDevices: ImageButton
     private lateinit var etPin: TextInputEditText
@@ -93,6 +103,56 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     private var macros: MutableList<CustomMacro> = mutableListOf()
     private var pendingBtAction: PendingBluetoothAction = PendingBluetoothAction.NONE
     private var pendingBtConnectPin: String = ""
+    private var pendingQrPayload: QrPairingPayload? = null
+    private val bondingHandler = Handler(Looper.getMainLooper())
+    private var bondStateReceiver: BroadcastReceiver? = null
+    private var bondProgressDialog: AlertDialog? = null
+    private var bondTimeoutRunnable: Runnable? = null
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            qrScannerLauncher.launch(Intent(this, QrScannerActivity::class.java))
+        } else {
+            val permanentlyDenied = !ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.CAMERA)
+            val dlg = MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.qr_perm_camera_title)
+                .setMessage(R.string.qr_err_camera_permission)
+                .setNegativeButton(R.string.btn_cancel, null)
+            if (permanentlyDenied) {
+                dlg.setPositiveButton(R.string.qr_btn_open_settings) { _, _ ->
+                    runCatching {
+                        startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")),
+                        )
+                    }
+                }
+            }
+            dlg.show()
+        }
+    }
+
+    private val qrScannerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        val mac = QrPairingParser.normalizeMac(data.getStringExtra(QrScannerActivity.EXTRA_MAC)) ?: return@registerForActivityResult
+        val pin = data.getStringExtra(QrScannerActivity.EXTRA_PIN)?.trim().orEmpty()
+        val name = QrPairingParser.sanitizeName(data.getStringExtra(QrScannerActivity.EXTRA_NAME))
+        if (!BluetoothBridgeClient.isValidPin(pin)) return@registerForActivityResult
+
+        val displayName = name.ifBlank { mac }
+        etPin.setText(pin)
+        etPin.error = null
+        ZolToolPrefs.setPin(this, pin)
+        ZolToolPrefs.setBluetoothDevice(this, displayName, mac)
+        renderSelectedBluetoothDevice()
+
+        pendingQrPayload = QrPairingPayload(mac = mac, pin = pin, name = displayName)
+        ensureBluetoothReady(PendingBluetoothAction.QR_PAIR_AND_CONNECT)
+    }
 
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -274,12 +334,18 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         super.onStop()
     }
 
+    override fun onDestroy() {
+        cleanupBondingState()
+        super.onDestroy()
+    }
+
     private fun bindViews() {
         viewStatusDot = findViewById(R.id.viewStatusDot)
         tvConnectionStatus = findViewById(R.id.tvConnectionStatus)
         tvConnectionError = findViewById(R.id.tvConnectionError)
         tvSelectedBtDevice = findViewById(R.id.tvSelectedBtDevice)
         tvSelectedBtAddress = findViewById(R.id.tvSelectedBtAddress)
+        btnScanQrPair = findViewById(R.id.btnScanQrPair)
         btnSelectBtDevice = findViewById(R.id.btnSelectBtDevice)
         btnRefreshBtDevices = findViewById(R.id.btnRefreshBtDevices)
         etPin = findViewById(R.id.etPin)
@@ -329,6 +395,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     }
 
     private fun exitAppCompletely() {
+        runCatching { cleanupBondingState() }
         runCatching { BluetoothBridgeClient.sendStopMacro() }
         runCatching { UpdateManager.cancelDownload() }
         runCatching { FloatingOverlayService.stop(this) }
@@ -628,6 +695,10 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         findViewById<View>(R.id.btnExportJson).setOnClickListener { showExportOptionsDialog() }
         findViewById<View>(R.id.btnRestoreImportJson).setOnClickListener { showRestoreOrImportDialog() }
 
+        btnScanQrPair.setOnClickListener {
+            startQrScannerWithPermission()
+        }
+
         btnSelectBtDevice.setOnClickListener {
             ensureBluetoothReady(PendingBluetoothAction.PICK_DEVICE)
         }
@@ -785,8 +856,175 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                     BluetoothBridgeClient.connect(this, mac, pin)
                 }
             }
+            PendingBluetoothAction.QR_PAIR_AND_CONNECT -> {
+                val payload = pendingQrPayload
+                pendingQrPayload = null
+                if (payload != null) {
+                    pairAndConnectFromQr(payload)
+                }
+            }
             PendingBluetoothAction.NONE -> Unit
         }
+    }
+
+    private fun startQrScannerWithPermission() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            qrScannerLauncher.launch(Intent(this, QrScannerActivity::class.java))
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.qr_perm_camera_title)
+            .setMessage(R.string.qr_perm_camera_msg)
+            .setPositiveButton(R.string.btn_grant) { _, _ ->
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun pairAndConnectFromQr(payload: QrPairingPayload) {
+        val adapter = BluetoothBridgeClient.getAdapter(this)
+        if (adapter == null || !adapter.isEnabled || !BluetoothBridgeClient.hasConnectPermission(this)) {
+            Toast.makeText(this, R.string.bt_err_disabled, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val paired = BluetoothBridgeClient.getPairedDevices(this)
+        val existing = paired.firstOrNull { it.address.equals(payload.mac, ignoreCase = true) }
+        val displayName = existing?.name?.ifBlank { null } ?: payload.name.ifBlank { payload.mac }
+        ZolToolPrefs.setBluetoothDevice(this, displayName, payload.mac)
+        ZolToolPrefs.setPin(this, payload.pin)
+        renderSelectedBluetoothDevice()
+
+        if (BluetoothBridgeClient.lastStatus.isActive) {
+            BluetoothBridgeClient.disconnect()
+        }
+
+        if (existing != null) {
+            Toast.makeText(this, getString(R.string.qr_toast_connecting, displayName), Toast.LENGTH_SHORT).show()
+            BluetoothBridgeClient.connect(this, payload.mac, payload.pin)
+            return
+        }
+
+        // First-time laptop pairing: initiate OS Bluetooth Classic bonding and auto-connect once bonded.
+        cleanupBondingState()
+        val remote = try {
+            adapter.getRemoteDevice(payload.mac)
+        } catch (_: IllegalArgumentException) {
+            showBondFallbackDialog(displayName, payload.pin)
+            return
+        }
+
+        if (remote.bondState == BluetoothDevice.BOND_BONDED) {
+            Toast.makeText(this, getString(R.string.qr_toast_connecting, displayName), Toast.LENGTH_SHORT).show()
+            BluetoothBridgeClient.connect(this, payload.mac, payload.pin)
+            return
+        }
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != BluetoothDevice.ACTION_BOND_STATE_CHANGED) return
+                val dev = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                } ?: return
+                if (!dev.address.equals(payload.mac, ignoreCase = true)) return
+
+                val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
+                val prevState = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR)
+                if (state == BluetoothDevice.BOND_BONDED) {
+                    val resolvedName = runCatching { dev.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: displayName
+                    cleanupBondingState()
+                    if (isFinishing || isDestroyed) return
+                    ZolToolPrefs.setBluetoothDevice(this@MainActivity, resolvedName, payload.mac)
+                    renderSelectedBluetoothDevice()
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.qr_pairing_success, resolvedName),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    BluetoothBridgeClient.connect(this@MainActivity, payload.mac, payload.pin)
+                } else if (state == BluetoothDevice.BOND_NONE && prevState == BluetoothDevice.BOND_BONDING) {
+                    cleanupBondingState()
+                    if (!isFinishing && !isDestroyed) {
+                        showBondFallbackDialog(displayName, payload.pin)
+                    }
+                }
+            }
+        }
+        bondStateReceiver = receiver
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+
+        val progressBar = LinearProgressIndicator(this).apply {
+            visibility = View.GONE
+            isIndeterminate = true
+            visibility = View.VISIBLE
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        bondProgressDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.qr_pairing_title, displayName))
+            .setMessage(R.string.qr_pairing_msg)
+            .setView(progressBar)
+            .setCancelable(false)
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> cleanupBondingState() }
+            .setNeutralButton(R.string.qr_btn_bt_settings) { _, _ ->
+                cleanupBondingState()
+                runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+            }
+            .show()
+
+        val timeout = Runnable {
+            cleanupBondingState()
+            if (!isFinishing && !isDestroyed) {
+                showBondFallbackDialog(displayName, payload.pin)
+            }
+        }
+        bondTimeoutRunnable = timeout
+        bondingHandler.postDelayed(timeout, 45_000L)
+
+        val started = try {
+            if (remote.bondState == BluetoothDevice.BOND_BONDING) true else remote.createBond()
+        } catch (_: SecurityException) {
+            false
+        }
+        if (!started) {
+            cleanupBondingState()
+            showBondFallbackDialog(displayName, payload.pin)
+        }
+    }
+
+    private fun showBondFallbackDialog(displayName: String, pin: String) {
+        if (isFinishing || isDestroyed) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.qr_pairing_failed_title)
+            .setMessage(getString(R.string.qr_pairing_failed_msg, displayName, pin))
+            .setPositiveButton(R.string.qr_btn_bt_settings) { _, _ ->
+                runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+            }
+            .setNegativeButton(R.string.btn_close, null)
+            .show()
+    }
+
+    private fun cleanupBondingState() {
+        bondTimeoutRunnable?.let { bondingHandler.removeCallbacks(it) }
+        bondTimeoutRunnable = null
+        bondStateReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+        }
+        bondStateReceiver = null
+        bondProgressDialog?.let { dlg ->
+            runCatching { if (dlg.isShowing) dlg.dismiss() }
+        }
+        bondProgressDialog = null
     }
 
     private fun showPairedDevicePicker() {
