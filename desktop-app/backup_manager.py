@@ -341,7 +341,7 @@ class BackupManager:
     def __init__(
         self,
         storage: MacroStorage,
-        app_version: str = "2.4.0",
+        app_version: str = "2.4.1",
         backup_dir: Optional[Path | str] = None,
         data_dir: Optional[Path | str] = None,
         max_backups: int = MAX_BACKUPS,

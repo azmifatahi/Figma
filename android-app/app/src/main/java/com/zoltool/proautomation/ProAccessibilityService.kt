@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,10 +68,33 @@ class ProAccessibilityService : AccessibilityService() {
         @Volatile
         private var playbackJob: Job? = null
 
+        private const val MAX_TRAVERSAL_NODES = 600
+
         private val IGNORED_PACKAGES = setOf(
             "com.android.systemui",
             "android",
+            "com.google.android.tts",
+            "com.google.android.as",
+            "com.google.android.permissioncontroller",
+            "com.android.permissioncontroller",
+            "com.samsung.android.honeyboard",
+            "com.samsung.android.bixby.agent",
+            "com.samsung.android.app.cocktailbarservice",
+            "com.miui.securitycenter",
         )
+
+        private fun isIgnoredPackage(pkg: String?): Boolean {
+            if (pkg.isNullOrBlank()) return true
+            if (pkg in IGNORED_PACKAGES) return true
+            if (pkg.contains("inputmethod", ignoreCase = true) ||
+                pkg.contains("keyboard", ignoreCase = true) ||
+                pkg.contains(".ime.", ignoreCase = true) ||
+                pkg.endsWith(".ime", ignoreCase = true)
+            ) {
+                return true
+            }
+            return false
+        }
 
         fun isConnected(): Boolean = instance != null
 
@@ -209,19 +233,71 @@ class ProAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        refreshForegroundPackageFromWindows()
         notifyConnection(true)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val pkg = event.packageName?.toString()?.trim()
-            if (!pkg.isNullOrEmpty() && pkg !in IGNORED_PACKAGES && pkg != packageName) {
-                if (!pkg.contains("inputmethod", ignoreCase = true) && !pkg.contains("keyboard", ignoreCase = true)) {
-                    currentForegroundPackage = pkg
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+            -> {
+                val resolved = refreshForegroundPackageFromWindows()
+                if (resolved == null && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                    val pkg = event.packageName?.toString()?.trim()
+                    if (!isIgnoredPackage(pkg) && (event.isFullScreen || currentForegroundPackage.isNullOrBlank())) {
+                        currentForegroundPackage = pkg
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * Queries live interactive application windows and `rootInActiveWindow` to determine
+     * the actual foreground app package (more reliable than relying solely on window events
+     * on TikTok, Facebook Reels, Recents, or after floating overlays).
+     */
+    fun resolveActiveForegroundPackage(): String? {
+        return refreshForegroundPackageFromWindows() ?: currentForegroundPackage
+    }
+
+    private fun refreshForegroundPackageFromWindows(): String? {
+        // 1. Inspect active/focused application windows (highest z-layer first).
+        try {
+            val winList = windows
+            if (!winList.isNullOrEmpty()) {
+                val appWindows = winList
+                    .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                    .sortedWith(
+                        compareByDescending<AccessibilityWindowInfo> { it.isActive }
+                            .thenByDescending { it.isFocused }
+                            .thenByDescending { it.layer },
+                    )
+                for (win in appWindows) {
+                    val pkg = win.root?.packageName?.toString()?.trim()
+                    if (!isIgnoredPackage(pkg)) {
+                        currentForegroundPackage = pkg
+                        return pkg
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to rootInActiveWindow.
+        }
+
+        // 2. Fallback to rootInActiveWindow.
+        try {
+            val rootPkg = rootInActiveWindow?.packageName?.toString()?.trim()
+            if (!isIgnoredPackage(rootPkg)) {
+                currentForegroundPackage = rootPkg
+                return rootPkg
+            }
+        } catch (_: Exception) {
+            // Keep last known foreground package.
+        }
+        return null
     }
 
     override fun onInterrupt() {
@@ -266,24 +342,28 @@ class ProAccessibilityService : AccessibilityService() {
         val duration = step.durationMs.coerceIn(if (step.isSwipe) 60L else 30L, 10_000L)
         val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val desc = GestureDescription.Builder().addStroke(stroke).build()
-        return withTimeoutOrNull(duration + 2500L) {
-            suspendCancellableCoroutine { cont ->
-                val accepted = dispatchGesture(
-                    desc,
-                    object : GestureResultCallback() {
-                        override fun onCompleted(gestureDescription: GestureDescription?) {
-                            if (cont.isActive) cont.resume(true)
-                        }
+        return try {
+            withTimeoutOrNull(duration + 2500L) {
+                suspendCancellableCoroutine { cont ->
+                    val accepted = dispatchGesture(
+                        desc,
+                        object : GestureResultCallback() {
+                            override fun onCompleted(gestureDescription: GestureDescription?) {
+                                if (cont.isActive) cont.resume(true)
+                            }
 
-                        override fun onCancelled(gestureDescription: GestureDescription?) {
-                            if (cont.isActive) cont.resume(false)
-                        }
-                    },
-                    null,
-                )
-                if (!accepted && cont.isActive) cont.resume(false)
-            }
-        } ?: false
+                            override fun onCancelled(gestureDescription: GestureDescription?) {
+                                if (cont.isActive) cont.resume(false)
+                            }
+                        },
+                        null,
+                    )
+                    if (!accepted && cont.isActive) cont.resume(false)
+                }
+            } ?: false
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun dispatchStepAsync(step: GestureStep, onDone: ((Boolean) -> Unit)? = null) {
@@ -294,29 +374,69 @@ class ProAccessibilityService : AccessibilityService() {
     }
 
     /** Swipe finger upward to move content down (next reel/video/post). */
-    fun performScrollDown(durationMs: Long = 260L) {
+    fun performScrollDown(durationMs: Long = 260L, onDone: ((Boolean) -> Unit)? = null) {
         val (w, h) = screenSize()
+        // Slightly left of center to avoid TikTok/Reels right-side buttons and system edge-back zones.
         val step = GestureStep(
-            startX = w * 0.5f,
+            startX = w * 0.48f,
             startY = h * 0.74f,
-            endX = w * 0.5f,
+            endX = w * 0.48f,
             endY = h * 0.24f,
             durationMs = durationMs.coerceIn(120L, 900L),
         )
-        dispatchStepAsync(step)
+        dispatchStepAsync(step) { ok ->
+            if (ok) {
+                onDone?.invoke(true)
+            } else {
+                onDone?.invoke(tryNodeScroll(forward = true))
+            }
+        }
     }
 
     /** Swipe finger downward to move content up (previous reel/video/post). */
-    fun performScrollUp(durationMs: Long = 260L) {
+    fun performScrollUp(durationMs: Long = 260L, onDone: ((Boolean) -> Unit)? = null) {
         val (w, h) = screenSize()
         val step = GestureStep(
-            startX = w * 0.5f,
+            startX = w * 0.48f,
             startY = h * 0.28f,
-            endX = w * 0.5f,
+            endX = w * 0.48f,
             endY = h * 0.76f,
             durationMs = durationMs.coerceIn(120L, 900L),
         )
-        dispatchStepAsync(step)
+        dispatchStepAsync(step) { ok ->
+            if (ok) {
+                onDone?.invoke(true)
+            } else {
+                onDone?.invoke(tryNodeScroll(forward = false))
+            }
+        }
+    }
+
+    private fun tryNodeScroll(forward: Boolean): Boolean {
+        val root = try {
+            rootInActiveWindow
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        val action = if (forward) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        } else {
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        }
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < MAX_TRAVERSAL_NODES) {
+            val node = queue.removeFirst()
+            visited++
+            if (node.isVisibleToUser && node.isScrollable) {
+                if (node.performAction(action)) return true
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.addLast(it) }
+            }
+        }
+        return false
     }
 
     /**
@@ -450,8 +570,10 @@ class ProAccessibilityService : AccessibilityService() {
         if (descriptions.isEmpty()) return null
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visited = 0
+        while (queue.isNotEmpty() && visited < MAX_TRAVERSAL_NODES) {
             val node = queue.removeFirst()
+            visited++
             val desc = node.contentDescription?.toString()?.trim() ?: ""
             if (desc.isNotEmpty() && node.isVisibleToUser && descriptions.any { desc.equals(it, ignoreCase = true) }) {
                 return node
@@ -466,8 +588,10 @@ class ProAccessibilityService : AccessibilityService() {
     private fun findEditableNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
-        while (queue.isNotEmpty()) {
+        var visited = 0
+        while (queue.isNotEmpty() && visited < MAX_TRAVERSAL_NODES) {
             val node = queue.removeFirst()
+            visited++
             if (node.isEditable && node.isVisibleToUser) return node
             for (i in 0 until node.childCount) {
                 node.getChild(i)?.let { queue.addLast(it) }

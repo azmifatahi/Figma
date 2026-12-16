@@ -317,6 +317,50 @@
                     android:orientation="vertical"
                     android:visibility="gone">
 
+                    <!-- Accessibility Warning Banner on Voice Tab (shown when disconnected) -->
+                    <LinearLayout
+                        android:id="@+id/bannerVoiceA11y"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:background="@drawable/bg_danger_banner"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="12dp"
+                        android:visibility="gone">
+
+                        <View
+                            android:id="@+id/viewVoiceA11yDot"
+                            android:layout_width="9dp"
+                            android:layout_height="9dp"
+                            android:background="@drawable/bg_status_dot" />
+
+                        <TextView
+                            android:id="@+id/tvVoiceA11yWarning"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:text="@string/pro_voice_a11y_banner"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnVoiceEnableA11y"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="32dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:text="@string/pro_btn_enable"
+                            android:textSize="11.5sp"
+                            app:cornerRadius="10dp" />
+                    </LinearLayout>
+
                     <!-- Master Voice Listener Card -->
                     <com.google.android.material.card.MaterialCardView
                         style="@style/Widget.ZolTool.Card"
@@ -435,10 +479,27 @@
                                 android:textSize="12.5sp"
                                 app:cornerRadius="10dp" />
 
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchVoiceAllApps"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/pro_voice_all_apps"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12.5sp" />
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchVoiceFloatingPill"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pro_voice_floating_pill"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12.5sp" />
+
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
+                                android:layout_marginTop="8dp"
                                 android:text="@string/pro_voice_lang_label"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
@@ -447,6 +508,14 @@
                                 android:id="@+id/spinnerVoiceLang"
                                 android:layout_width="match_parent"
                                 android:layout_height="40dp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pro_voice_lang_hint"
+                                android:textColor="@color/text_muted"
+                                android:textSize="11sp" />
 
                             <com.google.android.material.textfield.TextInputLayout
                                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"

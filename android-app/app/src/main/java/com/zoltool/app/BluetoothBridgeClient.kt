@@ -44,6 +44,8 @@ import kotlin.random.Random
 object BluetoothBridgeClient {
     val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     private const val PING_INTERVAL_MS = 15_000L
+    private const val INBOUND_IDLE_TIMEOUT_MS = 45_000L
+    private const val AUTH_TIMEOUT_MS = 12_000L
     private val PIN_REGEX = Regex("^\\d{4,6}$")
     private val MAC_REGEX = Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
 
@@ -409,13 +411,30 @@ object BluetoothBridgeClient {
                         put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
                         put("version", BuildConfig.VERSION_NAME)
                     }
+                    val connectedAtMs = System.currentTimeMillis()
+                    val lastInboundAtMs = java.util.concurrent.atomic.AtomicLong(connectedAtMs)
+                    val lastPingSentAtMs = java.util.concurrent.atomic.AtomicLong(connectedAtMs)
                     writeLineBlocking(output, authPayload.toString())
 
                     pingJob = launch {
                         while (isActive && shouldReconnect) {
-                            delay(PING_INTERVAL_MS)
-                            if (lastStatus.isConnected) {
-                                enqueueWrite(JSONObject().put("type", "PING").put("ts", System.currentTimeMillis()))
+                            delay(4_000L)
+                            val now = System.currentTimeMillis()
+                            val state = lastStatus.state
+                            if (state == ConnectionState.AUTHENTICATING && (now - connectedAtMs) > AUTH_TIMEOUT_MS) {
+                                closeActiveSocket()
+                                break
+                            }
+                            if (state == ConnectionState.CONNECTED) {
+                                val lastIn = lastInboundAtMs.get()
+                                if ((now - lastIn) > INBOUND_IDLE_TIMEOUT_MS) {
+                                    closeActiveSocket()
+                                    break
+                                }
+                                if ((now - lastIn) >= PING_INTERVAL_MS && (now - lastPingSentAtMs.get()) >= PING_INTERVAL_MS) {
+                                    lastPingSentAtMs.set(now)
+                                    enqueueWrite(JSONObject().put("type", "PING").put("ts", now))
+                                }
                             }
                         }
                     }
@@ -423,6 +442,7 @@ object BluetoothBridgeClient {
                     val reader = BufferedReader(InputStreamReader(btSocket.inputStream, Charsets.UTF_8))
                     while (isActive && shouldReconnect) {
                         val line = reader.readLine() ?: break
+                        lastInboundAtMs.set(System.currentTimeMillis())
                         val trimmed = line.trim()
                         if (trimmed.isNotEmpty()) {
                             dispatchIncoming(trimmed)

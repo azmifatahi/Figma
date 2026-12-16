@@ -7,7 +7,9 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sys
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -279,11 +281,50 @@ class DesktopConfig:
         )
 
 
-def _atomic_write_json(path: Path, payload: Any) -> None:
+def _atomic_write_json(path: Path, payload: Any, retries: int = 5) -> None:
+    """Atomically write JSON using a unique temp file and brief retries for Windows AV/OneDrive locks."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_suffix(path.suffix + ".tmp")
-    tmp_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp_path, path)
+    serialized = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    tmp_path = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        with open(tmp_path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(serialized)
+            fh.flush()
+            try:
+                os.fsync(fh.fileno())
+            except OSError:
+                pass
+        last_err: Optional[OSError] = None
+        for attempt in range(max(1, int(retries))):
+            try:
+                os.replace(tmp_path, path)
+                last_err = None
+                break
+            except (PermissionError, OSError) as exc:
+                last_err = exc
+                if attempt + 1 < max(1, int(retries)):
+                    time.sleep(0.03 * (2 ** attempt))
+        if last_err is not None:
+            raise last_err
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def _read_text_with_retry(path: Path, retries: int = 3) -> str:
+    last_err: Optional[OSError] = None
+    for attempt in range(max(1, int(retries))):
+        try:
+            return path.read_text(encoding="utf-8")
+        except (PermissionError, OSError) as exc:
+            last_err = exc
+            if attempt + 1 < max(1, int(retries)):
+                time.sleep(0.03 * (2 ** attempt))
+    assert last_err is not None
+    raise last_err
 
 
 def merge_macro_lists(local: Iterable[CustomMacro], remote: Iterable[CustomMacro]) -> List[CustomMacro]:
@@ -316,48 +357,74 @@ class MacroStorage:
         self.data_dir = Path(data_dir) if data_dir is not None else default_data_dir()
         self.macros_path = self.data_dir / "macros.json"
         self.config_path = self.data_dir / "config.json"
+        self._lock = threading.RLock()
+
+    def _quarantine_corrupt_file(self, path: Path) -> None:
+        try:
+            if path.exists():
+                backup = path.with_name(f"{path.name}.corrupt-{now_ms()}.bak")
+                shutil.copy2(path, backup)
+        except OSError:
+            pass
 
     def load_config(self) -> DesktopConfig:
-        if not self.config_path.exists():
-            cfg = DesktopConfig()
-            self.save_config(cfg)
-            return cfg
-        try:
-            raw = json.loads(self.config_path.read_text(encoding="utf-8"))
-            if not isinstance(raw, dict):
-                raise ValueError("config.json must contain a JSON object")
-            cfg = DesktopConfig.from_dict(raw)
-            if not is_valid_pin(str(raw.get("pin", ""))):
+        with self._lock:
+            if not self.config_path.exists():
+                cfg = DesktopConfig()
                 self.save_config(cfg)
-            return cfg
-        except (OSError, ValueError, TypeError):
-            cfg = DesktopConfig()
-            self.save_config(cfg)
-            return cfg
+                return cfg
+            try:
+                raw_text = _read_text_with_retry(self.config_path)
+            except OSError:
+                # Never overwrite config.json on a transient OS/antivirus lock; return in-memory defaults.
+                return DesktopConfig()
+            try:
+                raw = json.loads(raw_text)
+                if not isinstance(raw, dict):
+                    raise ValueError("config.json must contain a JSON object")
+                cfg = DesktopConfig.from_dict(raw)
+                if not is_valid_pin(str(raw.get("pin", ""))):
+                    self.save_config(cfg)
+                return cfg
+            except (ValueError, TypeError):
+                self._quarantine_corrupt_file(self.config_path)
+                cfg = DesktopConfig()
+                try:
+                    self.save_config(cfg)
+                except OSError:
+                    pass
+                return cfg
 
     def save_config(self, config: DesktopConfig) -> DesktopConfig:
-        _atomic_write_json(self.config_path, config.to_dict())
-        return config
+        with self._lock:
+            _atomic_write_json(self.config_path, config.to_dict())
+            return config
 
     def load_macros(self) -> List[CustomMacro]:
-        if not self.macros_path.exists():
-            return []
-        try:
-            raw = json.loads(self.macros_path.read_text(encoding="utf-8"))
-            items = raw.get("macros", []) if isinstance(raw, dict) else raw
-            if not isinstance(items, list):
+        with self._lock:
+            if not self.macros_path.exists():
                 return []
-            return [CustomMacro.from_dict(entry) for entry in items if isinstance(entry, dict)]
-        except (OSError, ValueError, TypeError):
-            return []
+            try:
+                raw_text = _read_text_with_retry(self.macros_path)
+            except OSError:
+                return []
+            try:
+                raw = json.loads(raw_text)
+                items = raw.get("macros", []) if isinstance(raw, dict) else raw
+                if not isinstance(items, list):
+                    return []
+                return [CustomMacro.from_dict(entry) for entry in items if isinstance(entry, dict)]
+            except (ValueError, TypeError):
+                return []
 
     def save_macros(self, macros: Iterable[CustomMacro]) -> List[CustomMacro]:
-        items = [copy.deepcopy(m) for m in macros]
-        _atomic_write_json(
-            self.macros_path,
-            {"version": 2, "updatedAt": now_ms(), "macros": [m.to_dict() for m in items]},
-        )
-        return items
+        with self._lock:
+            items = [copy.deepcopy(m) for m in macros]
+            _atomic_write_json(
+                self.macros_path,
+                {"version": 2, "updatedAt": now_ms(), "macros": [m.to_dict() for m in items]},
+            )
+            return items
 
     def get_macro(self, macro_id: str) -> Optional[CustomMacro]:
         for macro in self.load_macros():
@@ -366,41 +433,45 @@ class MacroStorage:
         return None
 
     def upsert_macro(self, macro: CustomMacro) -> List[CustomMacro]:
-        macros = self.load_macros()
-        updated = copy.deepcopy(macro)
-        updated.updated_at = now_ms()
-        for idx, existing in enumerate(macros):
-            if existing.id == updated.id:
-                macros[idx] = updated
-                return self.save_macros(macros)
-        macros.append(updated)
-        return self.save_macros(macros)
+        with self._lock:
+            macros = self.load_macros()
+            updated = copy.deepcopy(macro)
+            updated.updated_at = now_ms()
+            for idx, existing in enumerate(macros):
+                if existing.id == updated.id:
+                    macros[idx] = updated
+                    return self.save_macros(macros)
+            macros.append(updated)
+            return self.save_macros(macros)
 
     def delete_macro(self, macro_id: str) -> List[CustomMacro]:
-        macros = [m for m in self.load_macros() if m.id != macro_id]
-        return self.save_macros(macros)
+        with self._lock:
+            macros = [m for m in self.load_macros() if m.id != macro_id]
+            return self.save_macros(macros)
 
     def duplicate_macro(self, macro_id: str) -> List[CustomMacro]:
-        macros = self.load_macros()
-        for idx, orig in enumerate(macros):
-            if orig.id == macro_id:
-                clone = copy.deepcopy(orig)
-                clone.id = str(uuid.uuid4())
-                clone.name = f"{orig.name} (2)"
-                clone.updated_at = now_ms()
-                for step in clone.steps:
-                    step.id = str(uuid.uuid4())
-                macros.insert(idx + 1, clone)
-                break
-        return self.save_macros(macros)
+        with self._lock:
+            macros = self.load_macros()
+            for idx, orig in enumerate(macros):
+                if orig.id == macro_id:
+                    clone = copy.deepcopy(orig)
+                    clone.id = str(uuid.uuid4())
+                    clone.name = f"{orig.name} (2)"
+                    clone.updated_at = now_ms()
+                    for step in clone.steps:
+                        step.id = str(uuid.uuid4())
+                    macros.insert(idx + 1, clone)
+                    break
+            return self.save_macros(macros)
 
     def move_macro(self, from_index: int, to_index: int) -> List[CustomMacro]:
-        macros = self.load_macros()
-        if 0 <= from_index < len(macros) and 0 <= to_index < len(macros) and from_index != to_index:
-            item = macros.pop(from_index)
-            macros.insert(to_index, item)
-            return self.save_macros(macros)
-        return macros
+        with self._lock:
+            macros = self.load_macros()
+            if 0 <= from_index < len(macros) and 0 <= to_index < len(macros) and from_index != to_index:
+                item = macros.pop(from_index)
+                macros.insert(to_index, item)
+                return self.save_macros(macros)
+            return macros
 
     def apply_remote_sync(
         self,
@@ -408,15 +479,16 @@ class MacroStorage:
         mode: str = "replace",
     ) -> Tuple[List[CustomMacro], bool]:
         """Apply an incoming SYNC_MACROS list. Returns (resulting_macros, should_reply_replace)."""
-        if not isinstance(raw_macros, list):
-            return self.load_macros(), False
-        incoming = [CustomMacro.from_dict(item) for item in raw_macros if isinstance(item, dict)]
-        if str(mode).lower() == "merge":
-            merged = merge_macro_lists(self.load_macros(), incoming)
-            saved = self.save_macros(merged)
-            return saved, True
-        saved = self.save_macros(incoming)
-        return saved, False
+        with self._lock:
+            if not isinstance(raw_macros, list):
+                return self.load_macros(), False
+            incoming = [CustomMacro.from_dict(item) for item in raw_macros if isinstance(item, dict)]
+            if str(mode).lower() == "merge":
+                merged = merge_macro_lists(self.load_macros(), incoming)
+                saved = self.save_macros(merged)
+                return saved, True
+            saved = self.save_macros(incoming)
+            return saved, False
 
     @staticmethod
     def build_sync_payload(macros: Iterable[CustomMacro], mode: str = "replace") -> Dict[str, Any]:

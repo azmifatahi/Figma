@@ -69,8 +69,12 @@ class GestureRecorderOverlayService : Service() {
             val intent = Intent(context, GestureRecorderOverlayService::class.java).apply {
                 action = ACTION_RECORD
             }
-            ContextCompat.startForegroundService(context, intent)
-            return true
+            return try {
+                ContextCompat.startForegroundService(context, intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
 
         fun startPlaybackStopBar(context: Context, macroName: String, progress: String) {
@@ -201,10 +205,14 @@ class GestureRecorderOverlayService : Service() {
             .setSilent(true)
             .addAction(0, overlayCtx.getString(R.string.btn_stop), stopIntent)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Exception) {
+            stopSelf()
         }
     }
 
@@ -315,7 +323,14 @@ class GestureRecorderOverlayService : Service() {
 
         captureView = cView
         captureParams = cParams
-        windowManager.addView(cView, cParams)
+        try {
+            windowManager.addView(cView, cParams)
+        } catch (_: Exception) {
+            captureView = null
+            captureParams = null
+            stopSelf()
+            return
+        }
 
         // Floating control bar positioned near the top (draggable)
         val bar = LinearLayout(overlayCtx).apply {
@@ -342,7 +357,6 @@ class GestureRecorderOverlayService : Service() {
                 tvBarTitle?.text = overlayCtx.getString(R.string.pro_rec_count, recordedSteps.size)
             }
         }
-        (btnUndo.layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(6)
         bar.addView(btnUndo, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -375,7 +389,12 @@ class GestureRecorderOverlayService : Service() {
         attachDrag(title, bar, bParams)
         barView = bar
         barParams = bParams
-        windowManager.addView(bar, bParams)
+        try {
+            windowManager.addView(bar, bParams)
+        } catch (_: Exception) {
+            removeAllOverlays()
+            stopSelf()
+        }
     }
 
     private fun forwardGesturePassThrough(svc: ProAccessibilityService, step: GestureStep) {
@@ -475,7 +494,12 @@ class GestureRecorderOverlayService : Service() {
         attachDrag(title, bar, bParams)
         barView = bar
         barParams = bParams
-        windowManager.addView(bar, bParams)
+        try {
+            windowManager.addView(bar, bParams)
+        } catch (_: Exception) {
+            removeAllOverlays()
+            stopSelf()
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")

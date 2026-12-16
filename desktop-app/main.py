@@ -5,14 +5,75 @@ from __future__ import annotations
 import argparse
 import copy
 import datetime
+import math
 import os
 import socket
 import sys
 import threading
 import time
+import traceback
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    try:
+        num = float(value if value is not None else default)
+        return num if math.isfinite(num) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    try:
+        num = float(value if value is not None else default)
+        return int(num) if math.isfinite(num) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _format_timestamp_ms(ms: int, fmt: str = "%Y-%m-%d %H:%M") -> str:
+    try:
+        # Guard against Windows OSError on negative/tiny or far-future epoch values.
+        secs = max(86_400.0, min(float(ms) / 1000.0, 4_102_444_800.0))
+        return datetime.datetime.fromtimestamp(secs).strftime(fmt)
+    except (OSError, OverflowError, ValueError, TypeError):
+        return "-"
+
+
+def _install_crash_hook(data_dir: Path) -> None:
+    """Append uncaught GUI/thread tracebacks to %APPDATA%\\ZolTool\\crash.log on frozen builds."""
+    log_path = data_dir / "crash.log"
+    orig_sys_hook = sys.excepthook
+    orig_thread_hook = getattr(threading, "excepthook", None)
+
+    def _write_trace(header: str, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        try:
+            data_dir.mkdir(parents=True, exist_ok=True)
+            if log_path.exists() and log_path.stat().st_size > 256 * 1024:
+                log_path.write_text("", encoding="utf-8")
+            stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            text = "".join(traceback.format_exception(exc_type, exc_val, exc_tb))
+            with open(log_path, "a", encoding="utf-8") as fh:
+                fh.write(f"=== [{stamp}] v{APP_VERSION} {header} ===\n{text}\n")
+        except Exception:
+            pass
+
+    def _sys_hook(exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        _write_trace("main-thread", exc_type, exc_val, exc_tb)
+        if orig_sys_hook is not None:
+            orig_sys_hook(exc_type, exc_val, exc_tb)
+
+    def _thread_hook(args: Any) -> None:
+        name = getattr(getattr(args, "thread", None), "name", "worker")
+        _write_trace(f"thread:{name}", args.exc_type, args.exc_value, args.exc_traceback)
+        if orig_thread_hook is not None:
+            orig_thread_hook(args)
+
+    sys.excepthook = _sys_hook
+    if hasattr(threading, "excepthook"):
+        threading.excepthook = _thread_hook
 
 # Ensure sibling modules resolve cleanly regardless of working directory.
 _APP_DIR = Path(__file__).resolve().parent
@@ -1115,6 +1176,7 @@ def run_gui() -> int:
             self._progress_dialog: Optional[UpdateProgressDialog] = None
             self._is_checking_updates = False
             self._is_downloading_update = False
+            self._backup_in_progress = threading.Event()
             self._available_update: Optional[UpdateInfo] = None
             self._pending_update_info: Optional[UpdateInfo] = None
             self._update_cancel_event: Optional[threading.Event] = None
@@ -1759,6 +1821,8 @@ def run_gui() -> int:
                 return
             if not self._is_quitting:
                 self._is_quitting = True
+                if hasattr(self, "_backup_timer") and self._backup_timer is not None:
+                    self._backup_timer.stop()
                 self._automator.stop_macro()
                 self._cleanup_recorders()
                 self._bt_server.stop(timeout=2.0)
@@ -1977,8 +2041,8 @@ def run_gui() -> int:
 
             if mtype == "MOUSE_MOVE":
                 self._automator.move_mouse(
-                    float(msg.get("dx") or 0),
-                    float(msg.get("dy") or 0),
+                    _safe_float(msg.get("dx")),
+                    _safe_float(msg.get("dy")),
                     sensitivity=self._config.mouse_sensitivity,
                 )
                 return
@@ -1997,7 +2061,7 @@ def run_gui() -> int:
                 return
 
             if mtype == "SCROLL":
-                self._automator.scroll(dx=int(msg.get("dx") or 0), dy=int(msg.get("dy") or 0))
+                self._automator.scroll(dx=_safe_int(msg.get("dx")), dy=_safe_int(msg.get("dy")))
                 return
 
             if mtype == "STOP_MACRO":
@@ -2048,6 +2112,12 @@ def run_gui() -> int:
             self._bridge.bt_ui_message.emit(msg)
 
         def _on_bt_ui_message(self, msg: Dict[str, Any]) -> None:
+            try:
+                self._dispatch_bt_ui_message(msg)
+            except Exception as exc:
+                self._append_log(f"Command error: {exc}")
+
+        def _dispatch_bt_ui_message(self, msg: Dict[str, Any]) -> None:
             mtype = str(msg.get("type") or "").strip().upper()
             req_id = msg.get("requestId")
 
@@ -2659,32 +2729,41 @@ def run_gui() -> int:
             return tr(key_map.get(reason, "backup_reason_manual"), self._lang)
 
         def _refresh_backup_status(self) -> None:
-            entries = self._backup_mgr.list_backups()
-            meta = self._backup_mgr.load_meta()
-            if meta.last_backup_at_ms > 0:
-                dt = datetime.datetime.fromtimestamp(meta.last_backup_at_ms / 1000.0).strftime("%Y-%m-%d %H:%M")
-                reason = self._backup_reason_label(meta.last_backup_reason)
-                self.lbl_backup_status.setText(
-                    tr("backup_status_last", self._lang, date=dt, reason=reason, count=len(entries), max=MAX_BACKUPS)
-                )
-            elif entries:
-                newest = entries[0]
-                dt = datetime.datetime.fromtimestamp(newest.created_at_ms / 1000.0).strftime("%Y-%m-%d %H:%M")
-                reason = self._backup_reason_label(newest.reason)
-                self.lbl_backup_status.setText(
-                    tr("backup_status_last", self._lang, date=dt, reason=reason, count=len(entries), max=MAX_BACKUPS)
-                )
-            else:
+            try:
+                entries = self._backup_mgr.list_backups()
+                meta = self._backup_mgr.load_meta()
+                if meta.last_backup_at_ms > 0:
+                    dt = _format_timestamp_ms(meta.last_backup_at_ms)
+                    reason = self._backup_reason_label(meta.last_backup_reason)
+                    self.lbl_backup_status.setText(
+                        tr("backup_status_last", self._lang, date=dt, reason=reason, count=len(entries), max=MAX_BACKUPS)
+                    )
+                elif entries:
+                    newest = entries[0]
+                    dt = _format_timestamp_ms(newest.created_at_ms)
+                    reason = self._backup_reason_label(newest.reason)
+                    self.lbl_backup_status.setText(
+                        tr("backup_status_last", self._lang, date=dt, reason=reason, count=len(entries), max=MAX_BACKUPS)
+                    )
+                else:
+                    self.lbl_backup_status.setText(tr("backup_status_none", self._lang))
+            except Exception:
                 self.lbl_backup_status.setText(tr("backup_status_none", self._lang))
 
         def _trigger_auto_backup_check(self) -> None:
+            if self._is_quitting or self._backup_in_progress.is_set():
+                return
+            self._backup_in_progress.set()
+
             def _worker() -> None:
                 try:
                     created = self._backup_mgr.run_auto_backup_if_due()
-                    if created is not None:
+                    if created is not None and not self._is_quitting:
                         self._bridge.backup_auto_done.emit(created.name)
                 except Exception:
                     pass
+                finally:
+                    self._backup_in_progress.clear()
 
             threading.Thread(target=_worker, daemon=True, name="zoltool-auto-backup").start()
 
@@ -2693,6 +2772,8 @@ def run_gui() -> int:
             self._append_log(tr("toast_backup_auto", self._lang, name=filename))
 
         def _backup_now(self) -> None:
+            if self._is_quitting:
+                return
             try:
                 created = self._backup_mgr.create_backup(reason=REASON_MANUAL)
                 self._refresh_backup_status()
@@ -2758,7 +2839,7 @@ def run_gui() -> int:
             lst = QListWidget()
             entries = self._backup_mgr.list_backups()
             for entry in entries:
-                dt = datetime.datetime.fromtimestamp(entry.created_at_ms / 1000.0).strftime("%Y-%m-%d %H:%M:%S")
+                dt = _format_timestamp_ms(entry.created_at_ms, "%Y-%m-%d %H:%M:%S")
                 kb = max(1, (entry.size_bytes + 512) // 1024)
                 label = f"{entry.name}  —  {dt}  •  {self._backup_reason_label(entry.reason)}  •  {kb} KB"
                 item = QListWidgetItem(label)
@@ -3120,6 +3201,7 @@ def run_gui() -> int:
     app.setQuitOnLastWindowClosed(False)
 
     window = MainWindow(app)
+    _install_crash_hook(window._storage.data_dir)
     window.show()
     return app.exec()
 

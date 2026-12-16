@@ -79,17 +79,27 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         fun start(context: Context) {
             val intent = Intent(context, FloatingOverlayService::class.java).setAction(ACTION_START)
-            ContextCompat.startForegroundService(context, intent)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (_: Exception) {
+                // Ignore background FGS start restriction on API 31+.
+            }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, FloatingOverlayService::class.java))
+            try {
+                context.stopService(Intent(context, FloatingOverlayService::class.java))
+            } catch (_: Exception) {
+            }
         }
 
         fun refreshIfRunning(context: Context) {
             if (!isRunning) return
             val intent = Intent(context, FloatingOverlayService::class.java).setAction(ACTION_REFRESH_UI)
-            context.startService(intent)
+            try {
+                context.startService(intent)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -167,7 +177,12 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         layoutParams = createLayoutParams()
 
         createNotificationChannel()
-        startInForeground()
+        try {
+            startInForeground()
+        } catch (_: Exception) {
+            stopSelf()
+            return
+        }
 
         BluetoothBridgeClient.addListener(this)
         MacroStorage.addListener(macroStorageListener)
@@ -436,7 +451,13 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         rootView = view
         clampPositionToScreen()
-        windowManager.addView(view, layoutParams)
+        try {
+            windowManager.addView(view, layoutParams)
+        } catch (_: Exception) {
+            rootView = null
+            stopSelf()
+            return
+        }
 
         layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
         applyExpandedState()
