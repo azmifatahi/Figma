@@ -228,13 +228,23 @@ jobs:
         shell: pwsh
         run: |
           @'
-          import comtypes, comtypes.client, pathlib
-          comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
-          mod = comtypes.client.GetModule("UIAutomationCore.dll")
-          from comtypes.gen import UIAutomationClient
-          assert hasattr(UIAutomationClient, "IUIAutomation"), "IUIAutomation missing"
-          gen_dir = pathlib.Path(UIAutomationClient.__file__).resolve().parent
-          print(f"Pre-generated UIAutomationClient in {gen_dir} ({mod.__name__})")
+          import os, pathlib, sys
+          sys.coinit_flags = 0
+          try:
+              import comtypes, comtypes.client
+              try:
+                  comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+              except OSError:
+                  pass
+              mod = comtypes.client.GetModule("UIAutomationCore.dll")
+              from comtypes.gen import UIAutomationClient
+              assert hasattr(UIAutomationClient, "IUIAutomation"), "IUIAutomation missing"
+              gen_dir = pathlib.Path(UIAutomationClient.__file__).resolve().parent
+              files = sorted(p.name for p in gen_dir.glob("*.py"))
+              print(f"::notice::Pre-generated UIAutomationClient in {gen_dir} ({mod.__name__}): {files}")
+          except Exception as exc:
+              print(f"::error::Pre-generate UIAutomationClient failed: {type(exc).__name__}: {exc}")
+              raise
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -276,9 +286,11 @@ jobs:
             $soutput = ""
           }
           if ($sproc.ExitCode -ne 0) {
+            Write-Host "::error::Scanner self-test failed (exit $($sproc.ExitCode)): $soutput"
             Write-Error "ZolTool-Desktop.exe --self-test-scanner exited with code $($sproc.ExitCode). Output: $soutput"
             exit $sproc.ExitCode
           }
+          Write-Host "::notice::Frozen scanner self-test: $soutput"
           Get-Item $exePath | Select-Object Name, Length
 
       - name: Live-test apply_update.bat PID wait, swap & rollback (Windows)

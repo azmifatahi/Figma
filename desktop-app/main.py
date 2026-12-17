@@ -4328,6 +4328,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             from qr_pairing import build_pairing_payload, generate_qr_matrix  # noqa: F401
             from screen_scanner import extract_screen_phone_candidates  # noqa: F401
             if sys.platform == "win32":
+                if not hasattr(sys, "coinit_flags"):
+                    setattr(sys, "coinit_flags", 0)
                 import comtypes  # type: ignore  # noqa: F401
                 import comtypes.client  # type: ignore  # noqa: F401
                 import winrt.windows.globalization  # type: ignore  # noqa: F401

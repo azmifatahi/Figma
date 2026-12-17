@@ -963,6 +963,15 @@ def _get_uia_client() -> Tuple[Any, Any, str]:
     if cached is not None and cached[1] is not None:
         return cached
     try:
+        # Ensure comtypes initializes this dedicated worker thread in MTA mode (0x0) rather
+        # than STA (0x2); the main Qt GUI thread initializes its own STA before warmup runs.
+        if not hasattr(sys, "coinit_flags"):
+            try:
+                ctypes.OleDLL("ole32").CoInitializeEx(None, 0)
+            except OSError:
+                pass
+            setattr(sys, "coinit_flags", 0)
+
         import comtypes  # type: ignore
         import comtypes.client  # type: ignore
 
