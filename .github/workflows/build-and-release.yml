@@ -195,11 +195,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r desktop-app/requirements.txt pytest "pyinstaller>=6.6.0,<7.0.0"
 
-      - name: Stamp desktop version & run unit tests
+      - name: Run desktop unit tests & stamp version
         shell: pwsh
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
+          python -m pytest desktop-app/tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           @'
           import os, pathlib, re
           p = pathlib.Path("desktop-app/updater.py")
@@ -216,7 +218,7 @@ jobs:
           p.write_text(updated, encoding="utf-8")
           print(f"Stamped APP_VERSION = {ver}")
           '@ | python -
-          python -m pytest desktop-app/tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify native Windows Bluetooth AF_BLUETOOTH support
         run: |
