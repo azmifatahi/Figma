@@ -661,6 +661,7 @@ class BluetoothSession:
             info = self._desktop_info_provider() or {}
             ack = {
                 "type": "AUTH_OK",
+                "deviceId": str(info.get("deviceId") or "").strip(),
                 "desktopName": info.get("desktopName", socket.gethostname()),
                 "version": info.get("version", "2.0.0"),
                 "screenWidth": info.get("screenWidth", 1920),

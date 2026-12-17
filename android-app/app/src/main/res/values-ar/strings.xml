@@ -56,6 +56,7 @@
     <string name="err_not_connected">اتصل ببرنامج ZolTool Desktop أولاً</string>
     <string name="toast_macros_synced">جارٍ مزامنة الماكرو مع اللابتوب…</string>
     <string name="toast_macros_synced_count">تمت مزامنة %1$d ماكرو</string>
+    <string name="toast_macros_syncing_wait">انتظر حتى يكتمل تحميل ماكروهات اللابتوب…</string>
     <string name="toast_phone_copied">تم النسخ: %1$s</string>
 
     <!-- Floating Overlay -->
@@ -93,8 +94,13 @@
     <!-- Macros List -->
     <string name="section_macros">الأزرار المخصصة والماكرو</string>
     <string name="btn_add_macro">إضافة ماكرو</string>
-    <string name="macros_empty_title">لا توجد ماكرو مخصصة بعد</string>
-    <string name="macros_empty_desc">أنشئ أو سجّل ماكرو نقرات بمؤقت زمني على اللابتوب أو الهاتف. تتم مزامنة الماكرو تلقائياً مع اللوحة العائمة.</string>
+    <string name="macros_empty_title">لا توجد ماكروهات على هذا اللابتوب بعد</string>
+    <string name="macros_empty_desc">أنشئ أو سجّل ماكرو على هذا اللابتوب أو من هنا أثناء الاتصال. تبقى الماكروهات مرتبطة بهذا اللابتوب فقط.</string>
+    <string name="macros_empty_disconnected_title">اتصل بلابتوب أولاً</string>
+    <string name="macros_empty_disconnected_desc">تُحفظ الماكروهات بشكل مستقل لكل لابتوب وتُعرض أثناء الاتصال فقط. اتصل بلابتوب لإظهار أو تشغيل ماكروهاته.</string>
+    <string name="macros_syncing_title">جارٍ تحميل ماكروهات اللابتوب…</string>
+    <string name="macros_syncing_desc">يتم جلب أحدث قائمة ماكرو من اللابتوب المتصل.</string>
+    <string name="err_macro_device_changed">تغيّر اللابتوب المتصل أو انقطع الاتصال. أعد فتح المحرر وحاول مرة أخرى.</string>
     <string name="macro_subtitle_single">إجراء واحد</string>
     <string name="macro_subtitle_steps">%1$d خطوات • %2$s</string>
     <string name="label_show_overlay">العائمة</string>
@@ -245,6 +251,7 @@
     <string name="toast_backup_created">تم حفظ النسخة الاحتياطية: %1$s</string>
     <string name="toast_backup_exported">تم تصدير ملف JSON بنجاح.</string>
     <string name="toast_backup_imported">اكتمل الاستيراد. نسخة الأمان: %1$s</string>
+    <string name="toast_backup_imported_no_laptop">تم استيراد بيانات الهاتف (نسخة الأمان: %1$s). اتصل بلابتوب لاستعادة ماكروهات اللابتوب.</string>
     <string name="err_backup_failed">فشل النسخ الاحتياطي: %1$s</string>
     <string name="err_backup_invalid">ملف النسخة الاحتياطية غير صالح:\n%1$s</string>
 

@@ -71,6 +71,8 @@ object SmartBackupManager {
         val safetyBackupName: String,
         val preview: SmartBackupCore.BackupPreview,
         val settingsApplied: Boolean,
+        val desktopMacrosApplied: Boolean = false,
+        val desktopMacrosSkippedDisconnected: Boolean = false,
     )
 
     fun displayFolderPath(): String = "Documents/ZolTool/Backups/"
@@ -505,12 +507,23 @@ object SmartBackupManager {
             updateMeta = false,
         )
 
-        // 1. Desktop/remote macros (shared via Bluetooth)
+        // 1. Desktop/remote macros (scoped strictly to the currently connected & synced laptop)
         val incomingDesktop = data.optJSONArray("desktopMacros")?.let { MacroStorage.fromJsonArray(it) } ?: emptyList()
-        if (mode == ImportMode.MERGE) {
-            MacroStorage.saveMacros(appCtx, MacroStorage.mergeMacros(MacroStorage.loadMacros(appCtx), incomingDesktop))
+        val hasSyncedLaptop = BluetoothBridgeClient.activeSyncedDeviceId() != null
+        val desktopMacrosApplied: Boolean
+        val desktopMacrosSkippedDisconnected: Boolean
+        if (hasSyncedLaptop) {
+            if (mode == ImportMode.MERGE) {
+                MacroStorage.saveMacros(appCtx, MacroStorage.mergeMacros(MacroStorage.loadMacros(appCtx), incomingDesktop))
+            } else {
+                MacroStorage.saveMacros(appCtx, incomingDesktop)
+            }
+            desktopMacrosApplied = true
+            desktopMacrosSkippedDisconnected = false
         } else {
-            MacroStorage.saveMacros(appCtx, incomingDesktop)
+            // Never persist desktop macros on a disconnected phone where they could bleed into another laptop.
+            desktopMacrosApplied = false
+            desktopMacrosSkippedDisconnected = incomingDesktop.isNotEmpty()
         }
 
         // 2. Phone local gesture macros (Pro)
@@ -595,6 +608,8 @@ object SmartBackupManager {
             safetyBackupName = safety.name,
             preview = preview,
             settingsApplied = appliedSettings,
+            desktopMacrosApplied = desktopMacrosApplied,
+            desktopMacrosSkippedDisconnected = desktopMacrosSkippedDisconnected,
         )
     }
 

@@ -55,6 +55,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
     private val steps = mutableListOf<MacroStep>()
 
     private var editingMacroId: String? = null
+    private var targetDeviceId: String? = null
     private var selectedColorHex: String = MACRO_COLOR_PALETTE.first()
     private var currentMode: ButtonMode = ButtonMode.SINGLE
 
@@ -70,6 +71,18 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeAndLocaleHelper.applyNightMode(ThemeAndLocaleHelper.getSavedTheme(this))
         super.onCreate(savedInstanceState)
+        val activeDeviceId = BluetoothBridgeClient.activeSyncedDeviceId()
+        if (activeDeviceId == null) {
+            val msgRes = if (BluetoothBridgeClient.lastStatus.isConnected) {
+                R.string.toast_macros_syncing_wait
+            } else {
+                R.string.err_not_connected
+            }
+            Toast.makeText(this, msgRes, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        targetDeviceId = activeDeviceId
         setContentView(R.layout.activity_macro_editor)
         ThemeAndLocaleHelper.syncSystemBars(this)
 
@@ -157,6 +170,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
                 .setTitle(R.string.delete_macro_title)
                 .setMessage(getString(R.string.delete_macro_msg, label))
                 .setPositiveButton(R.string.btn_delete) { _, _ ->
+                    if (!ensureSameConnectedLaptop()) return@setPositiveButton
                     val updated = MacroStorage.deleteMacro(this, id)
                     BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                     setResult(RESULT_OK)
@@ -203,6 +217,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
         }
 
         findViewById<View>(R.id.btnSaveMacro).setOnClickListener {
+            if (!ensureSameConnectedLaptop()) return@setOnClickListener
             val macro = buildMacroOrWarn(requireName = true) ?: return@setOnClickListener
             val all = MacroStorage.upsertMacro(this, macro)
             BluetoothBridgeClient.sendSyncMacros(all, mode = "replace")
@@ -210,6 +225,19 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
             setResult(RESULT_OK)
             finish()
         }
+    }
+
+    private fun ensureSameConnectedLaptop(): Boolean {
+        val current = BluetoothBridgeClient.activeSyncedDeviceId()
+        if (!BluetoothBridgeClient.lastStatus.isConnected) {
+            Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (current == null || current != targetDeviceId) {
+            Toast.makeText(this, R.string.err_macro_device_changed, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return true
     }
 
     override fun onStart() {

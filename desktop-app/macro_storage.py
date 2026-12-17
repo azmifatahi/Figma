@@ -18,6 +18,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 APP_DIR_NAME = "ZolTool"
 PIN_REGEX = re.compile(r"^\d{4,6}$")
+DEVICE_ID_REGEX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$")
 HEX_COLOR_REGEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 MACRO_COLOR_PALETTE: Tuple[str, ...] = (
@@ -79,6 +80,15 @@ def now_ms() -> int:
 
 def is_valid_pin(pin: str) -> bool:
     return bool(PIN_REGEX.fullmatch(str(pin or "").strip()))
+
+
+def generate_device_id() -> str:
+    return str(uuid.uuid4())
+
+
+def normalize_device_id(value: Any) -> str:
+    cleaned = str(value or "").strip()
+    return cleaned if DEVICE_ID_REGEX.fullmatch(cleaned) else ""
 
 
 def generate_pin(length: int = 4) -> str:
@@ -242,6 +252,7 @@ class CustomMacro:
 
 @dataclass
 class DesktopConfig:
+    device_id: str = field(default_factory=generate_device_id)
     pin: str = field(default_factory=lambda: generate_pin(4))
     language: str = "en"
     theme: str = "dark"
@@ -256,6 +267,7 @@ class DesktopConfig:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "deviceId": normalize_device_id(self.device_id) or generate_device_id(),
             "pin": self.pin if is_valid_pin(self.pin) else generate_pin(4),
             "language": "ar" if str(self.language).lower().startswith("ar") else "en",
             "theme": "light" if str(self.theme).lower() == "light" else "dark",
@@ -271,12 +283,15 @@ class DesktopConfig:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "DesktopConfig":
+        raw_device_id = data.get("deviceId", data.get("device_id", ""))
+        device_id = normalize_device_id(raw_device_id) or generate_device_id()
         raw_pin = str(data.get("pin") or "").strip()
         pin = raw_pin if is_valid_pin(raw_pin) else generate_pin(4)
         bt_mode = str(data.get("bluetoothMode", data.get("bluetooth_mode", "auto")) or "auto").lower()
         if bt_mode not in ("auto", "rfcomm", "com"):
             bt_mode = "auto"
         return cls(
+            device_id=device_id,
             pin=pin,
             language="ar" if str(data.get("language", "en")).lower().startswith("ar") else "en",
             theme="light" if str(data.get("theme", "dark")).lower() == "light" else "dark",
@@ -396,8 +411,12 @@ class MacroStorage:
                 if not isinstance(raw, dict):
                     raise ValueError("config.json must contain a JSON object")
                 cfg = DesktopConfig.from_dict(raw)
-                if not is_valid_pin(str(raw.get("pin", ""))):
-                    self.save_config(cfg)
+                raw_device_id = raw.get("deviceId", raw.get("device_id", ""))
+                if not is_valid_pin(str(raw.get("pin", ""))) or not normalize_device_id(raw_device_id):
+                    try:
+                        self.save_config(cfg)
+                    except OSError:
+                        pass
                 return cfg
             except (ValueError, TypeError):
                 self._quarantine_corrupt_file(self.config_path)
@@ -503,11 +522,49 @@ class MacroStorage:
             saved = self.save_macros(incoming)
             return saved, False
 
+    def resolve_phone_sync(
+        self,
+        raw_macros: Any,
+        *,
+        mode: str,
+        expected_device_id: str,
+        incoming_device_id: str = "",
+    ) -> Tuple[List[CustomMacro], bool, bool]:
+        """Enforce laptop-authoritative macro sync for incoming phone SYNC_MACROS frames.
+
+        Returns ``(macros, accepted, should_push_authoritative)``. Only explicit
+        ``replace`` updates stamped with this laptop's exact ``deviceId`` (edits made
+        by the user during the active session) are persisted. Legacy ``merge`` requests
+        and missing/mismatched ``deviceId`` payloads are ignored without mutating
+        ``macros.json`` so deleted or other-laptop macros can never be resurrected.
+        """
+        with self._lock:
+            expected = normalize_device_id(expected_device_id)
+            incoming_id = normalize_device_id(incoming_device_id)
+            norm_mode = str(mode or "").strip().lower()
+            if not expected or not incoming_id or incoming_id != expected:
+                return self.load_macros(), False, True
+            if norm_mode != "replace":
+                return self.load_macros(), False, True
+            if not isinstance(raw_macros, list):
+                return self.load_macros(), False, True
+            incoming = [CustomMacro.from_dict(item) for item in raw_macros if isinstance(item, dict)]
+            saved = self.save_macros(incoming)
+            return saved, True, False
+
     @staticmethod
-    def build_sync_payload(macros: Iterable[CustomMacro], mode: str = "replace") -> Dict[str, Any]:
-        return {
+    def build_sync_payload(
+        macros: Iterable[CustomMacro],
+        mode: str = "replace",
+        device_id: str = "",
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {
             "type": "SYNC_MACROS",
             "mode": "merge" if mode == "merge" else "replace",
             "macros": [m.to_dict() for m in macros],
             "updatedAt": now_ms(),
         }
+        clean_id = normalize_device_id(device_id)
+        if clean_id:
+            payload["deviceId"] = clean_id
+        return payload

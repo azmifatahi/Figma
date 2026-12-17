@@ -399,6 +399,7 @@ class BackupManager:
                 raw_cfg = json.loads(self.storage.config_path.read_text(encoding="utf-8"))
                 if isinstance(raw_cfg, dict):
                     cfg_dict = DesktopConfig.from_dict(raw_cfg).to_dict()
+                    cfg_dict.pop("deviceId", None)
             except (OSError, ValueError, TypeError):
                 cfg_dict = {}
 
@@ -642,13 +643,15 @@ class BackupManager:
             if normalized_mode == "merge":
                 merged_dict = current_cfg.to_dict()
                 for k, v in incoming_desktop_cfg.items():
-                    if k == "pin":
-                        continue  # Never silently overwrite active pairing PIN during merge.
+                    if k in ("pin", "deviceId", "device_id"):
+                        continue  # Never silently overwrite active pairing PIN or machine-local deviceId.
                     if v is not None:
                         merged_dict[k] = v
                 resulting_cfg = DesktopConfig.from_dict(merged_dict)
             else:
                 merged_dict = copy.deepcopy(incoming_desktop_cfg)
+                merged_dict.pop("device_id", None)
+                merged_dict["deviceId"] = current_cfg.device_id
                 if not str(merged_dict.get("pin") or "").strip():
                     merged_dict["pin"] = current_cfg.pin
                 resulting_cfg = DesktopConfig.from_dict(merged_dict)

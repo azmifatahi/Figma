@@ -240,3 +240,36 @@ def test_compute_data_hash_ignores_volatile_schedule_runtime_fields():
     d1 = {"desktopMacros": [], "scheduledTasks": [{"id": "1", "messageText": "Hi", "status": "UPCOMING", "lastRunAtMs": 0}]}
     d2 = {"desktopMacros": [], "scheduledTasks": [{"id": "1", "messageText": "Hi", "status": "COMPLETED", "lastRunAtMs": 999}]}
     assert compute_data_hash(d1) == compute_data_hash(d2)
+
+
+def test_backup_export_omits_and_import_preserves_machine_device_id(tmp_path: Path):
+    storage_a = MacroStorage(tmp_path / "a_data")
+    storage_a.save_config(DesktopConfig(pin="1111", language="ar"))
+    id_a = storage_a.load_config().device_id
+    mgr_a = BackupManager(storage_a, backup_dir=tmp_path / "a_bk")
+    exported = tmp_path / "from_a.json"
+    mgr_a.export_to_file(exported, timestamp_ms=BASE_TS)
+
+    raw_exported = json.loads(exported.read_text(encoding="utf-8"))
+    assert "deviceId" not in raw_exported["data"]["settings"]["desktop"]
+
+    # Even if a backup JSON explicitly injects a foreign deviceId, importing onto Laptop B preserves B's device_id.
+    raw_exported["data"]["settings"]["desktop"]["deviceId"] = id_a
+    raw_exported["data"]["settings"]["desktop"]["device_id"] = id_a
+    from backup_manager import compute_checksum
+    raw_exported["checksumSha256"] = compute_checksum(raw_exported["data"])
+    forged_path = tmp_path / "forged.json"
+    forged_path.write_text(json.dumps(raw_exported), encoding="utf-8")
+
+    storage_b = MacroStorage(tmp_path / "b_data")
+    storage_b.save_config(DesktopConfig(pin="2222", language="en"))
+    id_b = storage_b.load_config().device_id
+    assert id_b != id_a
+    mgr_b = BackupManager(storage_b, backup_dir=tmp_path / "b_bk")
+
+    mgr_b.import_from_file(forged_path, mode="merge", apply_settings=True, timestamp_ms=BASE_TS + 1000)
+    assert storage_b.load_config().device_id == id_b
+    assert storage_b.load_config().pin == "2222"
+
+    mgr_b.import_from_file(forged_path, mode="replace", apply_settings=True, timestamp_ms=BASE_TS + 2000)
+    assert storage_b.load_config().device_id == id_b

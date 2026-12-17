@@ -539,19 +539,21 @@
                     android:padding="22dp">
 
                     <TextView
+                        android:id="@+id/tvMacrosEmptyTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/macros_empty_title"
+                        android:text="@string/macros_empty_disconnected_title"
                         android:textColor="@color/text_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvMacrosEmptyDesc"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:gravity="center"
-                        android:text="@string/macros_empty_desc"
+                        android:text="@string/macros_empty_disconnected_desc"
                         android:textColor="@color/text_muted"
                         android:textSize="12.5sp" />
                 </LinearLayout>
