@@ -100,6 +100,7 @@ object BluetoothBridgeClient {
             source: String,
         ) {}
         fun onMacrosSyncedFromDesktop(count: Int) {}
+        fun onAutoWrapStateChanged(enabled: Boolean, state: String, dryRun: Boolean) {}
         fun onCommandResult(command: String, ok: Boolean, message: String?) {}
         fun onError(code: String, message: String) {}
     }
@@ -182,6 +183,32 @@ object BluetoothBridgeClient {
     @Volatile
     var lastMacroStatus: MacroExecutionStatus? = null
         private set
+
+    @Volatile
+    var lastAutoWrapEnabled: Boolean = false
+        private set
+
+    @Volatile
+    var lastAutoWrapState: String = "DISABLED"
+        private set
+
+    @Volatile
+    var lastAutoWrapDryRun: Boolean = false
+        private set
+
+    private fun publishAutoWrapState(enabled: Boolean, state: String, dryRun: Boolean) {
+        val changed = lastAutoWrapEnabled != enabled || lastAutoWrapState != state || lastAutoWrapDryRun != dryRun
+        lastAutoWrapEnabled = enabled
+        lastAutoWrapState = state
+        lastAutoWrapDryRun = dryRun
+        if (changed) {
+            mainHandler.post { listeners.forEach { it.onAutoWrapStateChanged(enabled, state, dryRun) } }
+        }
+    }
+
+    private fun resetAutoWrapState() {
+        publishAutoWrapState(enabled = false, state = "DISABLED", dryRun = false)
+    }
 
     fun isValidPin(pin: String): Boolean = PIN_REGEX.matches(pin.trim())
     fun isValidMac(mac: String): Boolean = MAC_REGEX.matches(mac.trim())
@@ -308,6 +335,7 @@ object BluetoothBridgeClient {
         connectionJob = null
         closeActiveSocket()
         clearSessionMacros()
+        resetAutoWrapState()
         if (!keepIntent) {
             lastMacroStatus = null
             updateStatus(StatusSnapshot())
@@ -501,6 +529,7 @@ object BluetoothBridgeClient {
                     if (sessionGeneration.get() == generation) {
                         closeActiveSocket()
                         clearSessionMacros()
+                        resetAutoWrapState()
                     }
                 }
 
@@ -523,6 +552,7 @@ object BluetoothBridgeClient {
                 lastStatus.state != ConnectionState.ERROR
             ) {
                 clearSessionMacros()
+                resetAutoWrapState()
                 lastMacroStatus = null
                 updateStatus(StatusSnapshot())
             }
@@ -547,6 +577,11 @@ object BluetoothBridgeClient {
                 ).ifBlank { "mac:${currentAddress.uppercase(Locale.US)}" }
                 // Reset to an empty session bound exclusively to this laptop before publishing CONNECTED.
                 MacroStorage.beginSession(appContext, desktopDeviceId)
+                publishAutoWrapState(
+                    enabled = msg.optBoolean("autoWrapEnabled", false),
+                    state = msg.optString("autoWrapState", "DISABLED").ifBlank { "DISABLED" },
+                    dryRun = msg.optBoolean("autoWrapDryRun", false),
+                )
                 updateStatus(
                     StatusSnapshot(
                         state = ConnectionState.CONNECTED,
@@ -564,6 +599,7 @@ object BluetoothBridgeClient {
                 val reason = msg.optString("code", "INVALID_PIN").ifBlank { "INVALID_PIN" }
                 shouldReconnect = false
                 clearSessionMacros()
+                resetAutoWrapState()
                 updateStatus(
                     StatusSnapshot(
                         state = ConnectionState.AUTH_ERROR,
@@ -586,6 +622,14 @@ object BluetoothBridgeClient {
 
             "GET_MACROS" -> {
                 // Connected laptop is authoritative; never push phone-side cache back to overwrite it.
+            }
+
+            "AUTO_WRAP_STATE" -> {
+                publishAutoWrapState(
+                    enabled = msg.optBoolean("enabled", false),
+                    state = msg.optString("state", "DISABLED").ifBlank { "DISABLED" },
+                    dryRun = msg.optBoolean("dryRun", false),
+                )
             }
 
             "COORDINATE_PICKED" -> {
@@ -785,6 +829,20 @@ object BluetoothBridgeClient {
 
     fun sendTypeText(text: String): Boolean = send(
         JSONObject().put("type", "TYPE_TEXT").put("requestId", newRequestId()).put("text", text),
+    )
+
+    fun sendSetAutoWrap(enabled: Boolean): Boolean = send(
+        JSONObject()
+            .put("type", "SET_AUTO_WRAP")
+            .put("requestId", newRequestId())
+            .put("enabled", enabled),
+    )
+
+    fun sendRunWrapUp(mode: String = "silent"): Boolean = send(
+        JSONObject()
+            .put("type", "RUN_WRAP_UP")
+            .put("requestId", newRequestId())
+            .put("mode", mode),
     )
 
     fun sendHotkey(keys: List<String>): Boolean = send(

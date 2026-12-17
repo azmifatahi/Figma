@@ -50,6 +50,7 @@ a = Analysis(
         "segno",
         "segno.encoder",
         "screen_scanner",
+        "genesys_watcher",
     ] + sorted(set(extra_hiddenimports)),
     hookspath=[],
     hooksconfig={},

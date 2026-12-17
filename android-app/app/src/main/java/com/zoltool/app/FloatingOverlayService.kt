@@ -33,6 +33,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.ImageButton
@@ -120,6 +121,12 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var viewOverlayStatusDot: View? = null
     private var scrollCustomButtons: View? = null
     private var containerCustomButtons: LinearLayout? = null
+    private var layoutTabMain: View? = null
+    private var layoutTabMacros: View? = null
+    private var tabOverlayMain: TextView? = null
+    private var tabOverlayMacros: TextView? = null
+    private var tvMacrosEmpty: TextView? = null
+    private var btnCoreAutoWrap: TextView? = null
     private var layoutPhoneCandidates: View? = null
     private var containerPhoneCandidates: LinearLayout? = null
     private var layoutMacroProgress: View? = null
@@ -133,6 +140,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
     private var isMinimized: Boolean = false
     private var isTouchpadVisible: Boolean = true
+    private var activeTabMacros: Boolean = false
+    private var pendingAutoWrapFeedback: Boolean = false
 
     // Touchpad pacing & sub-pixel accumulation state (~100 Hz, paired with BT writer coalescing)
     private var pendingMoveX = 0f
@@ -384,6 +393,13 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         viewOverlayStatusDot = view.findViewById(R.id.viewOverlayStatusDot)
         scrollCustomButtons = view.findViewById(R.id.scrollCustomButtons)
         containerCustomButtons = view.findViewById(R.id.containerCustomButtons)
+        layoutTabMain = view.findViewById(R.id.layoutTabMain)
+        layoutTabMacros = view.findViewById(R.id.layoutTabMacros)
+        tabOverlayMain = view.findViewById(R.id.tabOverlayMain)
+        tabOverlayMacros = view.findViewById(R.id.tabOverlayMacros)
+        tvMacrosEmpty = view.findViewById(R.id.tvMacrosEmpty)
+        btnCoreAutoWrap = view.findViewById(R.id.btnCoreAutoWrap)
+        val btnCoreSilentCall = view.findViewById<View>(R.id.btnCoreSilentCall)
         layoutPhoneCandidates = view.findViewById(R.id.layoutPhoneCandidates)
         containerPhoneCandidates = view.findViewById(R.id.containerPhoneCandidates)
         val btnDismissPhoneCandidates = view.findViewById<View>(R.id.btnDismissPhoneCandidates)
@@ -455,8 +471,32 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
         updateTouchpadToggleVisual()
 
+        tabOverlayMain?.setOnClickListener {
+            if (activeTabMacros) {
+                it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                activeTabMacros = false
+                applyActiveTab()
+            }
+        }
+        tabOverlayMacros?.setOnClickListener {
+            if (!activeTabMacros) {
+                it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                activeTabMacros = true
+                applyActiveTab()
+            }
+        }
+
         btnToggleTouchpad.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (activeTabMacros) {
+                activeTabMacros = false
+                isTouchpadVisible = true
+                ZolToolPrefs.setOverlayTouchpadVisible(this, true)
+                layoutTouchpadContainer?.visibility = View.VISIBLE
+                applyActiveTab()
+                updateTouchpadToggleVisual()
+                return@setOnClickListener
+            }
             isTouchpadVisible = !isTouchpadVisible
             ZolToolPrefs.setOverlayTouchpadVisible(this, isTouchpadVisible)
             layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
@@ -496,6 +536,28 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("alt", "tab")) }
         }
+        btnCoreAutoWrap?.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            val targetEnabled = !BluetoothBridgeClient.lastAutoWrapEnabled
+            sendOrWarn {
+                val ok = BluetoothBridgeClient.sendSetAutoWrap(targetEnabled)
+                if (ok) {
+                    pendingAutoWrapFeedback = true
+                    renderAutoWrapState(targetEnabled)
+                }
+                ok
+            }
+        }
+        btnCoreSilentCall.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            sendOrWarn {
+                val ok = BluetoothBridgeClient.sendRunWrapUp("silent")
+                if (ok) {
+                    showFeedback(overlayContext.getString(R.string.overlay_silent_call_running))
+                }
+                ok
+            }
+        }
         btnStopMacro.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             BluetoothBridgeClient.sendStopMacro()
@@ -522,10 +584,54 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
 
         layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
+        applyActiveTab(reclamp = false)
         applyExpandedState()
         renderConnectionStatus(BluetoothBridgeClient.lastStatus)
+        renderAutoWrapState(BluetoothBridgeClient.lastAutoWrapEnabled)
         populateCustomButtons()
         renderMacroStatus(BluetoothBridgeClient.lastMacroStatus)
+    }
+
+    private fun applyActiveTab(reclamp: Boolean = true) {
+        layoutTabMain?.visibility = if (activeTabMacros) View.GONE else View.VISIBLE
+        layoutTabMacros?.visibility = if (activeTabMacros) View.VISIBLE else View.GONE
+
+        val onAccent = ContextCompat.getColor(overlayContext, R.color.overlay_btn_on_accent)
+        val muted = ContextCompat.getColor(overlayContext, R.color.overlay_text_muted)
+
+        tabOverlayMain?.apply {
+            if (!activeTabMacros) {
+                setBackgroundResource(R.drawable.bg_overlay_tab_active)
+                setTextColor(onAccent)
+            } else {
+                setBackgroundColor(Color.TRANSPARENT)
+                setTextColor(muted)
+            }
+        }
+        tabOverlayMacros?.apply {
+            if (activeTabMacros) {
+                setBackgroundResource(R.drawable.bg_overlay_tab_active)
+                setTextColor(onAccent)
+            } else {
+                setBackgroundColor(Color.TRANSPARENT)
+                setTextColor(muted)
+            }
+        }
+        if (reclamp) {
+            clampAndUpdatePosition()
+            rootView?.post { clampAndUpdatePosition() }
+        }
+    }
+
+    private fun renderAutoWrapState(enabled: Boolean) {
+        val btn = btnCoreAutoWrap ?: return
+        val active = enabled && BluetoothBridgeClient.lastStatus.isConnected
+        btn.setBackgroundResource(
+            if (active) R.drawable.bg_overlay_btn_wrap_on else R.drawable.bg_overlay_btn_wrap_off,
+        )
+        btn.text = overlayContext.getString(
+            if (active) R.string.overlay_auto_wrap_on else R.string.overlay_auto_wrap_off,
+        )
     }
 
     private fun applyExpandedState(restorePosition: Boolean = false) {
@@ -586,57 +692,97 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private fun populateCustomButtons() {
         val container = containerCustomButtons ?: return
         val scroller = scrollCustomButtons ?: return
+        val emptyView = tvMacrosEmpty
         container.removeAllViews()
 
-        val macros = if (BluetoothBridgeClient.lastStatus.isConnected) {
+        val connected = BluetoothBridgeClient.lastStatus.isConnected
+        val macros = if (connected) {
             MacroStorage.loadMacros(this).filter { it.showOnOverlay }
         } else {
             emptyList()
         }
+        tabOverlayMacros?.text = if (macros.isNotEmpty()) {
+            overlayContext.getString(R.string.overlay_tab_macros_count, macros.size)
+        } else {
+            overlayContext.getString(R.string.overlay_tab_macros)
+        }
+
         if (macros.isEmpty()) {
             scroller.visibility = View.GONE
+            emptyView?.visibility = View.VISIBLE
+            emptyView?.text = overlayContext.getString(
+                if (connected) R.string.overlay_macros_empty else R.string.overlay_macros_disconnected,
+            )
             return
         }
         scroller.visibility = View.VISIBLE
+        emptyView?.visibility = View.GONE
 
         val density = overlayContext.resources.displayMetrics.density
-        val padH = (11 * density).roundToInt()
-        val heightPx = (32 * density).roundToInt()
+        val padH = (10 * density).roundToInt()
+        val heightPx = (40 * density).roundToInt()
         val gapPx = (6 * density).roundToInt()
-        val cornerPx = 10f * density
+        val cornerPx = 12f * density
 
-        for ((index, macro) in macros.withIndex()) {
-            val chip = TextView(overlayContext).apply {
-                val suffix = if (macro.steps.size > 1) " · ${macro.steps.size}" else ""
-                text = "${macro.name}$suffix"
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                maxWidth = (132 * density).roundToInt()
-                setPadding(padH, 0, padH, 0)
-                isClickable = true
-                isFocusable = false
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = cornerPx
-                    setColor(macro.parsedColor())
-                }
+        val rows = macros.chunked(2)
+        for ((rowIndex, rowMacros) in rows.withIndex()) {
+            val rowLayout = LinearLayout(overlayContext).apply {
+                orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    heightPx,
                 ).apply {
-                    if (index < macros.lastIndex) {
-                        marginEnd = gapPx
+                    if (rowIndex < rows.lastIndex) {
+                        bottomMargin = gapPx
                     }
                 }
-                setOnClickListener {
-                    sendOrWarn { BluetoothBridgeClient.sendRunMacro(macro) }
-                }
             }
-            container.addView(chip)
+            for ((colIndex, macro) in rowMacros.withIndex()) {
+                val chip = TextView(overlayContext).apply {
+                    val suffix = if (macro.steps.size > 1) " · ${macro.steps.size}" else ""
+                    text = "${macro.name}$suffix"
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(padH, 0, padH, 0)
+                    isClickable = true
+                    isFocusable = false
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = cornerPx
+                        setColor(macro.parsedColor())
+                    }
+                    layoutParams = LinearLayout.LayoutParams(0, heightPx, 1f).apply {
+                        if (colIndex == 0 && rowMacros.size == 2) {
+                            marginEnd = gapPx
+                        }
+                    }
+                    setOnClickListener {
+                        it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        sendOrWarn { BluetoothBridgeClient.sendRunMacro(macro) }
+                    }
+                }
+                rowLayout.addView(chip)
+            }
+            if (rowMacros.size == 1 && rows.size > 1) {
+                rowLayout.getChildAt(0).layoutParams = LinearLayout.LayoutParams(0, heightPx, 1f).apply {
+                    marginEnd = gapPx
+                }
+                val spacer = View(overlayContext).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, heightPx, 1f)
+                }
+                rowLayout.addView(spacer)
+            }
+            container.addView(rowLayout)
+        }
+
+        val maxScrollPx = (240 * density).roundToInt()
+        val estimatedPx = rows.size * heightPx + (rows.size - 1).coerceAtLeast(0) * gapPx
+        scroller.layoutParams = scroller.layoutParams.apply {
+            height = if (estimatedPx > maxScrollPx) maxScrollPx else ViewGroup.LayoutParams.WRAP_CONTENT
         }
     }
 
@@ -1161,8 +1307,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         if (!snapshot.isConnected) {
             clearPhoneCandidates()
+            pendingAutoWrapFeedback = false
         }
         renderConnectionStatus(snapshot)
+        renderAutoWrapState(BluetoothBridgeClient.lastAutoWrapEnabled)
         populateCustomButtons()
         updateNotification()
     }
@@ -1212,16 +1360,42 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
     override fun onMacrosSyncedFromDesktop(count: Int) {
         populateCustomButtons()
+        if (activeTabMacros) {
+            rootView?.post { clampAndUpdatePosition() }
+        }
         showFeedback(overlayContext.getString(R.string.toast_macros_synced_count, count))
+    }
+
+    override fun onAutoWrapStateChanged(enabled: Boolean, state: String, dryRun: Boolean) {
+        renderAutoWrapState(enabled)
+        if (pendingAutoWrapFeedback && BluetoothBridgeClient.lastStatus.isConnected) {
+            pendingAutoWrapFeedback = false
+            showFeedback(
+                overlayContext.getString(
+                    if (enabled) R.string.overlay_auto_wrap_enabled else R.string.overlay_auto_wrap_disabled,
+                ),
+            )
+        }
     }
 
     override fun onCommandResult(command: String, ok: Boolean, message: String?) {
         if (!ok && command == "COPY_SELECTION") {
             clearPhoneCandidates()
         }
+        if (!ok && command == "SET_AUTO_WRAP") {
+            pendingAutoWrapFeedback = false
+            renderAutoWrapState(BluetoothBridgeClient.lastAutoWrapEnabled)
+        }
         if (!ok && !message.isNullOrBlank()) {
             showFeedback(message, isError = true)
-        } else if (ok && command != "RUN_MACRO" && command != "COPY_SELECTION") {
+        } else if (ok && command == "RUN_WRAP_UP") {
+            val text = if (!message.isNullOrBlank() && message.contains("Dry-run", ignoreCase = true)) {
+                message
+            } else {
+                overlayContext.getString(R.string.overlay_silent_call_done)
+            }
+            showFeedback(text)
+        } else if (ok && command != "RUN_MACRO" && command != "COPY_SELECTION" && command != "SET_AUTO_WRAP") {
             showFeedback(overlayContext.getString(R.string.overlay_sent))
         }
     }

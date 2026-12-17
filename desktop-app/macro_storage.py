@@ -262,9 +262,11 @@ class DesktopConfig:
     com_port: str = ""
     minimize_to_tray: bool = True
     show_macro_hud: bool = False
+    show_scan_highlight: bool = False
     check_updates_on_start: bool = True
     mouse_sensitivity: float = 1.0
     auto_rotate_pin: bool = True
+    genesys: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -278,9 +280,11 @@ class DesktopConfig:
             "comPort": str(self.com_port or "").strip(),
             "minimizeToTray": bool(self.minimize_to_tray),
             "showMacroHud": bool(self.show_macro_hud),
+            "showScanHighlight": bool(self.show_scan_highlight),
             "checkUpdatesOnStart": bool(self.check_updates_on_start),
             "mouseSensitivity": max(0.25, min(4.0, float(self.mouse_sensitivity or 1.0))),
             "autoRotatePin": bool(self.auto_rotate_pin),
+            "genesys": dict(self.genesys) if isinstance(self.genesys, dict) else {},
         }
 
     @classmethod
@@ -303,12 +307,14 @@ class DesktopConfig:
             com_port=str(data.get("comPort", data.get("com_port", "")) or "").strip(),
             minimize_to_tray=bool(data.get("minimizeToTray", data.get("minimize_to_tray", True))),
             show_macro_hud=bool(data.get("showMacroHud", data.get("show_macro_hud", False))),
+            show_scan_highlight=bool(data.get("showScanHighlight", data.get("show_scan_highlight", False))),
             check_updates_on_start=bool(data.get("checkUpdatesOnStart", data.get("check_updates_on_start", True))),
             mouse_sensitivity=max(
                 0.25,
                 min(4.0, float(data.get("mouseSensitivity", data.get("mouse_sensitivity", 1.0)) or 1.0)),
             ),
             auto_rotate_pin=bool(data.get("autoRotatePin", data.get("auto_rotate_pin", True))),
+            genesys=dict(data["genesys"]) if isinstance(data.get("genesys"), dict) else {},
         )
 
 

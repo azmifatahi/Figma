@@ -124,6 +124,16 @@ from macro_storage import (
     generate_pin,
     is_valid_pin,
 )
+from genesys_watcher import (
+    STATE_AGENT_OWNED,
+    STATE_ARMED,
+    STATE_DISABLED,
+    STATE_GRACE_WAIT,
+    STATE_WRAPPING_UP,
+    GenesysConfig,
+    GenesysWatcherService,
+    WrapUpResult,
+)
 from screen_automator import MacroRunStatus, ScreenAutomator, enable_dpi_awareness, normalize_phone_number
 from screen_scanner import (
     get_last_scan_report,
@@ -732,6 +742,9 @@ def run_gui() -> int:
         update_downloaded = Signal(object, str, bool)  # Path|None, error, cancelled
         backup_auto_done = Signal(str)  # filename
         highlight_bbox = Signal(int, int, int, int)  # physical (x, y, w, h)
+        genesys_state = Signal(dict)
+        genesys_set_enabled = Signal(bool)
+        genesys_wrap_result = Signal(object)  # WrapUpResult
         log_line = Signal(str)
 
     class SelectionHighlightOverlay(QWidget):
@@ -1900,6 +1913,17 @@ def run_gui() -> int:
 
             self._bt_server.start()
 
+            self._genesys_cfg = GenesysConfig.from_dict(self._config.genesys)
+            self._genesys_watcher = GenesysWatcherService(
+                self._genesys_cfg,
+                self._automator,
+                on_state_changed=lambda snap: self._bridge.genesys_state.emit(snap),
+                on_log=lambda msg: self._bridge.log_line.emit(msg),
+                on_wrap_result=lambda res: self._bridge.genesys_wrap_result.emit(res),
+            )
+            self._sync_genesys_widgets_from_cfg()
+            self._genesys_watcher.start()
+
             # Defer post-startup update & smart-backup hooks so the main window paints cleanly first.
             QTimer.singleShot(500, self._check_previous_update_result)
             if self._config.check_updates_on_start:
@@ -1925,12 +1949,17 @@ def run_gui() -> int:
 
         def _desktop_info(self) -> Dict[str, Any]:
             w, h = self._automator.get_screen_size()
+            g_cfg = getattr(self, "_genesys_cfg", GenesysConfig.from_dict(self._config.genesys))
+            g_state = self._genesys_watcher.state_name if hasattr(self, "_genesys_watcher") else STATE_DISABLED
             return {
                 "deviceId": self._config.device_id,
                 "desktopName": socket.gethostname(),
                 "version": APP_VERSION,
                 "screenWidth": w,
                 "screenHeight": h,
+                "autoWrapEnabled": bool(g_cfg.enabled),
+                "autoWrapDryRun": bool(g_cfg.dry_run),
+                "autoWrapState": g_state,
             }
 
         def _connect_signals(self) -> None:
@@ -1946,6 +1975,9 @@ def run_gui() -> int:
             self._bridge.update_downloaded.connect(self._on_update_downloaded)
             self._bridge.backup_auto_done.connect(self._on_backup_auto_done)
             self._bridge.highlight_bbox.connect(self._selection_highlight.flash)
+            self._bridge.genesys_state.connect(self._on_genesys_state_changed)
+            self._bridge.genesys_set_enabled.connect(lambda en: self._set_genesys_enabled(en, from_phone=True))
+            self._bridge.genesys_wrap_result.connect(self._on_genesys_wrap_result)
             self._bridge.log_line.connect(self._append_log)
 
         def _build_ui(self) -> None:
@@ -2294,7 +2326,152 @@ def run_gui() -> int:
             self.chk_show_hud.setCursor(hand)
             self.chk_show_hud.stateChanged.connect(self._save_preferences)
             set_lay.addWidget(self.chk_show_hud)
+
+            self.chk_show_scan_highlight = QCheckBox()
+            self.chk_show_scan_highlight.setChecked(self._config.show_scan_highlight)
+            self.chk_show_scan_highlight.setCursor(hand)
+            self.chk_show_scan_highlight.stateChanged.connect(self._save_preferences)
+            set_lay.addWidget(self.chk_show_scan_highlight)
             left_col.addWidget(set_card)
+
+            # Genesys Auto Wrap-Up Card
+            gen_card = QFrame()
+            gen_card.setObjectName("Card")
+            gen_lay = QVBoxLayout(gen_card)
+            gen_lay.setContentsMargins(16, 14, 16, 14)
+            gen_lay.setSpacing(8)
+            gen_hdr = QHBoxLayout()
+            gen_hdr.setSpacing(6)
+            self.lbl_sec_genesys = QLabel()
+            self.lbl_sec_genesys.setObjectName("SectionTitle")
+            self.lbl_genesys_state = QLabel()
+            self.lbl_genesys_state.setObjectName("CountBadge")
+            gen_hdr.addWidget(self.lbl_sec_genesys, 1)
+            gen_hdr.addWidget(self.lbl_genesys_state, 0, Qt.AlignmentFlag.AlignVCenter)
+            gen_lay.addLayout(gen_hdr)
+
+            gen_actions = QHBoxLayout()
+            gen_actions.setSpacing(6)
+            self.btn_genesys_toggle = QPushButton()
+            self.btn_genesys_toggle.setFixedHeight(34)
+            self.btn_genesys_toggle.setCursor(hand)
+            self.btn_genesys_toggle.clicked.connect(lambda: self._set_genesys_enabled(not self._genesys_cfg.enabled))
+            self.btn_genesys_silent = QPushButton()
+            self.btn_genesys_silent.setObjectName("SmallBtn")
+            self.btn_genesys_silent.setFixedHeight(34)
+            self.btn_genesys_silent.setCursor(hand)
+            self.btn_genesys_silent.clicked.connect(self._trigger_genesys_silent_local)
+            gen_actions.addWidget(self.btn_genesys_toggle, 1)
+            gen_actions.addWidget(self.btn_genesys_silent, 1)
+            gen_lay.addLayout(gen_actions)
+
+            self.chk_genesys_dry_run = QCheckBox()
+            self.chk_genesys_dry_run.setCursor(hand)
+            self.chk_genesys_dry_run.toggled.connect(self._save_genesys_settings)
+            gen_lay.addWidget(self.chk_genesys_dry_run)
+
+            self.chk_genesys_done = QCheckBox()
+            self.chk_genesys_done.setCursor(hand)
+            self.chk_genesys_done.toggled.connect(self._save_genesys_settings)
+            gen_lay.addWidget(self.chk_genesys_done)
+
+            self.lbl_genesys_filter = QLabel()
+            self.lbl_genesys_filter.setObjectName("Muted")
+            self.edit_genesys_filter = QLineEdit()
+            self.edit_genesys_filter.setFixedHeight(30)
+            self.edit_genesys_filter.editingFinished.connect(self._save_genesys_settings)
+            gen_lay.addWidget(self.lbl_genesys_filter)
+            gen_lay.addWidget(self.edit_genesys_filter)
+
+            self.lbl_genesys_range = QLabel()
+            self.lbl_genesys_range.setObjectName("Muted")
+            gen_lay.addWidget(self.lbl_genesys_range)
+            range_row = QHBoxLayout()
+            range_row.setSpacing(6)
+            self.spin_genesys_min = QDoubleSpinBox()
+            self.spin_genesys_min.setRange(0.2, 10.0)
+            self.spin_genesys_min.setSingleStep(0.5)
+            self.spin_genesys_min.setDecimals(1)
+            self.spin_genesys_min.setSuffix("s")
+            self.spin_genesys_min.setFixedHeight(30)
+            self.spin_genesys_min.valueChanged.connect(self._save_genesys_settings)
+            self.spin_genesys_max = QDoubleSpinBox()
+            self.spin_genesys_max.setRange(2.0, 60.0)
+            self.spin_genesys_max.setSingleStep(1.0)
+            self.spin_genesys_max.setDecimals(0)
+            self.spin_genesys_max.setSuffix("s")
+            self.spin_genesys_max.setFixedHeight(30)
+            self.spin_genesys_max.valueChanged.connect(self._save_genesys_settings)
+            self.spin_genesys_grace = QDoubleSpinBox()
+            self.spin_genesys_grace.setRange(0.2, 4.0)
+            self.spin_genesys_grace.setSingleStep(0.2)
+            self.spin_genesys_grace.setDecimals(1)
+            self.spin_genesys_grace.setSuffix("s")
+            self.spin_genesys_grace.setFixedHeight(30)
+            self.spin_genesys_grace.valueChanged.connect(self._save_genesys_settings)
+            range_row.addWidget(self.spin_genesys_min, 1)
+            range_row.addWidget(self.spin_genesys_max, 1)
+            range_row.addWidget(self.spin_genesys_grace, 1)
+            gen_lay.addLayout(range_row)
+
+            self.lbl_genesys_disc_code = QLabel()
+            self.lbl_genesys_disc_code.setObjectName("Muted")
+            self.edit_genesys_disc_code = QLineEdit()
+            self.edit_genesys_disc_code.setFixedHeight(30)
+            self.edit_genesys_disc_code.editingFinished.connect(self._save_genesys_settings)
+            gen_lay.addWidget(self.lbl_genesys_disc_code)
+            gen_lay.addWidget(self.edit_genesys_disc_code)
+
+            self.lbl_genesys_silent_code = QLabel()
+            self.lbl_genesys_silent_code.setObjectName("Muted")
+            self.edit_genesys_silent_code = QLineEdit()
+            self.edit_genesys_silent_code.setFixedHeight(30)
+            self.edit_genesys_silent_code.editingFinished.connect(self._save_genesys_settings)
+            gen_lay.addWidget(self.lbl_genesys_silent_code)
+            gen_lay.addWidget(self.edit_genesys_silent_code)
+
+            self.lbl_genesys_cal = QLabel()
+            self.lbl_genesys_cal.setObjectName("Muted")
+            self.lbl_genesys_cal.setWordWrap(True)
+            gen_lay.addWidget(self.lbl_genesys_cal)
+
+            cal_grid = QGridLayout()
+            cal_grid.setSpacing(5)
+            self.btn_cal_disc = QPushButton()
+            self.btn_cal_wrap = QPushButton()
+            self.btn_cal_search = QPushButton()
+            self.btn_cal_item = QPushButton()
+            self.btn_cal_done = QPushButton()
+            self.btn_cal_clear = QPushButton()
+            for b in (
+                self.btn_cal_disc,
+                self.btn_cal_wrap,
+                self.btn_cal_search,
+                self.btn_cal_item,
+                self.btn_cal_done,
+                self.btn_cal_clear,
+            ):
+                b.setObjectName("SmallBtn")
+                b.setFixedHeight(28)
+                b.setCursor(hand)
+            self.btn_cal_disc.clicked.connect(lambda: self._pick_genesys_point("disconnect_pt", "genesys_cal_disc"))
+            self.btn_cal_wrap.clicked.connect(lambda: self._pick_genesys_point("wrapup_btn_pt", "genesys_cal_wrap"))
+            self.btn_cal_search.clicked.connect(lambda: self._pick_genesys_point("search_box_pt", "genesys_cal_search"))
+            self.btn_cal_item.clicked.connect(lambda: self._pick_genesys_point("suggestion_pt", "genesys_cal_item"))
+            self.btn_cal_done.clicked.connect(lambda: self._pick_genesys_point("done_btn_pt", "genesys_cal_done"))
+            self.btn_cal_clear.clicked.connect(self._clear_genesys_points)
+            cal_grid.addWidget(self.btn_cal_disc, 0, 0)
+            cal_grid.addWidget(self.btn_cal_wrap, 0, 1)
+            cal_grid.addWidget(self.btn_cal_search, 1, 0)
+            cal_grid.addWidget(self.btn_cal_item, 1, 1)
+            cal_grid.addWidget(self.btn_cal_done, 2, 0)
+            cal_grid.addWidget(self.btn_cal_clear, 2, 1)
+            gen_lay.addLayout(cal_grid)
+
+            self.lbl_genesys_cal_status = QLabel()
+            self.lbl_genesys_cal_status.setObjectName("Muted")
+            gen_lay.addWidget(self.lbl_genesys_cal_status)
+            left_col.addWidget(gen_card)
 
             # Backup & JSON Card
             bkp_card = QFrame()
@@ -2549,6 +2726,11 @@ def run_gui() -> int:
                 self._backup_timer.stop()
             if hasattr(self, "_pin_timer") and self._pin_timer is not None:
                 self._pin_timer.stop()
+            if hasattr(self, "_genesys_watcher") and self._genesys_watcher is not None:
+                try:
+                    self._genesys_watcher.stop()
+                except Exception:
+                    pass
             self._automator.stop_macro()
             self._cleanup_recorders()
             self._hud_ctrl.hide()
@@ -2656,6 +2838,23 @@ def run_gui() -> int:
             self.lbl_normalize_hint.setText(tr("chk_normalize_hint", lang, cc=self._config.country_code or "249"))
             self.chk_tray.setText(tr("chk_minimize_tray", lang))
             self.chk_show_hud.setText(tr("chk_show_macro_hud", lang))
+            self.chk_show_scan_highlight.setText(tr("chk_show_scan_highlight", lang))
+            self.lbl_sec_genesys.setText(tr("sec_genesys", lang))
+            self.btn_genesys_silent.setText(tr("genesys_btn_silent", lang))
+            self.chk_genesys_dry_run.setText(tr("genesys_chk_dry_run", lang))
+            self.chk_genesys_done.setText(tr("genesys_chk_done", lang))
+            self.lbl_genesys_filter.setText(tr("genesys_lbl_filter", lang))
+            self.lbl_genesys_range.setText(tr("genesys_lbl_range", lang))
+            self.lbl_genesys_disc_code.setText(tr("genesys_lbl_disc_code", lang))
+            self.lbl_genesys_silent_code.setText(tr("genesys_lbl_silent_code", lang))
+            self.lbl_genesys_cal.setText(tr("genesys_lbl_cal", lang))
+            self.btn_cal_disc.setText(tr("genesys_cal_disc", lang))
+            self.btn_cal_wrap.setText(tr("genesys_cal_wrap", lang))
+            self.btn_cal_search.setText(tr("genesys_cal_search", lang))
+            self.btn_cal_item.setText(tr("genesys_cal_item", lang))
+            self.btn_cal_done.setText(tr("genesys_cal_done", lang))
+            self.btn_cal_clear.setText(tr("genesys_cal_clear", lang))
+            self._render_genesys_state()
 
             self.lbl_sec_backup.setText(tr("section_backup", lang))
             self.btn_backup_now.setText(tr("btn_backup_now", lang))
@@ -2902,6 +3101,7 @@ def run_gui() -> int:
             self._config.normalize_phone = self.chk_normalize.isChecked()
             self._config.minimize_to_tray = self.chk_tray.isChecked()
             self._config.show_macro_hud = self.chk_show_hud.isChecked()
+            self._config.show_scan_highlight = self.chk_show_scan_highlight.isChecked()
             self._hud_ctrl.set_enabled(self._config.show_macro_hud)
             if not self._config.show_macro_hud:
                 self.banner_macro.setVisible(False)
@@ -2975,6 +3175,7 @@ def run_gui() -> int:
                 if prev_state != "connected":
                     self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
                     self._push_macros_to_phone(mode="replace")
+                    self._push_genesys_state_to_phone()
             elif status.state in ("listening_rfcomm", "listening_com"):
                 rotated_on_disc = self._pin_rotator.set_connected(False)
                 if rotated_on_disc:
@@ -3040,7 +3241,7 @@ def run_gui() -> int:
                 result = self._automator.copy_selection(auto_detect=auto_detect)
                 if result["ok"]:
                     bbox = result.get("bbox")
-                    if isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                    if self._config.show_scan_highlight and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
                         self._bridge.highlight_bbox.emit(int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
                     source = str(result.get("source") or "selection")
                     candidates = result.get("candidates")
@@ -3092,7 +3293,7 @@ def run_gui() -> int:
                 if norm:
                     self._automator.backend.set_clipboard(norm)
                     bbox = msg.get("bbox")
-                    if isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                    if self._config.show_scan_highlight and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
                         self._bridge.highlight_bbox.emit(int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
                     session.send_json({
                         "type": "COPY_SUCCESS",
@@ -3111,6 +3312,44 @@ def run_gui() -> int:
                         "requestId": req_id,
                         "ok": False,
                         "error": tr("log_copied_empty", self._lang),
+                    })
+                return
+
+            if mtype == "SET_AUTO_WRAP":
+                enabled = bool(msg.get("enabled", False))
+                self._bridge.genesys_set_enabled.emit(enabled)
+                session.send_json({
+                    "type": "COMMAND_RESULT",
+                    "command": "SET_AUTO_WRAP",
+                    "requestId": req_id,
+                    "ok": True,
+                    "enabled": enabled,
+                })
+                return
+
+            if mtype == "RUN_WRAP_UP":
+                mode = "silent" if str(msg.get("mode") or "silent").lower() == "silent" else "disconnected"
+                if hasattr(self, "_genesys_watcher"):
+                    def _reply(res: WrapUpResult) -> None:
+                        session.send_json({
+                            "type": "COMMAND_RESULT",
+                            "command": "RUN_WRAP_UP",
+                            "requestId": req_id,
+                            "ok": bool(res.ok),
+                            "mode": res.mode,
+                            "code": res.code,
+                            "message": res.message,
+                            "error": "" if res.ok else res.message,
+                        })
+
+                    self._genesys_watcher.trigger_manual_wrap_up(mode=mode, on_done=_reply)
+                else:
+                    session.send_json({
+                        "type": "COMMAND_RESULT",
+                        "command": "RUN_WRAP_UP",
+                        "requestId": req_id,
+                        "ok": False,
+                        "error": "Genesys helper unavailable.",
                     })
                 return
 
@@ -3237,6 +3476,174 @@ def run_gui() -> int:
                 return
 
         # --- Macros CRUD & Rendering ---
+        def _push_genesys_state_to_phone(self, snap: Optional[Dict[str, Any]] = None) -> None:
+            if not hasattr(self, "_bt_server") or not self._bt_server.is_connected:
+                return
+            data = snap if isinstance(snap, dict) else (
+                self._genesys_watcher.snapshot() if hasattr(self, "_genesys_watcher") else {
+                    "enabled": False,
+                    "dryRun": False,
+                    "state": STATE_DISABLED,
+                }
+            )
+            self._bt_server.send({
+                "type": "AUTO_WRAP_STATE",
+                "enabled": bool(data.get("enabled", False)),
+                "dryRun": bool(data.get("dryRun", False)),
+                "state": str(data.get("state", STATE_DISABLED)),
+            })
+
+        def _sync_genesys_widgets_from_cfg(self) -> None:
+            if not hasattr(self, "chk_genesys_dry_run"):
+                return
+            cfg = getattr(self, "_genesys_cfg", GenesysConfig.from_dict(self._config.genesys))
+            self._genesys_loading = True
+            try:
+                self.chk_genesys_dry_run.setChecked(cfg.dry_run)
+                self.chk_genesys_done.setChecked(cfg.auto_click_done)
+                self.edit_genesys_filter.setText(cfg.window_filter)
+                self.spin_genesys_min.setValue(cfg.min_drop_seconds)
+                self.spin_genesys_max.setValue(cfg.max_drop_seconds)
+                self.spin_genesys_grace.setValue(cfg.grace_delay_seconds)
+                self.edit_genesys_disc_code.setText(cfg.disconnected_code)
+                self.edit_genesys_silent_code.setText(cfg.silent_code)
+            finally:
+                self._genesys_loading = False
+            self._render_genesys_state()
+
+        def _render_genesys_state(self, snap: Optional[Dict[str, Any]] = None) -> None:
+            if not hasattr(self, "btn_genesys_toggle"):
+                return
+            lang = self._lang
+            cfg = getattr(self, "_genesys_cfg", GenesysConfig.from_dict(self._config.genesys))
+            data = snap if isinstance(snap, dict) else (
+                self._genesys_watcher.snapshot() if hasattr(self, "_genesys_watcher") else {
+                    "enabled": cfg.enabled,
+                    "state": STATE_DISABLED,
+                    "elapsed": 0,
+                    "maxDrop": cfg.max_drop_seconds,
+                }
+            )
+            enabled = bool(data.get("enabled", cfg.enabled))
+            state = str(data.get("state", STATE_DISABLED))
+            elapsed = int(round(float(data.get("elapsed", 0))))
+            max_drop = int(round(float(data.get("maxDrop", cfg.max_drop_seconds))))
+
+            if enabled:
+                self.btn_genesys_toggle.setText(tr("genesys_toggle_on", lang))
+                self.btn_genesys_toggle.setStyleSheet(
+                    "QPushButton { background-color: #059669; color: #FFFFFF; border: 1px solid #10B981; "
+                    "border-radius: 8px; font-weight: 700; font-size: 11.5px; padding: 0 8px; }"
+                    "QPushButton:hover { background-color: #10B981; }"
+                )
+            else:
+                self.btn_genesys_toggle.setText(tr("genesys_toggle_off", lang))
+                self.btn_genesys_toggle.setStyleSheet(
+                    "QPushButton { background-color: #DC2626; color: #FFFFFF; border: 1px solid #EF4444; "
+                    "border-radius: 8px; font-weight: 700; font-size: 11.5px; padding: 0 8px; }"
+                    "QPushButton:hover { background-color: #EF4444; }"
+                )
+
+            key = f"genesys_state_{state}"
+            try:
+                badge_text = tr(key, lang, elapsed=elapsed, max=max_drop)
+            except Exception:
+                badge_text = state
+            self.lbl_genesys_state.setText(badge_text)
+            if state in (STATE_ARMED, STATE_GRACE_WAIT, STATE_WRAPPING_UP):
+                self.lbl_genesys_state.setStyleSheet(
+                    "background: rgba(245,158,11,0.20); color: #F59E0B; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;"
+                )
+            elif state == STATE_AGENT_OWNED:
+                self.lbl_genesys_state.setStyleSheet(
+                    "background: rgba(56,189,248,0.20); color: #38BDF8; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;"
+                )
+            elif enabled:
+                self.lbl_genesys_state.setStyleSheet(
+                    "background: rgba(16,185,129,0.20); color: #10B981; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;"
+                )
+            else:
+                self.lbl_genesys_state.setStyleSheet(
+                    "background: rgba(239,68,68,0.18); color: #EF4444; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;"
+                )
+
+            self.lbl_genesys_cal_status.setText(tr("genesys_cal_status", lang, count=cfg.calibrated_count()))
+
+        def _commit_genesys_cfg(self, *, save: bool = True) -> None:
+            self._config.genesys = self._genesys_cfg.to_dict()
+            if save:
+                self._storage.save_config(self._config)
+            if hasattr(self, "_genesys_watcher"):
+                self._genesys_watcher.update_config(self._genesys_cfg)
+            self._render_genesys_state()
+
+        def _set_genesys_enabled(self, enabled: bool, *, from_phone: bool = False) -> None:
+            _ = from_phone
+            enabled = bool(enabled)
+            if not hasattr(self, "_genesys_cfg"):
+                self._genesys_cfg = GenesysConfig.from_dict(self._config.genesys)
+            if self._genesys_cfg.enabled == enabled:
+                self._render_genesys_state()
+                self._push_genesys_state_to_phone()
+                return
+            self._genesys_cfg.enabled = enabled
+            self._commit_genesys_cfg(save=True)
+            self._push_genesys_state_to_phone()
+            self._append_log(tr("genesys_toggled_on_log" if enabled else "genesys_toggled_off_log", self._lang))
+
+        def _save_genesys_settings(self, *_args: Any) -> None:
+            if getattr(self, "_genesys_loading", False) or not hasattr(self, "_genesys_cfg"):
+                return
+            min_s = float(self.spin_genesys_min.value())
+            max_s = max(min_s + 0.5, float(self.spin_genesys_max.value()))
+            if abs(max_s - float(self.spin_genesys_max.value())) > 0.05:
+                self._genesys_loading = True
+                try:
+                    self.spin_genesys_max.setValue(max_s)
+                finally:
+                    self._genesys_loading = False
+            self._genesys_cfg.dry_run = self.chk_genesys_dry_run.isChecked()
+            self._genesys_cfg.auto_click_done = self.chk_genesys_done.isChecked()
+            self._genesys_cfg.window_filter = self.edit_genesys_filter.text().strip() or self._genesys_cfg.window_filter
+            self._genesys_cfg.min_drop_seconds = min_s
+            self._genesys_cfg.max_drop_seconds = max_s
+            self._genesys_cfg.grace_delay_seconds = float(self.spin_genesys_grace.value())
+            self._genesys_cfg.disconnected_code = (
+                self.edit_genesys_disc_code.text().strip() or self._genesys_cfg.disconnected_code
+            )
+            self._genesys_cfg.silent_code = self.edit_genesys_silent_code.text().strip() or self._genesys_cfg.silent_code
+            self._commit_genesys_cfg(save=True)
+
+        def _pick_genesys_point(self, field_name: str, label_key: str) -> None:
+            def _picked(x: Optional[int], y: Optional[int]) -> None:
+                if x is None or y is None or not hasattr(self, "_genesys_cfg"):
+                    return
+                setattr(self._genesys_cfg, field_name, (int(x), int(y)))
+                self._commit_genesys_cfg(save=True)
+                self._append_log(tr("genesys_cal_saved", self._lang, name=tr(label_key, self._lang), x=x, y=y))
+
+            self._run_single_picker_callback(_picked)
+
+        def _clear_genesys_points(self) -> None:
+            if not hasattr(self, "_genesys_cfg"):
+                return
+            for attr in ("disconnect_pt", "wrapup_btn_pt", "search_box_pt", "suggestion_pt", "done_btn_pt"):
+                setattr(self._genesys_cfg, attr, None)
+            self._commit_genesys_cfg(save=True)
+            self._append_log(tr("genesys_cal_cleared", self._lang))
+
+        def _trigger_genesys_silent_local(self) -> None:
+            if hasattr(self, "_genesys_watcher"):
+                self._genesys_watcher.trigger_manual_wrap_up(mode="silent")
+
+        def _on_genesys_state_changed(self, snap: Dict[str, Any]) -> None:
+            self._render_genesys_state(snap)
+            self._push_genesys_state_to_phone(snap)
+
+        def _on_genesys_wrap_result(self, res: WrapUpResult) -> None:
+            prefix = "[Genesys OK]" if res.ok else "[Genesys]"
+            self._append_log(f"{prefix} {res.message}")
+
         def _push_macros_to_phone(self, mode: str = "replace") -> bool:
             if not self._bt_server.is_connected:
                 return False
@@ -4077,11 +4484,17 @@ def run_gui() -> int:
                     (self.chk_normalize, self._config.normalize_phone),
                     (self.chk_tray, self._config.minimize_to_tray),
                     (self.chk_show_hud, self._config.show_macro_hud),
+                    (self.chk_show_scan_highlight, self._config.show_scan_highlight),
                     (self.chk_auto_rotate_pin, self._config.auto_rotate_pin),
                 ):
                     chk.blockSignals(True)
                     chk.setChecked(val)
                     chk.blockSignals(False)
+                self._genesys_cfg = GenesysConfig.from_dict(self._config.genesys)
+                self._sync_genesys_widgets_from_cfg()
+                if hasattr(self, "_genesys_watcher"):
+                    self._genesys_watcher.update_config(self._genesys_cfg)
+                self._push_genesys_state_to_phone()
                 self._pin_rotator.set_enabled(self._config.auto_rotate_pin)
                 self._pin_rotator.set_manual_pin(self._config.pin)
                 self._sync_pin_widgets()
@@ -4327,6 +4740,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             from macro_recorder import build_qt_recorder_classes  # noqa: F401
             from qr_pairing import build_pairing_payload, generate_qr_matrix  # noqa: F401
             from screen_scanner import extract_screen_phone_candidates  # noqa: F401
+            from genesys_watcher import GenesysConfig, GenesysStateMachine  # noqa: F401
             if sys.platform == "win32":
                 if not hasattr(sys, "coinit_flags"):
                     setattr(sys, "coinit_flags", 0)

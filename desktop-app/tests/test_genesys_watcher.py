@@ -1,0 +1,299 @@
+"""Unit tests for v2.8.0 Genesys Cloud watcher, config fields, and caller-zone ranking."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import genesys_watcher as gw
+from macro_storage import DesktopConfig, MacroStorage
+from screen_scanner import ScreenPhoneCandidate, rank_and_dedupe_candidates
+
+
+class _FakeClock:
+    def __init__(self, start: float = 100.0) -> None:
+        self.t = start
+
+    def __call__(self) -> float:
+        return self.t
+
+    def advance(self, seconds: float) -> None:
+        self.t += seconds
+
+
+def _obs(**kwargs) -> gw.GenesysObservation:
+    base = dict(window_visible=True, window_foreground=True)
+    base.update(kwargs)
+    return gw.GenesysObservation(**base)
+
+
+def test_genesys_config_defaults_and_roundtrip() -> None:
+    cfg = gw.GenesysConfig()
+    assert cfg.enabled is False
+    assert cfg.dry_run is False
+    assert cfg.min_drop_seconds == 1.0
+    assert cfg.max_drop_seconds == 14.0
+    assert cfg.disconnected_code == "Call Center Service-Disconnected Call"
+    assert cfg.silent_code == "Call Center Service-Silent Call"
+    assert cfg.auto_click_done is False
+    assert cfg.calibrated_count() == 0
+
+    cfg.enabled = True
+    cfg.dry_run = True
+    cfg.disconnect_pt = (120, 340)
+    cfg.search_box_pt = (1450, 520)
+    assert cfg.calibrated_count() == 2
+
+    restored = gw.GenesysConfig.from_dict(cfg.to_dict())
+    assert restored.enabled is True
+    assert restored.dry_run is True
+    assert restored.disconnect_pt == (120, 340)
+    assert restored.search_box_pt == (1450, 520)
+    assert restored.wrapup_btn_pt is None
+
+    # Invalid / inverted bounds clamp safely.
+    weird = gw.GenesysConfig.from_dict({"minDropSeconds": 9, "maxDropSeconds": 2, "disconnectPt": [999999, 0]})
+    assert weird.max_drop_seconds >= weird.min_drop_seconds + 0.5
+    assert weird.disconnect_pt is None
+
+
+def test_desktop_config_v280_fields(tmp_path: Path) -> None:
+    cfg = DesktopConfig()
+    assert cfg.show_scan_highlight is False
+    assert cfg.genesys == {}
+
+    cfg.show_scan_highlight = True
+    cfg.genesys = gw.GenesysConfig(enabled=True, dry_run=True, max_drop_seconds=12.0).to_dict()
+    data = cfg.to_dict()
+    assert data["showScanHighlight"] is True
+    assert data["genesys"]["enabled"] is True
+
+    storage = MacroStorage(tmp_path)
+    storage.save_config(cfg)
+    loaded = storage.load_config()
+    assert loaded.show_scan_highlight is True
+    assert loaded.genesys["dryRun"] is True
+    assert loaded.genesys["maxDropSeconds"] == 12.0
+
+
+def test_window_title_and_forbidden_call_control_guards() -> None:
+    assert gw.window_title_matches("Genesys Cloud - Google Chrome", gw.DEFAULT_WINDOW_FILTER)
+    assert gw.window_title_matches("Agent Workspace | Edge", gw.DEFAULT_WINDOW_FILTER)
+    assert not gw.window_title_matches("YouTube - Google Chrome", gw.DEFAULT_WINDOW_FILTER)
+
+    for forbidden in (
+        "Disconnect",
+        "Disconnect (Alt+D)",
+        "Call: Disconnect",
+        "Active Disconnect Now",
+        "End Call",
+        "Hang up",
+        "Hold",
+        "Mute",
+        "Unmute",
+        "Conference",
+        "Transfer",
+        "Consult",
+        "إنهاء المكالمة",
+    ):
+        assert gw.is_forbidden_call_control(forbidden), f"Expected forbidden: {forbidden}"
+
+    for allowed in (
+        "Call Center Service-Disconnected Call",
+        "Call Center Service-Silent Call",
+        "Wrap-up",
+        "Wrap-up Codes",
+        "Find wrap-up code",
+        "Done",
+    ):
+        assert not gw.is_forbidden_call_control(allowed), f"Expected allowed: {allowed}"
+
+    assert gw.is_point_near_forbidden((105, 210), [(100, 200, 40, 30)])
+    assert gw.is_point_near_forbidden((85, 200), [(100, 200, 40, 30)], margin_px=24)
+    assert gw.is_point_near_forbidden((510, 300), [], disconnect_pt=(500, 300), margin_px=24)
+    assert not gw.is_point_near_forbidden((900, 600), [(100, 200, 40, 30)], disconnect_pt=(500, 300))
+
+
+def test_red_button_bgra_detector() -> None:
+    # Solid Genesys-style red (BGRA: B=45, G=55, R=220, A=255)
+    red_patch = bytes([45, 55, 220, 255]) * (28 * 28)
+    assert gw.is_red_button_bgra(red_patch, 28, 28) > 0.99
+
+    # Dark slate / gray / green should be 0.0
+    gray_patch = bytes([60, 60, 60, 255]) * (28 * 28)
+    green_patch = bytes([80, 190, 40, 255]) * (28 * 28)
+    assert gw.is_red_button_bgra(gray_patch, 28, 28) == 0.0
+    assert gw.is_red_button_bgra(green_patch, 28, 28) == 0.0
+    assert gw.is_red_button_bgra(b"", 0, 0) == 0.0
+
+
+def test_find_best_matching_suggestion_skips_input_and_prefers_right_item() -> None:
+    wrect = (0, 0, 1920, 1080)
+    search_rect = (1400, 420, 360, 34)
+    nodes = [
+        # The search input itself containing the typed string must never be chosen
+        gw.UiNode("Call Center Service-Silent Call", "edit", search_rect),
+        # Overlapping text node at same center
+        gw.UiNode("Call Center Service-Silent Call", "text", (1410, 424, 300, 26)),
+        # Unrelated code
+        gw.UiNode("Call Center Service-Inquiry", "item", (1400, 466, 360, 30)),
+        # Actual dropdown suggestion below on right
+        gw.UiNode("Call Center Service-Silent Call", "item", (1400, 500, 360, 30)),
+        # Left-side echo should lose to right-side drawer item
+        gw.UiNode("Call Center Service-Silent Call", "item", (120, 500, 360, 30)),
+    ]
+    hit = gw.find_best_matching_suggestion(
+        nodes,
+        "Call Center Service-Silent Call",
+        search_rect=search_rect,
+        window_rect=wrect,
+    )
+    assert hit is not None
+    assert hit.rect == (1400, 500, 360, 30)
+
+
+def test_state_machine_short_drop_1_to_14s_triggers_disconnected() -> None:
+    clock = _FakeClock()
+    cfg = gw.GenesysConfig(enabled=True, min_drop_seconds=1.0, max_drop_seconds=14.0, grace_delay_seconds=1.0)
+    sm = gw.GenesysStateMachine(cfg, monotonic_fn=clock)
+
+    # Initial idle poll (On Queue)
+    assert sm.step(_obs(on_queue=True, has_disconnect=False)) == (gw.ACTION_NONE, "")
+    assert sm.state == gw.STATE_IDLE
+
+    # Two consecutive polls with disconnect arm the watcher
+    sm.step(_obs(has_disconnect=True))
+    assert sm.state == gw.STATE_IDLE
+    clock.advance(0.15)
+    act, note = sm.step(_obs(has_disconnect=True))
+    assert act == gw.ACTION_NONE and note == "call_entered_armed"
+    assert sm.state == gw.STATE_ARMED
+
+    # Still connected at 5s
+    clock.advance(5.0)
+    sm.step(_obs(has_disconnect=True))
+    assert sm.state == gw.STATE_ARMED
+
+    # Disconnect vanishes at 8s (2 consecutive misses) -> GRACE_WAIT
+    clock.advance(3.0)
+    sm.step(_obs(has_disconnect=False))
+    assert sm.state == gw.STATE_ARMED
+    clock.advance(0.12)
+    act, _ = sm.step(_obs(has_disconnect=False))
+    assert act == gw.ACTION_NONE
+    assert sm.state == gw.STATE_GRACE_WAIT
+
+    # After 1.0s grace with no user input -> TRIGGER_DISCONNECTED
+    clock.advance(1.05)
+    act, _ = sm.step(_obs(has_disconnect=False))
+    assert act == gw.ACTION_TRIGGER_DISCONNECTED
+    assert sm.state == gw.STATE_WRAPPING_UP
+
+    sm.finish_wrap_up()
+    assert sm.state == gw.STATE_COOLDOWN
+    clock.advance(4.1)
+    sm.step(_obs(on_queue=True, has_disconnect=False))
+    assert sm.state == gw.STATE_IDLE
+
+
+def test_state_machine_15s_plus_stays_agent_owned() -> None:
+    clock = _FakeClock()
+    cfg = gw.GenesysConfig(enabled=True, min_drop_seconds=1.0, max_drop_seconds=14.0)
+    sm = gw.GenesysStateMachine(cfg, monotonic_fn=clock)
+
+    sm.step(_obs(on_queue=True, has_disconnect=False))
+    sm.step(_obs(has_disconnect=True))
+    sm.step(_obs(has_disconnect=True))
+    assert sm.state == gw.STATE_ARMED
+
+    clock.advance(15.0)
+    sm.step(_obs(has_disconnect=True))
+    assert sm.state == gw.STATE_AGENT_OWNED
+
+    # Call ends at 40s -> must NOT trigger wrap-up, returns to IDLE once On Queue / cleared
+    clock.advance(25.0)
+    act, _ = sm.step(_obs(has_disconnect=False))
+    assert act == gw.ACTION_NONE
+    assert sm.state == gw.STATE_AGENT_OWNED
+    act, _ = sm.step(_obs(on_queue=True, has_disconnect=False))
+    assert act == gw.ACTION_NONE
+    assert sm.state == gw.STATE_IDLE
+
+
+def test_state_machine_ignores_flash_midcall_tabswitch_and_user_cancel() -> None:
+    clock = _FakeClock()
+    cfg = gw.GenesysConfig(enabled=True, min_drop_seconds=1.0, max_drop_seconds=14.0, grace_delay_seconds=1.0)
+    sm = gw.GenesysStateMachine(cfg, monotonic_fn=clock)
+
+    # 1) Enabled mid-call -> AGENT_OWNED immediately
+    _, note = sm.step(_obs(has_disconnect=True))
+    assert note == "enabled_mid_call"
+    assert sm.state == gw.STATE_AGENT_OWNED
+    sm.step(_obs(on_queue=True, has_disconnect=False))
+    assert sm.state == gw.STATE_IDLE
+
+    # 2) Brief <1s flash -> returns to IDLE, no grace wait
+    sm.step(_obs(has_disconnect=True))
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(0.4)
+    sm.step(_obs(has_disconnect=False))
+    _, note = sm.step(_obs(has_disconnect=False))
+    assert note.startswith("ignored_flash_")
+    assert sm.state == gw.STATE_IDLE
+
+    # 3) Tab switch away while armed never triggers disconnect
+    sm.step(_obs(has_disconnect=True))
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(4.0)
+    for _ in range(5):
+        sm.step(_obs(window_foreground=False, has_disconnect=False))
+    assert sm.state == gw.STATE_ARMED
+
+    # 4) User input or Esc during GRACE_WAIT cancels into COOLDOWN
+    clock.advance(1.0)
+    sm.step(_obs(has_disconnect=False))
+    sm.step(_obs(has_disconnect=False))
+    assert sm.state == gw.STATE_GRACE_WAIT
+    clock.advance(0.3)
+    act, note = sm.step(_obs(has_disconnect=False, user_interacted=True))
+    assert act == gw.ACTION_NONE and note == "grace_cancelled_user"
+    assert sm.state == gw.STATE_COOLDOWN
+
+    # 5) Manual Silent Call marks agent-handled
+    clock.advance(5.0)
+    sm.step(_obs(on_queue=True, has_disconnect=False))
+    sm.step(_obs(has_disconnect=True))
+    sm.step(_obs(has_disconnect=True))
+    assert sm.state == gw.STATE_ARMED
+    sm.mark_agent_handled()
+    assert sm.state == gw.STATE_AGENT_OWNED
+
+
+def test_caller_zone_tie_breaker_prefers_top_center_and_mid_left() -> None:
+    wrect = (0, 0, 1920, 1080)
+    bottom_right = ScreenPhoneCandidate(
+        phone="0911111111",
+        raw="+249911111111",
+        source="uia",
+        bbox=(1600, 900, 160, 24),
+        priority=10,
+    )
+    top_center = ScreenPhoneCandidate(
+        phone="0922222222",
+        raw="+249922222222",
+        source="uia",
+        bbox=(860, 120, 160, 24),
+        priority=10,
+    )
+    mid_left = ScreenPhoneCandidate(
+        phone="0933333333",
+        raw="+249933333333",
+        source="uia",
+        bbox=(140, 420, 160, 24),
+        priority=10,
+    )
+    ranked = rank_and_dedupe_candidates([bottom_right, mid_left, top_center], primary_rect=wrect)
+    assert [c.phone for c in ranked] == ["0922222222", "0933333333", "0911111111"]

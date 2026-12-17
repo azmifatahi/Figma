@@ -84,6 +84,18 @@
     <string name="action_copy_num">نسخ</string>
     <string name="action_paste">لصق</string>
     <string name="action_switch_window">تبديل</string>
+    <string name="overlay_tab_main">الرئيسية والماوس</string>
+    <string name="overlay_tab_macros">الأزرار</string>
+    <string name="overlay_tab_macros_count">الأزرار (%1$d)</string>
+    <string name="overlay_macros_empty">لا توجد أزرار مخصصة حالياً. أضف أو فعّل ماكرو من تطبيق الكمبيوتر.</string>
+    <string name="overlay_macros_disconnected">اتصل بالكمبيوتر لعرض الأزرار.</string>
+    <string name="overlay_auto_wrap_on">تلقائي: يعمل</string>
+    <string name="overlay_auto_wrap_off">تلقائي: متوقف</string>
+    <string name="overlay_silent_call">مكالمة صامتة</string>
+    <string name="overlay_auto_wrap_enabled">تم تشغيل التصنيف التلقائي</string>
+    <string name="overlay_auto_wrap_disabled">تم إيقاف التصنيف التلقائي</string>
+    <string name="overlay_silent_call_running">جارٍ تصنيف المكالمة الصامتة…</string>
+    <string name="overlay_silent_call_done">تم تطبيق تصنيف المكالمة الصامتة</string>
     <string name="touchpad_hint">تحريك • نقرة=يسار • 2x=يمين • إصبعان=تمرير</string>
     <string name="btn_left_click">L</string>
     <string name="btn_right_click">R</string>

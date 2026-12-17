@@ -614,6 +614,7 @@ def rank_and_dedupe_candidates(
     cursor_pos: Optional[Tuple[int, int]] = None,
     country_code: str = "249",
     max_results: int = 4,
+    primary_rect: Optional[Tuple[int, int, int, int]] = None,
 ) -> List[ScreenPhoneCandidate]:
     """Deduplicate by normalized phone and rank cleanly (9x Sudan mobiles first, 1x right behind)."""
     _ = country_code
@@ -652,7 +653,22 @@ def rank_and_dedupe_candidates(
     cx, cy = cursor_pos if cursor_pos is not None else (None, None)
     near_threshold_sq = 110 * 110
 
-    def _sort_key(entry: Tuple[ScreenPhoneCandidate, int]) -> Tuple[int, int, int, int, int, int, int]:
+    def _caller_zone_rank(bbox: Optional[Tuple[int, int, int, int]]) -> int:
+        # Subtle tie-breaker matching Genesys Cloud caller-ID regions (top-center & mid-left).
+        if bbox is None or primary_rect is None:
+            return 1
+        pw = max(1, primary_rect[2] - primary_rect[0])
+        ph = max(1, primary_rect[3] - primary_rect[1])
+        rx = ((bbox[0] + bbox[2] * 0.5) - primary_rect[0]) / pw
+        ry = ((bbox[1] + bbox[3] * 0.5) - primary_rect[1]) / ph
+        if 0.0 <= rx <= 1.0 and 0.0 <= ry <= 1.0:
+            if ry <= 0.36 and 0.18 <= rx <= 0.82:
+                return 0  # Top-center banner
+            if 0.15 <= ry <= 0.70 and rx <= 0.52:
+                return 0  # Mid-left active call panel
+        return 1
+
+    def _sort_key(entry: Tuple[ScreenPhoneCandidate, int]) -> Tuple[int, int, int, int, int, int, int, int]:
         c, order = entry
         near_bucket = 1
         dist_sq = 10**12
@@ -668,6 +684,7 @@ def rank_and_dedupe_candidates(
             near_bucket,
             dist_sq if near_bucket == 0 else 0,
             _source_exact_rank(c.source),
+            _caller_zone_rank(c.bbox),
             y_band,
             x_pos,
             order,
@@ -2063,6 +2080,7 @@ def scan_screen_detailed(
         cursor_pos=cursor_pos,
         country_code=country_code,
         max_results=4,
+        primary_rect=fg_rect or mon_rect,
     )
     report.elapsed_ms = int(round((time.monotonic() - t0) * 1000.0))
     _set_last_report(report)

@@ -1,28 +1,28 @@
 {
-  "version": "2.7.0",
-  "version_code": 28,
-  "released_at": "2026-12-17T20:34:27Z",
+  "version": "2.8.0",
+  "version_code": 29,
+  "released_at": "2026-12-15T00:00:00Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.7.0/zoltool.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.7.0",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.0/zoltool.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.0",
   "changelog": {
-    "en": "ZolTool v2.7.0: Major accuracy upgrade for offline Sudan (+249) screen auto-copy, continuous QR/PIN auto-rotation, and a redesigned Android floating overlay! Desktop adds Windows UI Automation (reading exact text directly from Chrome, Edge, WhatsApp, Electron, search bars, address bars, and web pages even at tiny font sizes or in dark mode), upgrades WinRT OCR with overlapping 2.25x upscaled tiling + automatic dark-mode inversion + 3x top-bar/cursor rescue + multi-monitor support, fixes label/URL/RTL/invisible-Unicode/table-column matching (e.g. tel:+249, %2B249, Phone:+249, narrow spaces), pre-warms both engines on startup, and logs clear diagnostics if a Windows OCR language pack is missing. Pairing PIN and QR code now rotate automatically every 60 seconds (with a 20-second scan grace window, paused while connected, refreshed on launch/disconnect, and toggleable). On Android, the floating control pad has a sleek, better-proportioned glass layout (292dp responsive width, 22dp corners, top grab handle, circular header controls, gradient icon+label Copy/Paste tiles, refined 52dp bubble, tactile haptics, and pill feedback).",
-    "ar": "الإصدار 2.7.0 من ZolTool: ترقية جذرية لدقة النسخ التلقائي للأرقام السودانية (+249) من أي مكان على الشاشة، وتغيير تلقائي مستمر لرمز QR وPIN، وتصميم جديد وأجمل للنافذة العائمة في أندرويد! أضاف تطبيق ويندوز قراءة Windows UI Automation لاستخراج النص الدقيق مباشرة من متصفحات كروم وإيدج وواتساب ومربعات البحث وشريط العناوين والصفحات حتى مع الخطوط الصغيرة أو الوضع الداكن، مع تطوير محرك OCR المدمج بتقسيم متداخل وتكبير 2.25x وعكس تلقائي للألوان للوضع الداكن وإنقاذ بتكبير 3x للشريط العلوي وموقع المؤشر ودعم تعدد الشاشات، وإصلاح حالات الروابط والملصقات مثل tel:+249 و%2B249 والرموز المخفية وترتيب النص العربي RTL والجداول، مع تسخين مسبق عند التشغيل وتسجيل تشخيص واضح إذا كانت حزمة لغة OCR مفقودة في ويندوز. كما أصبح رمز PIN ورمز QR يتجددان تلقائياً كل 60 ثانية (مع مهلة سماح 20 ثانية لإتمام المسح، والتثبيت أثناء الاتصال، والتحديث عند التشغيل والانفصال، مع خيار إيقاف/تشغيل). وفي أندرويد تم إعادة تصميم النافذة العائمة بشكل أنيق ومقاس متناسق (عرض متجاوب 292dp، حواف دائرية 22dp، مقبض سحب علوي، أزرار دائرية في الرأس، أزرار نسخ ولصق بأيقونات وتدرج لوني واضح، فقاعة 52dp، اهتزاز لمسي خفيف، وشريط تنبيه أنيق)."
+    "en": "ZolTool v2.8.0: Adds optional offline Genesys Cloud Smart Auto Wrap-Up (default OFF, with Dry-Run, 1–14s configurable dropped-call window, 15s+ agent-owned cutoff, UI Automation + red-pixel detection + optional 5-point calibration, strict read-only call-control guards, and auto-fill of 'Call Center Service-Disconnected Call'), a one-tap Silent Call wrap-up button ('Call Center Service-Silent Call'), synced green/red Auto Wrap-Up toggle across Desktop and Android, toggleable phone-scan highlight box (now OFF by default) with top-center/mid-left caller-ID priority on ties, and a redesigned 2-tab Android floating overlay separating Main & Mouse controls from a clean scrollable 2-column Macros grid.",
+    "ar": "الإصدار 2.8.0 من ZolTool: إضافة ميزة التصنيف التلقائي الذكي لجينسيس كلاود (بدون إنترنت، متوقفة افتراضياً، مع وضع التجربة Dry-Run، ومراقبة انقطاع المكالمة خلال 1–14 ثانية قابلة للتعديل، وترك المكالمات من 15 ثانية فأكثر للموظف، وكشف ذكي عبر UI Automation والبكسل الأحمر مع معايرة اختيارية لـ 5 نقاط، وحماية صارمة تمنع الضغط على أزرار الاتصال، وإدخال «Call Center Service-Disconnected Call» تلقائياً)، وزر بضغطة واحدة لتصنيف المكالمة الصامتة («Call Center Service-Silent Call»)، وزر تشغيل/إيقاف متزامن (أخضر/أحمر) بين الكمبيوتر والهاتف، وإيقاف الإطار الأخضر حول الرقم المنسوخ افتراضياً مع خيار لتفعيله وأولوية لموقع رقم المتصل (أعلى الوسط ومنتصف اليسار)، وإعادة تنظيم النافذة العائمة في أندرويد إلى تبويبين واضحين: «الرئيسية والماوس» و«الأزرار» (شبكة عمودين قابلة للتمرير)."
   },
   "desktop": {
-    "version": "2.7.0",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.7.0/ZolTool-Desktop.exe",
-    "sha256": "45339638dd6ccb9ff084ac32acf705c0e76c6c7cb86b6ea5f20552b3518facdf",
-    "changelog_en": "ZolTool Desktop v2.7.0: 100% offline 6-tier screen phone scanner (Win32 + Windows UI Automation via comtypes for Chrome/Edge/Electron/search bars + 2.25x tiled WinRT OCR with automatic dark-mode inversion, 3x top-bar/cursor rescue, PrintWindow fallback, and multi-monitor support). Fixes tel:/%2B/invisible-Unicode/RTL-order/table-column/OCR-glyph matching, warms up engines at launch, logs scan diagnostics and NO_OCR_LANGUAGE hints. Adds automatic 60s PIN & QR rotation (with 20s grace window, countdown bar, pause while connected, fresh code on launch/disconnect, and toggle).",
-    "changelog_ar": "تطبيق ويندوز ZolTool v2.7.0: ماسح شاشة متعدد الطبقات بدون إنترنت (Win32 + Windows UI Automation لقراءة كروم وإيدج ومربعات البحث بدقة + محرك WinRT OCR بتقسيم وتكبير 2.25x وعكس تلقائي للوضع الداكن وإنقاذ 3x ودعم تعدد الشاشات). إصلاح روابط tel: و%2B والرموز المخفية وترتيب RTL والجداول وإصلاح أخطاء OCR الطفيفة، مع تسخين مسبق عند التشغيل وتشخيص واضح في السجل. إضافة التغيير التلقائي المستمر لرمز PIN وQR كل 60 ثانية (مع مهلة سماح 20 ثانية وشريط عد تنازلي وتثبيت أثناء الاتصال وتحديث عند التشغيل والانفصال)."
+    "version": "2.8.0",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.0/ZolTool-Desktop.exe",
+    "sha256": "",
+    "changelog_en": "ZolTool Desktop v2.8.0: Added Genesys Cloud Auto Wrap-Up card & background watcher (default OFF, Dry-Run, 1–14s drop window, 15s+ agent-owned cutoff, immediate cancel on Esc or user input, UIA + red-pixel detection + optional 5-point calibration, read-only guard on Disconnect/Hold/Mute/Conference, configurable Disconnected & Silent Call codes, optional Auto-click Done, and Bluetooth sync). Disabled the green auto-copy highlight box by default (toggleable in Settings) and prioritized top-center/mid-left caller-ID zones on scan ties.",
+    "changelog_ar": "تطبيق ويندوز ZolTool v2.8.0: إضافة بطاقة ومراقب التصنيف التلقائي لجينسيس كلاود (متوقف افتراضياً، وضع تجربة، نافذة انقطاع 1–14 ثانية، ترك 15 ثانية فأكثر للموظف، إلغاء فوري عند ضغط Esc أو تدخل المستخدم، كشف عبر UIA والبكسل الأحمر ومعايرة اختيارية لـ 5 نقاط، منع الضغط على أزرار إنهاء/تعليق/كتم/مؤتمر المكالمة، وتخصيص نصوص التصنيف والمزامنة عبر البلوتوث). إخفاء الإطار الأخضر عند النسخ التلقائي افتراضياً (مع خيار لإظهاره في الإعدادات) وإعطاء أولوية لأعلى الوسط ومنتصف اليسار عند تعادل الأرقام."
   },
   "android": {
-    "version": "2.7.0",
-    "version_code": 28,
+    "version": "2.8.0",
+    "version_code": 29,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.7.0/zoltool.apk",
-    "sha256": "ece0af1d99e4c3a1b19080ee5114a1cd9eece411bc58943165b2d893d5914b24",
-    "changelog_en": "ZolTool Android v2.7.0: Redesigned floating overlay pad with a sleek, better-proportioned responsive layout (292dp panel, 22dp rounded frosted background, top grab pill, circular header controls with active touchpad indicator, 52dp icon+label Copy/Paste/Switch tiles, refined 52dp bubble, tactile haptics, and pill feedback). Updated invalid-PIN message to reflect the desktop's 60-second auto-rotating PIN/QR code.",
-    "changelog_ar": "تطبيق أندرويد ZolTool v2.7.0: إعادة تصميم النافذة العائمة بشكل أجمل ومقاس متناسق ومتجاوب مع الشاشة (لوحة 292dp بحواف دائرية 22dp، مقبض سحب علوي، أزرار دائرية في الرأس مع تمييز حالة لوحة اللمس، أزرار نسخ/لصق/تبديل بأيقونات وتدرج لوني، فقاعة 52dp محسّنة، اهتزاز لمسي خفيف، وتنبيهات على شكل كبسولة). تحديث رسالة رمز PIN المرفوض لتوضيح أن الرمز يتجدد تلقائياً كل 60 ثانية."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.0/zoltool.apk",
+    "sha256": "",
+    "changelog_en": "ZolTool Android v2.8.0: Reorganized the expanded floating overlay into two tabs — 'Main & Mouse' (default) and 'Macros' (scrollable 2-column grid of custom macro buttons with empty state). Added a synced green (ON) / red (OFF) Auto Wrap-Up toggle and a one-tap Silent Call wrap-up button to the Main tab, while keeping the running-macro stop bar and feedback visible across both tabs.",
+    "changelog_ar": "تطبيق أندرويد ZolTool v2.8.0: تنظيم النافذة العائمة إلى تبويبين — «الرئيسية والماوس» (افتراضي) و«الأزرار» (شبكة عمودين قابلة للتمرير لأزرار الماكرو فقط). إضافة زر تشغيل/إيقاف التصنيف التلقائي بلون أخضر عند التشغيل وأحمر عند الإيقاف (متزامن مع الكمبيوتر) وزر «مكالمة صامتة» بضغطة واحدة في التبويب الرئيسي، مع إبقاء شريط إيقاف الماكرو والتنبيهات ظاهراً في كلا التبويبين."
   }
 }
