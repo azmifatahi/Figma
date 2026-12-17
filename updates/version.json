@@ -1,7 +1,7 @@
 {
   "version": "2.8.0",
-  "version_code": 29,
-  "released_at": "2026-12-15T00:00:00Z",
+  "version_code": 30,
+  "released_at": "2026-12-17T22:39:14Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.0/zoltool.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.0",
@@ -12,16 +12,16 @@
   "desktop": {
     "version": "2.8.0",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.0/ZolTool-Desktop.exe",
-    "sha256": "",
+    "sha256": "b7cc835c75f6891cfc5dd48d6658b31164f3175b7f8481ea4b205a42ee34285d",
     "changelog_en": "ZolTool Desktop v2.8.0: Added Genesys Cloud Auto Wrap-Up card & background watcher (default OFF, Dry-Run, 1–14s drop window, 15s+ agent-owned cutoff, immediate cancel on Esc or user input, UIA + red-pixel detection + optional 5-point calibration, read-only guard on Disconnect/Hold/Mute/Conference, configurable Disconnected & Silent Call codes, optional Auto-click Done, and Bluetooth sync). Disabled the green auto-copy highlight box by default (toggleable in Settings) and prioritized top-center/mid-left caller-ID zones on scan ties.",
     "changelog_ar": "تطبيق ويندوز ZolTool v2.8.0: إضافة بطاقة ومراقب التصنيف التلقائي لجينسيس كلاود (متوقف افتراضياً، وضع تجربة، نافذة انقطاع 1–14 ثانية، ترك 15 ثانية فأكثر للموظف، إلغاء فوري عند ضغط Esc أو تدخل المستخدم، كشف عبر UIA والبكسل الأحمر ومعايرة اختيارية لـ 5 نقاط، منع الضغط على أزرار إنهاء/تعليق/كتم/مؤتمر المكالمة، وتخصيص نصوص التصنيف والمزامنة عبر البلوتوث). إخفاء الإطار الأخضر عند النسخ التلقائي افتراضياً (مع خيار لإظهاره في الإعدادات) وإعطاء أولوية لأعلى الوسط ومنتصف اليسار عند تعادل الأرقام."
   },
   "android": {
     "version": "2.8.0",
-    "version_code": 29,
+    "version_code": 30,
     "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.0/zoltool.apk",
-    "sha256": "",
+    "sha256": "77f28de3e91e5323b34b38a73e2f9a859c3ffa0e1d881b117e62ff68ba901e85",
     "changelog_en": "ZolTool Android v2.8.0: Reorganized the expanded floating overlay into two tabs — 'Main & Mouse' (default) and 'Macros' (scrollable 2-column grid of custom macro buttons with empty state). Added a synced green (ON) / red (OFF) Auto Wrap-Up toggle and a one-tap Silent Call wrap-up button to the Main tab, while keeping the running-macro stop bar and feedback visible across both tabs.",
     "changelog_ar": "تطبيق أندرويد ZolTool v2.8.0: تنظيم النافذة العائمة إلى تبويبين — «الرئيسية والماوس» (افتراضي) و«الأزرار» (شبكة عمودين قابلة للتمرير لأزرار الماكرو فقط). إضافة زر تشغيل/إيقاف التصنيف التلقائي بلون أخضر عند التشغيل وأحمر عند الإيقاف (متزامن مع الكمبيوتر) وزر «مكالمة صامتة» بضغطة واحدة في التبويب الرئيسي، مع إبقاء شريط إيقاف الماكرو والتنبيهات ظاهراً في كلا التبويبين."
   }
