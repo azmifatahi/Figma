@@ -817,6 +817,9 @@ class BluetoothSession:
                 "version": info.get("version", "2.0.0"),
                 "screenWidth": info.get("screenWidth", 1920),
                 "screenHeight": info.get("screenHeight", 1080),
+                "autoWrapEnabled": bool(info.get("autoWrapEnabled", False)),
+                "autoWrapDryRun": bool(info.get("autoWrapDryRun", False)),
+                "autoWrapState": str(info.get("autoWrapState") or "DISABLED"),
                 "peers": {"extensions": 1, "phones": 1},
             }
             self.send_json(ack)

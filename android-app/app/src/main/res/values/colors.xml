@@ -37,6 +37,12 @@
     <color name="overlay_btn_copy_end">#0891B2</color>
     <color name="overlay_btn_paste_start">#059669</color>
     <color name="overlay_btn_paste_end">#0D9488</color>
+    <color name="overlay_btn_wrap_on_start">#10B981</color>
+    <color name="overlay_btn_wrap_on_end">#059669</color>
+    <color name="overlay_btn_wrap_off_start">#EF4444</color>
+    <color name="overlay_btn_wrap_off_end">#DC2626</color>
+    <color name="overlay_btn_silent_start">#7C3AED</color>
+    <color name="overlay_btn_silent_end">#6D28D9</color>
     <color name="overlay_btn_on_accent">#FFFFFF</color>
     <color name="overlay_strip_bg">#0F0F172A</color>
     <color name="overlay_feedback_bg">#1C0891B2</color>

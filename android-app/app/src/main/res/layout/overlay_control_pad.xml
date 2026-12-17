@@ -158,145 +158,350 @@
             android:layout_marginBottom="8dp"
             android:background="@color/overlay_divider" />
 
-        <!-- Core Quick Desktop Action Tiles -->
+        <!-- Two-Tab Segmented Switcher: Main & Mouse vs Macros -->
         <LinearLayout
+            android:id="@+id/layoutOverlayTabs"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnCoreCopy"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_overlay_btn_primary"
-                android:clickable="true"
-                android:drawablePadding="3dp"
-                android:drawableTint="@color/overlay_btn_on_accent"
-                android:drawableTop="@drawable/ic_copy_num"
-                android:elevation="2dp"
-                android:ellipsize="end"
-                android:focusable="false"
-                android:gravity="center"
-                android:maxLines="1"
-                android:paddingStart="4dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="4dp"
-                android:paddingBottom="6dp"
-                android:text="@string/action_copy_num"
-                android:textColor="@color/overlay_btn_on_accent"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnCorePaste"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_overlay_btn_paste"
-                android:clickable="true"
-                android:drawablePadding="3dp"
-                android:drawableTint="@color/overlay_btn_on_accent"
-                android:drawableTop="@drawable/ic_paste"
-                android:elevation="2dp"
-                android:ellipsize="end"
-                android:focusable="false"
-                android:gravity="center"
-                android:maxLines="1"
-                android:paddingStart="4dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="4dp"
-                android:paddingBottom="6dp"
-                android:text="@string/action_paste"
-                android:textColor="@color/overlay_btn_on_accent"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnCoreSwitchWindow"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_overlay_button"
-                android:clickable="true"
-                android:drawablePadding="3dp"
-                android:drawableTint="@color/overlay_text"
-                android:drawableTop="@drawable/ic_switch_window"
-                android:ellipsize="end"
-                android:focusable="false"
-                android:gravity="center"
-                android:maxLines="1"
-                android:paddingStart="4dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="4dp"
-                android:paddingBottom="6dp"
-                android:text="@string/action_switch_window"
-                android:textColor="@color/overlay_text"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Auto-detected Phone Candidate Quick-Pick Strip (shown when 2+ numbers appear on screen) -->
-        <LinearLayout
-            android:id="@+id/layoutPhoneCandidates"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_height="34dp"
+            android:layout_marginBottom="8dp"
             android:background="@drawable/bg_overlay_strip"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="4dp"
-            android:visibility="gone">
-
-            <HorizontalScrollView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/containerPhoneCandidates"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
+            android:padding="3dp">
 
             <TextView
-                android:id="@+id/btnDismissPhoneCandidates"
-                android:layout_width="26dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="5dp"
-                android:background="@drawable/bg_overlay_icon_btn"
+                android:id="@+id/tabOverlayMain"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_overlay_tab_active"
                 android:clickable="true"
-                android:contentDescription="@string/cd_dismiss_candidates"
+                android:ellipsize="end"
                 android:focusable="false"
                 android:gravity="center"
-                android:text="×"
-                android:textColor="@color/overlay_text"
-                android:textSize="14sp"
+                android:maxLines="1"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:text="@string/overlay_tab_main"
+                android:textColor="@color/overlay_btn_on_accent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tabOverlayMacros"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:clickable="true"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:text="@string/overlay_tab_macros"
+                android:textColor="@color/overlay_text_muted"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Dynamic Custom Macro Buttons Strip -->
-        <HorizontalScrollView
-            android:id="@+id/scrollCustomButtons"
+        <!-- Tab 1: Main Controls & Touchpad (default visible) -->
+        <LinearLayout
+            android:id="@+id/layoutTabMain"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:scrollbars="none"
+            android:orientation="vertical">
+
+            <!-- Core Quick Desktop Action Tiles -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnCoreCopy"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_overlay_btn_primary"
+                    android:clickable="true"
+                    android:drawablePadding="3dp"
+                    android:drawableTint="@color/overlay_btn_on_accent"
+                    android:drawableTop="@drawable/ic_copy_num"
+                    android:elevation="2dp"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="4dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="4dp"
+                    android:paddingBottom="6dp"
+                    android:text="@string/action_copy_num"
+                    android:textColor="@color/overlay_btn_on_accent"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnCorePaste"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_overlay_btn_paste"
+                    android:clickable="true"
+                    android:drawablePadding="3dp"
+                    android:drawableTint="@color/overlay_btn_on_accent"
+                    android:drawableTop="@drawable/ic_paste"
+                    android:elevation="2dp"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="4dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="4dp"
+                    android:paddingBottom="6dp"
+                    android:text="@string/action_paste"
+                    android:textColor="@color/overlay_btn_on_accent"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnCoreSwitchWindow"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_overlay_button"
+                    android:clickable="true"
+                    android:drawablePadding="3dp"
+                    android:drawableTint="@color/overlay_text"
+                    android:drawableTop="@drawable/ic_switch_window"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="4dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="4dp"
+                    android:paddingBottom="6dp"
+                    android:text="@string/action_switch_window"
+                    android:textColor="@color/overlay_text"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Genesys Quick Actions: Synced Green/Red Auto Wrap-Up + Silent Call -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnCoreAutoWrap"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_overlay_btn_wrap_off"
+                    android:clickable="true"
+                    android:drawablePadding="5dp"
+                    android:drawableStart="@drawable/ic_auto_wrap"
+                    android:drawableTint="@color/overlay_btn_on_accent"
+                    android:elevation="2dp"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:text="@string/overlay_auto_wrap_off"
+                    android:textColor="@color/overlay_btn_on_accent"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnCoreSilentCall"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_overlay_btn_silent"
+                    android:clickable="true"
+                    android:drawablePadding="5dp"
+                    android:drawableStart="@drawable/ic_silent_call"
+                    android:drawableTint="@color/overlay_btn_on_accent"
+                    android:elevation="2dp"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:text="@string/overlay_silent_call"
+                    android:textColor="@color/overlay_btn_on_accent"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Auto-detected Phone Candidate Quick-Pick Strip (shown when 2+ numbers appear on screen) -->
+            <LinearLayout
+                android:id="@+id/layoutPhoneCandidates"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_overlay_strip"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="4dp"
+                android:visibility="gone">
+
+                <HorizontalScrollView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/containerPhoneCandidates"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView
+                    android:id="@+id/btnDismissPhoneCandidates"
+                    android:layout_width="26dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="5dp"
+                    android:background="@drawable/bg_overlay_icon_btn"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_dismiss_candidates"
+                    android:focusable="false"
+                    android:gravity="center"
+                    android:text="×"
+                    android:textColor="@color/overlay_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Compact Mini Virtual Touchpad + Dedicated L/R Buttons -->
+            <LinearLayout
+                android:id="@+id/layoutTouchpadContainer"
+                android:layout_width="match_parent"
+                android:layout_height="116dp"
+                android:layout_marginTop="9dp"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:id="@+id/viewTouchpad"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="7dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_touchpad"
+                    android:clickable="true"
+                    android:focusable="false">
+
+                    <View
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:layout_gravity="center"
+                        android:alpha="0.40"
+                        android:background="@drawable/bg_touchpad_dot" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="bottom|center_horizontal"
+                        android:layout_margin="6dp"
+                        android:gravity="center"
+                        android:maxLines="2"
+                        android:text="@string/touchpad_hint"
+                        android:textColor="@color/overlay_text_muted"
+                        android:textSize="9.5sp" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="52dp"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/btnTouchpadLeft"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_marginBottom="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_overlay_button"
+                        android:clickable="true"
+                        android:focusable="false"
+                        android:gravity="center"
+                        android:text="@string/btn_left_click"
+                        android:textColor="@color/overlay_text"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnTouchpadRight"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_overlay_button"
+                        android:clickable="true"
+                        android:focusable="false"
+                        android:gravity="center"
+                        android:text="@string/btn_right_click"
+                        android:textColor="@color/overlay_text"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Tab 2: Custom Macro Buttons Only (vertical scrollable 2-column grid) -->
+        <LinearLayout
+            android:id="@+id/layoutTabMacros"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
             android:visibility="gone">
 
-            <LinearLayout
-                android:id="@+id/containerCustomButtons"
-                android:layout_width="wrap_content"
+            <ScrollView
+                android:id="@+id/scrollCustomButtons"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+                android:fadeScrollbars="true"
+                android:overScrollMode="ifContentScrolls"
+                android:scrollbars="vertical"
+                android:visibility="gone">
 
-        <!-- Running Macro Progress, Countdown & Stop Bar -->
+                <LinearLayout
+                    android:id="@+id/containerCustomButtons"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
+
+            <TextView
+                android:id="@+id/tvMacrosEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_overlay_strip"
+                android:gravity="center"
+                android:lineSpacingExtra="2dp"
+                android:padding="16dp"
+                android:text="@string/overlay_macros_empty"
+                android:textColor="@color/overlay_text_muted"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Running Macro Progress, Countdown & Stop Bar (always visible across tabs) -->
         <LinearLayout
             android:id="@+id/layoutOverlayMacroProgress"
             android:layout_width="match_parent"
@@ -345,79 +550,6 @@
                 android:textColor="#FFFFFF"
                 android:textSize="10sp"
                 android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Compact Mini Virtual Touchpad + Dedicated L/R Buttons -->
-        <LinearLayout
-            android:id="@+id/layoutTouchpadContainer"
-            android:layout_width="match_parent"
-            android:layout_height="116dp"
-            android:layout_marginTop="9dp"
-            android:orientation="horizontal">
-
-            <FrameLayout
-                android:id="@+id/viewTouchpad"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginEnd="7dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_touchpad"
-                android:clickable="true"
-                android:focusable="false">
-
-                <View
-                    android:layout_width="10dp"
-                    android:layout_height="10dp"
-                    android:layout_gravity="center"
-                    android:alpha="0.40"
-                    android:background="@drawable/bg_touchpad_dot" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="bottom|center_horizontal"
-                    android:layout_margin="6dp"
-                    android:gravity="center"
-                    android:maxLines="2"
-                    android:text="@string/touchpad_hint"
-                    android:textColor="@color/overlay_text_muted"
-                    android:textSize="9.5sp" />
-            </FrameLayout>
-
-            <LinearLayout
-                android:layout_width="52dp"
-                android:layout_height="match_parent"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/btnTouchpadLeft"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginBottom="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_overlay_button"
-                    android:clickable="true"
-                    android:focusable="false"
-                    android:gravity="center"
-                    android:text="@string/btn_left_click"
-                    android:textColor="@color/overlay_text"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnTouchpadRight"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_overlay_button"
-                    android:clickable="true"
-                    android:focusable="false"
-                    android:gravity="center"
-                    android:text="@string/btn_right_click"
-                    android:textColor="@color/overlay_text"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
         </LinearLayout>
 
         <!-- Inline Ephemeral Feedback Pill -->
