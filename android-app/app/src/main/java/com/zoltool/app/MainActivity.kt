@@ -1149,7 +1149,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                 snapshot.state == BluetoothBridgeClient.ConnectionState.AUTH_ERROR)
         ) {
             tvConnectionError.text = when (snapshot.errorMessage) {
-                "INVALID_PIN" -> getString(R.string.err_invalid_pin)
+                "INVALID_PIN" -> getString(R.string.err_pin_rejected)
                 "RATE_LIMITED" -> getString(R.string.status_rate_limited)
                 "BT_UNSUPPORTED" -> getString(R.string.bt_err_unsupported)
                 "BT_PERMISSION_REQUIRED" -> getString(R.string.bt_err_permission)

@@ -23,12 +23,29 @@
     <color name="status_disconnected">#64748B</color>
 
     <color name="overlay_surface">#EB0F172A</color>
+    <color name="overlay_panel_top">#F2131D35</color>
+    <color name="overlay_panel_bottom">#F5090E1A</color>
     <color name="overlay_stroke">#4794A3B8</color>
-    <color name="overlay_bubble_stroke">#B3FFFFFF</color>
+    <color name="overlay_handle">#4D94A3B8</color>
+    <color name="overlay_divider">#2494A3B8</color>
+    <color name="overlay_bubble_stroke">#CCFFFFFF</color>
+    <color name="overlay_icon_btn_bg">#1AFFFFFF</color>
+    <color name="overlay_icon_btn_active_bg">#3D6366F1</color>
     <color name="overlay_button_bg">#E61E293B</color>
+    <color name="overlay_button_stroke">#3394A3B8</color>
+    <color name="overlay_btn_copy_start">#6366F1</color>
+    <color name="overlay_btn_copy_end">#06B6D4</color>
+    <color name="overlay_btn_paste_start">#10B981</color>
+    <color name="overlay_btn_paste_end">#0D9488</color>
+    <color name="overlay_btn_on_accent">#FFFFFF</color>
+    <color name="overlay_strip_bg">#381E293B</color>
+    <color name="overlay_feedback_bg">#2906B6D4</color>
+    <color name="overlay_feedback_error_bg">#29EF4444</color>
     <color name="overlay_text">#F8FAFC</color>
     <color name="overlay_text_muted">#94A3B8</color>
     <color name="touchpad_surface">#CC1E293B</color>
-    <color name="touchpad_stroke">#4794A3B8</color>
+    <color name="overlay_touchpad_top">#E0172136</color>
+    <color name="overlay_touchpad_bottom">#EB0D1526</color>
+    <color name="touchpad_stroke">#3D94A3B8</color>
     <color name="ripple_tint">#336366F1</color>
 </resources>

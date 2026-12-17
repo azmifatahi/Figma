@@ -30,6 +30,11 @@ if sys.platform == "win32":
             extra_hiddenimports += collect_submodules(mod)
         except Exception:
             pass
+    for cmod in ("comtypes", "comtypes.gen"):
+        try:
+            extra_hiddenimports += collect_submodules(cmod)
+        except Exception:
+            pass
 
 a = Analysis(
     [str(APP_ROOT / "main.py")],

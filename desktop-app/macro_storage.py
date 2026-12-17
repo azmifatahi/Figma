@@ -264,6 +264,7 @@ class DesktopConfig:
     show_macro_hud: bool = False
     check_updates_on_start: bool = True
     mouse_sensitivity: float = 1.0
+    auto_rotate_pin: bool = True
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -279,6 +280,7 @@ class DesktopConfig:
             "showMacroHud": bool(self.show_macro_hud),
             "checkUpdatesOnStart": bool(self.check_updates_on_start),
             "mouseSensitivity": max(0.25, min(4.0, float(self.mouse_sensitivity or 1.0))),
+            "autoRotatePin": bool(self.auto_rotate_pin),
         }
 
     @classmethod
@@ -306,6 +308,7 @@ class DesktopConfig:
                 0.25,
                 min(4.0, float(data.get("mouseSensitivity", data.get("mouse_sensitivity", 1.0)) or 1.0)),
             ),
+            auto_rotate_pin=bool(data.get("autoRotatePin", data.get("auto_rotate_pin", True))),
         )
 
 

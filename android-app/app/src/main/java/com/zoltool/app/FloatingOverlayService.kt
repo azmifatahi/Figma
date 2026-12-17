@@ -28,6 +28,7 @@ import android.text.TextUtils
 import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -43,6 +44,7 @@ import androidx.core.content.ContextCompat
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
@@ -370,6 +372,14 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         overlayBubble = view.findViewById(R.id.overlayBubble)
         overlayPanel = view.findViewById(R.id.overlayPanel)
+        overlayPanel?.let { panel ->
+            val dm = overlayContext.resources.displayMetrics
+            val screenWidthDp = dm.widthPixels / dm.density
+            val clampedWidthDp = min(296f, screenWidthDp - 20f).coerceAtLeast(248f)
+            panel.layoutParams = panel.layoutParams.apply {
+                width = (clampedWidthDp * dm.density).roundToInt()
+            }
+        }
         viewBubbleStatusDot = view.findViewById(R.id.viewBubbleStatusDot)
         viewOverlayStatusDot = view.findViewById(R.id.viewOverlayStatusDot)
         scrollCustomButtons = view.findViewById(R.id.scrollCustomButtons)
@@ -382,6 +392,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         layoutTouchpadContainer = view.findViewById(R.id.layoutTouchpadContainer)
         tvFeedback = view.findViewById(R.id.tvOverlayFeedback)
 
+        val grabPill = view.findViewById<View>(R.id.viewOverlayGrabPill)
         val header = view.findViewById<View>(R.id.overlayHeader)
         val title = view.findViewById<View>(R.id.tvOverlayTitle)
         val btnToggleTouchpad = view.findViewById<ImageButton>(R.id.btnOverlayToggleTouchpad)
@@ -405,6 +416,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         // Attach drag handling across the entire header bar (including title & header buttons)
         // so dragging works from anywhere on the top bar while short taps still click buttons
         // and long-pressing the title opens the main app.
+        attachDragBehavior(grabPill, isBubbleTarget = false)
         attachDragBehavior(header, isBubbleTarget = false)
         attachDragBehavior(title, isBubbleTarget = false, onLongPress = openMainApp)
         attachDragBehavior(btnToggleTouchpad, showPressedState = true, onTap = { btnToggleTouchpad.performClick() })
@@ -430,10 +442,25 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             stopSelf()
         }
 
+        val updateTouchpadToggleVisual = {
+            btnToggleTouchpad.setBackgroundResource(
+                if (isTouchpadVisible) R.drawable.bg_overlay_icon_btn_active else R.drawable.bg_overlay_icon_btn,
+            )
+            btnToggleTouchpad.imageTintList = ColorStateList.valueOf(
+                ContextCompat.getColor(
+                    overlayContext,
+                    if (isTouchpadVisible) R.color.color_primary else R.color.overlay_text_muted,
+                ),
+            )
+        }
+        updateTouchpadToggleVisual()
+
         btnToggleTouchpad.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             isTouchpadVisible = !isTouchpadVisible
             ZolToolPrefs.setOverlayTouchpadVisible(this, isTouchpadVisible)
             layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
+            updateTouchpadToggleVisual()
             clampAndUpdatePosition()
             rootView?.post { clampAndUpdatePosition() }
         }
@@ -450,6 +477,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
 
         btnCopy.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             clearPhoneCandidates()
             sendOrWarn {
                 val ok = BluetoothBridgeClient.sendCopySelection(autoDetect = true)
@@ -460,19 +488,24 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             }
         }
         btnPaste.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             clearPhoneCandidates()
             sendOrWarn { BluetoothBridgeClient.sendPasteText() }
         }
         btnSwitchWin.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("alt", "tab")) }
         }
         btnStopMacro.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             BluetoothBridgeClient.sendStopMacro()
         }
         btnLeft.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             sendOrWarn { BluetoothBridgeClient.sendMouseClick("left") }
         }
         btnRight.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             sendOrWarn { BluetoothBridgeClient.sendMouseClick("right") }
         }
 
@@ -496,9 +529,16 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     private fun applyExpandedState(restorePosition: Boolean = false) {
-        overlayBubble?.visibility = if (isMinimized) View.VISIBLE else View.GONE
-        overlayPanel?.visibility = if (isMinimized) View.GONE else View.VISIBLE
+        val bubble = overlayBubble
+        val panel = overlayPanel
+        bubble?.visibility = if (isMinimized) View.VISIBLE else View.GONE
+        panel?.visibility = if (isMinimized) View.GONE else View.VISIBLE
         if (restorePosition) {
+            if (!isMinimized && panel != null) {
+                panel.animate().cancel()
+                panel.alpha = 0.86f
+                panel.animate().alpha(1f).setDuration(110L).start()
+            }
             if (isMinimized) {
                 if (ZolToolPrefs.hasBubblePosition(this)) {
                     layoutParams.x = ZolToolPrefs.getBubbleX(this)
@@ -532,9 +572,15 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 if (isError) R.color.status_error else R.color.color_accent,
             ),
         )
+        tv.backgroundTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(
+                overlayContext,
+                if (isError) R.color.overlay_feedback_error_bg else R.color.overlay_feedback_bg,
+            ),
+        )
         tv.visibility = View.VISIBLE
         mainHandler.removeCallbacks(hideFeedbackRunnable)
-        mainHandler.postDelayed(hideFeedbackRunnable, 2400L)
+        mainHandler.postDelayed(hideFeedbackRunnable, if (isError) 3400L else 2400L)
     }
 
     private fun populateCustomButtons() {
@@ -554,10 +600,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         scroller.visibility = View.VISIBLE
 
         val density = overlayContext.resources.displayMetrics.density
-        val padH = (10 * density).roundToInt()
-        val heightPx = (30 * density).roundToInt()
-        val gapPx = (5 * density).roundToInt()
-        val cornerPx = 8f * density
+        val padH = (11 * density).roundToInt()
+        val heightPx = (32 * density).roundToInt()
+        val gapPx = (6 * density).roundToInt()
+        val cornerPx = 10f * density
 
         for ((index, macro) in macros.withIndex()) {
             val chip = TextView(overlayContext).apply {
@@ -1014,8 +1060,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 return (activeChild.measuredWidth + padX) to (activeChild.measuredHeight + padY)
             }
         }
-        val fallbackW = ((if (isMinimized) 48 else 252) * density).roundToInt() + padX
-        val fallbackH = ((if (isMinimized) 48 else 200) * density).roundToInt() + padY
+        val fallbackW = ((if (isMinimized) 52 else 292) * density).roundToInt() + padX
+        val fallbackH = ((if (isMinimized) 52 else 236) * density).roundToInt() + padY
         return fallbackW to fallbackH
     }
 
@@ -1058,10 +1104,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
         bar.visibility = View.VISIBLE
         val density = overlayContext.resources.displayMetrics.density
-        val padH = (9 * density).roundToInt()
-        val heightPx = (26 * density).roundToInt()
+        val padH = (10 * density).roundToInt()
+        val heightPx = (28 * density).roundToInt()
         val gapPx = (5 * density).roundToInt()
-        val cornerPx = 7f * density
+        val cornerPx = 9f * density
         val defaultTextColor = overlayContext.getColor(R.color.overlay_text)
 
         for ((index, candidate) in latestPhoneCandidates.withIndex()) {
@@ -1096,6 +1142,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     }
                 }
                 setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     selectedPhoneCandidate = candidate.phone
                     renderPhoneCandidates()
                     mainHandler.removeCallbacks(hideCandidatesRunnable)

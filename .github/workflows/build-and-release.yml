@@ -224,6 +224,30 @@ jobs:
         run: |
           python -c "import socket; print('AF_BLUETOOTH=', getattr(socket, 'AF_BLUETOOTH', None), 'BTPROTO_RFCOMM=', getattr(socket, 'BTPROTO_RFCOMM', None)); assert hasattr(socket, 'AF_BLUETOOTH'), 'Python build missing AF_BLUETOOTH'"
 
+      - name: Pre-generate UIAutomationClient typelib for comtypes
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, sys
+          sys.coinit_flags = 0
+          try:
+              import comtypes, comtypes.client
+              try:
+                  comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+              except OSError:
+                  pass
+              mod = comtypes.client.GetModule("UIAutomationCore.dll")
+              from comtypes.gen import UIAutomationClient
+              assert hasattr(UIAutomationClient, "IUIAutomation"), "IUIAutomation missing"
+              gen_dir = pathlib.Path(UIAutomationClient.__file__).resolve().parent
+              files = sorted(p.name for p in gen_dir.glob("*.py"))
+              print(f"::notice::Pre-generated UIAutomationClient in {gen_dir} ({mod.__name__}): {files}")
+          except Exception as exc:
+              print(f"::error::Pre-generate UIAutomationClient failed: {type(exc).__name__}: {exc}")
+              raise
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build single-file ZolTool-Desktop.exe with PyInstaller
         working-directory: desktop-app
         run: |
@@ -252,6 +276,21 @@ jobs:
             Write-Error "Expected version '$($env:VERSION)' in smoke test output '$output'"
             exit 1
           }
+          $scanFile = Join-Path (Resolve-Path "desktop-app\dist") "scanner-check.txt"
+          $sproc = Start-Process -FilePath $exePath -ArgumentList "--self-test-scanner","--version-out",$scanFile -Wait -PassThru
+          if (Test-Path $scanFile) {
+            $soutput = (Get-Content -Raw -Path $scanFile).Trim()
+            Write-Host "Scanner self-test output: $soutput"
+            Remove-Item -Force $scanFile
+          } else {
+            $soutput = ""
+          }
+          if ($sproc.ExitCode -ne 0) {
+            Write-Host "::error::Scanner self-test failed (exit $($sproc.ExitCode)): $soutput"
+            Write-Error "ZolTool-Desktop.exe --self-test-scanner exited with code $($sproc.ExitCode). Output: $soutput"
+            exit $sproc.ExitCode
+          }
+          Write-Host "::notice::Frozen scanner self-test: $soutput"
           Get-Item $exePath | Select-Object Name, Length
 
       - name: Live-test apply_update.bat PID wait, swap & rollback (Windows)

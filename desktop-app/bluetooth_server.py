@@ -109,8 +109,10 @@ class PinAuthenticator:
         max_failures: int = 5,
         lockout_seconds: float = 30.0,
         monotonic_fn: Callable[[], float] = time.monotonic,
+        grace_pin_provider: Optional[Callable[[], str]] = None,
     ) -> None:
         self._pin_provider = pin_provider
+        self._grace_pin_provider = grace_pin_provider
         self._max_failures = max(1, int(max_failures))
         self._lockout_seconds = max(1.0, float(lockout_seconds))
         self._monotonic = monotonic_fn
@@ -132,7 +134,12 @@ class PinAuthenticator:
                 return False, "INVALID_PIN", "PIN must be 4 to 6 numeric digits."
 
             expected = str(self._pin_provider() or "").strip()
-            if not PIN_REGEX.fullmatch(expected) or not hmac.compare_digest(candidate, expected):
+            matched = bool(PIN_REGEX.fullmatch(expected) and hmac.compare_digest(candidate, expected))
+            if not matched and self._grace_pin_provider is not None:
+                grace = str(self._grace_pin_provider() or "").strip()
+                if PIN_REGEX.fullmatch(grace) and hmac.compare_digest(candidate, grace):
+                    matched = True
+            if not matched:
                 self._record_failure(now)
                 return False, "INVALID_PIN", "Incorrect pairing PIN."
 
@@ -150,6 +157,150 @@ class PinAuthenticator:
         with self._lock:
             self._failures = 0
             self._locked_until = 0.0
+
+
+def _default_pin_generator() -> str:
+    import secrets
+
+    return f"{secrets.randbelow(10000):04d}"
+
+
+class PinRotationState:
+    """Thread-safe controller for continuously rotating pairing PIN & QR codes."""
+
+    def __init__(
+        self,
+        initial_pin: str,
+        *,
+        interval_s: float = 60.0,
+        grace_s: float = 20.0,
+        enabled: bool = True,
+        pin_generator: Callable[[], str] = _default_pin_generator,
+        monotonic_fn: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._lock = threading.Lock()
+        self.interval_s = max(10.0, float(interval_s))
+        self.grace_s = max(0.0, min(float(grace_s), self.interval_s))
+        self._enabled = bool(enabled)
+        self._pin_generator = pin_generator
+        self._monotonic = monotonic_fn
+        now = self._monotonic()
+        self._current_pin = str(initial_pin or "").strip() or self._pin_generator()
+        self._grace_pin = ""
+        self._grace_until = 0.0
+        self._next_rotate_at = now + self.interval_s
+        self._connected = False
+
+    def _pick_distinct_pin(self, avoid: str) -> str:
+        candidate = avoid
+        for _ in range(16):
+            candidate = str(self._pin_generator() or "").strip()
+            if candidate and candidate != avoid:
+                return candidate
+        return candidate or avoid
+
+    @property
+    def enabled(self) -> bool:
+        with self._lock:
+            return self._enabled
+
+    @property
+    def connected(self) -> bool:
+        with self._lock:
+            return self._connected
+
+    def current_pin(self) -> str:
+        with self._lock:
+            return self._current_pin
+
+    def grace_pin(self) -> str:
+        with self._lock:
+            if not self._grace_pin or self._monotonic() >= self._grace_until:
+                self._grace_pin = ""
+                self._grace_until = 0.0
+                return ""
+            return self._grace_pin
+
+    def seconds_remaining(self) -> int:
+        with self._lock:
+            if not self._enabled or self._connected:
+                return int(round(self.interval_s))
+            rem = self._next_rotate_at - self._monotonic()
+            if rem <= 0:
+                return 0
+            whole = int(rem)
+            return whole if rem == whole else whole + 1
+
+    def rotate_now(self, *, keep_grace: bool = True) -> str:
+        with self._lock:
+            now = self._monotonic()
+            old_pin = self._current_pin
+            new_pin = self._pick_distinct_pin(old_pin)
+            self._current_pin = new_pin
+            if keep_grace and self.grace_s > 0 and old_pin and old_pin != new_pin:
+                self._grace_pin = old_pin
+                self._grace_until = now + self.grace_s
+            else:
+                self._grace_pin = ""
+                self._grace_until = 0.0
+            self._next_rotate_at = now + self.interval_s
+            return new_pin
+
+    def set_manual_pin(self, pin: str) -> None:
+        with self._lock:
+            now = self._monotonic()
+            self._current_pin = str(pin or "").strip() or self._current_pin
+            self._grace_pin = ""
+            self._grace_until = 0.0
+            self._next_rotate_at = now + self.interval_s
+
+    def set_enabled(self, enabled: bool) -> None:
+        with self._lock:
+            self._enabled = bool(enabled)
+            self._next_rotate_at = self._monotonic() + self.interval_s
+            if not self._enabled:
+                self._grace_pin = ""
+                self._grace_until = 0.0
+
+    def set_connected(self, connected: bool) -> bool:
+        """Update connection state; returns True if PIN rotated immediately on disconnect."""
+        with self._lock:
+            was = self._connected
+            self._connected = bool(connected)
+            now = self._monotonic()
+            if self._connected:
+                self._grace_pin = ""
+                self._grace_until = 0.0
+                return False
+            if was and self._enabled:
+                new_pin = self._pick_distinct_pin(self._current_pin)
+                self._current_pin = new_pin
+                self._grace_pin = ""
+                self._grace_until = 0.0
+                self._next_rotate_at = now + self.interval_s
+                return True
+            self._next_rotate_at = now + self.interval_s
+            return False
+
+    def tick(self) -> bool:
+        """Advance clock; returns True if PIN rotated."""
+        with self._lock:
+            now = self._monotonic()
+            if self._grace_pin and now >= self._grace_until:
+                self._grace_pin = ""
+                self._grace_until = 0.0
+            if not self._enabled or self._connected:
+                return False
+            if now >= self._next_rotate_at:
+                old_pin = self._current_pin
+                new_pin = self._pick_distinct_pin(old_pin)
+                self._current_pin = new_pin
+                if self.grace_s > 0 and old_pin and old_pin != new_pin:
+                    self._grace_pin = old_pin
+                    self._grace_until = now + self.grace_s
+                self._next_rotate_at = now + self.interval_s
+                return True
+            return False
 
 
 class _GUID(ctypes.Structure):
@@ -863,6 +1014,7 @@ class BluetoothServer:
         com_port: str = "",
         baud_rate: int = DEFAULT_BAUD_RATE,
         retry_interval_s: float = 5.0,
+        grace_pin_provider: Optional[Callable[[], str]] = None,
     ) -> None:
         self._pin_provider = pin_provider
         self._on_message = on_message
@@ -874,7 +1026,10 @@ class BluetoothServer:
         self.baud_rate = int(baud_rate)
         self.retry_interval_s = max(1.0, float(retry_interval_s))
 
-        self._authenticator = PinAuthenticator(pin_provider=self._pin_provider)
+        self._authenticator = PinAuthenticator(
+            pin_provider=self._pin_provider,
+            grace_pin_provider=grace_pin_provider,
+        )
         self._sdp = WindowsSdpAdvertiser()
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None

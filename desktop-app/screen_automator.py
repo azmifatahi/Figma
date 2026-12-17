@@ -16,10 +16,10 @@ from screen_scanner import extract_screen_phone_candidates
 
 # Matches phone-like strings with ASCII, Arabic-Indic, or Extended Arabic-Indic digits.
 _ARABIC_INDIC_TRANS = str.maketrans(
-    "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹＋–—−\u00a0",
-    "01234567890123456789+--- ",
+    "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹＋\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u00a0\u2009\u202f",
+    "01234567890123456789+-------   ",
 )
-_BIDI_CONTROL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+_BIDI_CONTROL_RE = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 _PHONE_CANDIDATE_RE = re.compile(r"^\s*(?:\+|00|\(\s*\+)?[\d\s().\-/]{7,26}\+?\s*$")
 _PHONE_EXTRACT_RE = re.compile(r"(?:\+|00)?\d[\d\s().\-]{6,18}\d")
 
@@ -1025,10 +1025,11 @@ class ScreenAutomator:
 
         if do_norm:
             out_text, was_norm = normalize_clipboard_text(copied, country_code=cc)
-            if not was_norm and auto_detect and "\n" not in copied and len(copied.strip()) <= 56:
+            if not was_norm and auto_detect and "\n" not in copied and len(copied.strip()) <= 160:
                 extracted = extract_screen_phone_candidates(copied, country_code=cc, source="selection")
-                if len(extracted) == 1:
-                    out_text = extracted[0].phone
+                unique_phones = list(dict.fromkeys(c.phone for c in extracted if c.phone))
+                if len(unique_phones) == 1:
+                    out_text = unique_phones[0]
                     was_norm = True
             if was_norm and out_text != copied:
                 self.backend.set_clipboard(out_text)
