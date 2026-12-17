@@ -2,31 +2,33 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:padding="4dp">
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:padding="6dp">
 
-    <!-- Minimized Draggable Bubble (48dp) -->
+    <!-- Minimized Draggable Bubble (52dp) -->
     <FrameLayout
         android:id="@+id/overlayBubble"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
         android:background="@drawable/bg_overlay_bubble"
         android:clickable="true"
         android:contentDescription="@string/cd_open_overlay"
-        android:elevation="8dp"
+        android:elevation="12dp"
         android:focusable="false"
         android:visibility="gone">
 
         <ImageView
-            android:layout_width="26dp"
-            android:layout_height="26dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             android:layout_gravity="center"
             android:contentDescription="@string/app_name"
             android:src="@drawable/ic_zoltool_notification" />
 
         <View
             android:id="@+id/viewBubbleStatusDot"
-            android:layout_width="11dp"
-            android:layout_height="11dp"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
             android:layout_gravity="top|end"
             android:layout_margin="2dp"
             android:background="@drawable/bg_status_dot" />
@@ -35,32 +37,45 @@
     <!-- Expanded Floating Control Pad -->
     <LinearLayout
         android:id="@+id/overlayPanel"
-        android:layout_width="264dp"
+        android:layout_width="292dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_overlay_panel"
-        android:elevation="10dp"
+        android:elevation="14dp"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="12dp">
+
+        <!-- Subtle Top Grab Pill -->
+        <View
+            android:id="@+id/viewOverlayGrabPill"
+            android:layout_width="38dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_overlay_handle"
+            android:clickable="true"
+            android:contentDescription="@string/cd_drag_overlay"
+            android:focusable="false" />
 
         <!-- Draggable Header / Grip Bar -->
         <LinearLayout
             android:id="@+id/overlayHeader"
             android:layout_width="match_parent"
-            android:layout_height="32dp"
+            android:layout_height="34dp"
             android:clickable="true"
             android:contentDescription="@string/cd_drag_overlay"
             android:focusable="false"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="1dp"
-            android:paddingEnd="1dp">
+            android:orientation="horizontal">
 
             <ImageView
                 android:id="@+id/ivOverlayDragHandle"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginEnd="3dp"
-                android:alpha="0.78"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginEnd="4dp"
+                android:alpha="0.65"
                 android:contentDescription="@string/cd_drag_overlay"
                 android:src="@drawable/ic_drag_handle"
                 android:tint="@color/overlay_text_muted" />
@@ -75,115 +90,148 @@
                 android:id="@+id/tvOverlayTitle"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="5dp"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="4dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:gravity="center_vertical"
+                android:letterSpacing="0.01"
                 android:maxLines="1"
                 android:text="@string/app_name"
                 android:textColor="@color/overlay_text"
-                android:textSize="12.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <ImageButton
                 android:id="@+id/btnOverlayToggleTouchpad"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_overlay_icon_btn"
                 android:contentDescription="@string/cd_toggle_touchpad"
-                android:padding="4dp"
+                android:padding="6dp"
+                android:scaleType="centerInside"
                 android:src="@drawable/ic_touchpad"
                 android:tint="@color/overlay_text_muted" />
 
             <ImageButton
                 android:id="@+id/btnOverlayTheme"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_overlay_icon_btn"
                 android:contentDescription="@string/cd_switch_theme"
-                android:padding="4dp"
+                android:padding="6dp"
+                android:scaleType="centerInside"
                 android:src="@drawable/ic_theme"
                 android:tint="@color/overlay_text_muted" />
 
             <ImageButton
                 android:id="@+id/btnOverlayMinimize"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_overlay_icon_btn"
                 android:contentDescription="@string/cd_minimize"
-                android:padding="4dp"
+                android:padding="6dp"
+                android:scaleType="centerInside"
                 android:src="@drawable/ic_minimize"
                 android:tint="@color/overlay_text" />
 
             <ImageButton
                 android:id="@+id/btnOverlayClose"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_overlay_icon_btn"
                 android:contentDescription="@string/cd_close_overlay"
-                android:padding="5dp"
+                android:padding="6dp"
+                android:scaleType="centerInside"
                 android:src="@drawable/ic_close"
                 android:tint="@color/overlay_text_muted" />
         </LinearLayout>
 
-        <!-- Core Quick Desktop Actions Row -->
+        <!-- Hairline Divider -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="7dp"
+            android:layout_marginBottom="8dp"
+            android:background="@color/overlay_divider" />
+
+        <!-- Core Quick Desktop Action Tiles -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/btnCoreCopy"
                 android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginEnd="4dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_overlay_button"
+                android:background="@drawable/bg_overlay_btn_primary"
                 android:clickable="true"
+                android:drawablePadding="3dp"
+                android:drawableTint="@color/overlay_btn_on_accent"
+                android:drawableTop="@drawable/ic_copy_num"
+                android:elevation="2dp"
                 android:ellipsize="end"
                 android:focusable="false"
                 android:gravity="center"
                 android:maxLines="1"
                 android:paddingStart="4dp"
+                android:paddingTop="8dp"
                 android:paddingEnd="4dp"
+                android:paddingBottom="6dp"
                 android:text="@string/action_copy_num"
-                android:textColor="@color/overlay_text"
+                android:textColor="@color/overlay_btn_on_accent"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/btnCorePaste"
                 android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginEnd="4dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_overlay_button"
+                android:background="@drawable/bg_overlay_btn_paste"
                 android:clickable="true"
+                android:drawablePadding="3dp"
+                android:drawableTint="@color/overlay_btn_on_accent"
+                android:drawableTop="@drawable/ic_paste"
+                android:elevation="2dp"
                 android:ellipsize="end"
                 android:focusable="false"
                 android:gravity="center"
                 android:maxLines="1"
                 android:paddingStart="4dp"
+                android:paddingTop="8dp"
                 android:paddingEnd="4dp"
+                android:paddingBottom="6dp"
                 android:text="@string/action_paste"
-                android:textColor="@color/overlay_text"
+                android:textColor="@color/overlay_btn_on_accent"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/btnCoreSwitchWindow"
                 android:layout_width="0dp"
-                android:layout_height="34dp"
+                android:layout_height="52dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_overlay_button"
                 android:clickable="true"
+                android:drawablePadding="3dp"
+                android:drawableTint="@color/overlay_text"
+                android:drawableTop="@drawable/ic_switch_window"
                 android:ellipsize="end"
                 android:focusable="false"
                 android:gravity="center"
                 android:maxLines="1"
                 android:paddingStart="4dp"
+                android:paddingTop="8dp"
                 android:paddingEnd="4dp"
+                android:paddingBottom="6dp"
                 android:text="@string/action_switch_window"
                 android:textColor="@color/overlay_text"
                 android:textSize="10.5sp"
@@ -195,9 +243,11 @@
             android:id="@+id/layoutPhoneCandidates"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_overlay_strip"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:padding="4dp"
             android:visibility="gone">
 
             <HorizontalScrollView
@@ -216,17 +266,17 @@
 
             <TextView
                 android:id="@+id/btnDismissPhoneCandidates"
-                android:layout_width="24dp"
-                android:layout_height="26dp"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/bg_overlay_button"
+                android:layout_width="26dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="5dp"
+                android:background="@drawable/bg_overlay_icon_btn"
                 android:clickable="true"
                 android:contentDescription="@string/cd_dismiss_candidates"
                 android:focusable="false"
                 android:gravity="center"
                 android:text="×"
                 android:textColor="@color/overlay_text"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -235,7 +285,7 @@
             android:id="@+id/scrollCustomButtons"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:scrollbars="none"
             android:visibility="gone">
 
@@ -251,14 +301,14 @@
             android:id="@+id/layoutOverlayMacroProgress"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_danger_banner"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="7dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="5dp"
-            android:paddingBottom="5dp"
+            android:paddingStart="9dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="6dp"
             android:visibility="gone">
 
             <ProgressBar
@@ -272,25 +322,25 @@
                 android:id="@+id/tvOverlayMacroProgress"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:layout_marginEnd="5dp"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/overlay_text"
-                android:textSize="10sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/btnOverlayStopMacro"
                 android:layout_width="wrap_content"
-                android:layout_height="24dp"
+                android:layout_height="26dp"
                 android:background="@drawable/bg_stop_button"
                 android:clickable="true"
                 android:focusable="false"
                 android:gravity="center"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
                 android:text="@string/btn_stop"
                 android:textColor="#FFFFFF"
                 android:textSize="10sp"
@@ -301,41 +351,41 @@
         <LinearLayout
             android:id="@+id/layoutTouchpadContainer"
             android:layout_width="match_parent"
-            android:layout_height="108dp"
-            android:layout_marginTop="8dp"
+            android:layout_height="116dp"
+            android:layout_marginTop="9dp"
             android:orientation="horizontal">
 
             <FrameLayout
                 android:id="@+id/viewTouchpad"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginEnd="6dp"
+                android:layout_marginEnd="7dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_touchpad"
                 android:clickable="true"
                 android:focusable="false">
 
                 <View
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
                     android:layout_gravity="center"
-                    android:alpha="0.45"
+                    android:alpha="0.40"
                     android:background="@drawable/bg_touchpad_dot" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom|center_horizontal"
-                    android:layout_margin="5dp"
+                    android:layout_margin="6dp"
                     android:gravity="center"
                     android:maxLines="2"
                     android:text="@string/touchpad_hint"
                     android:textColor="@color/overlay_text_muted"
-                    android:textSize="9sp" />
+                    android:textSize="9.5sp" />
             </FrameLayout>
 
             <LinearLayout
-                android:layout_width="44dp"
+                android:layout_width="52dp"
                 android:layout_height="match_parent"
                 android:orientation="vertical">
 
@@ -343,7 +393,7 @@
                     android:id="@+id/btnTouchpadLeft"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_marginBottom="4dp"
+                    android:layout_marginBottom="6dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_overlay_button"
                     android:clickable="true"
@@ -351,7 +401,7 @@
                     android:gravity="center"
                     android:text="@string/btn_left_click"
                     android:textColor="@color/overlay_text"
-                    android:textSize="11.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -365,20 +415,25 @@
                     android:gravity="center"
                     android:text="@string/btn_right_click"
                     android:textColor="@color/overlay_text"
-                    android:textSize="11.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Inline Ephemeral Feedback -->
+        <!-- Inline Ephemeral Feedback Pill -->
         <TextView
             android:id="@+id/tvOverlayFeedback"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_overlay_feedback"
             android:ellipsize="end"
             android:gravity="center"
-            android:maxLines="1"
+            android:maxLines="2"
+            android:paddingStart="10dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="5dp"
             android:textColor="@color/color_accent"
             android:textSize="10.5sp"
             android:textStyle="bold"

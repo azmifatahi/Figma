@@ -53,6 +53,7 @@
     <string name="status_rate_limited">محاولات خاطئة كثيرة. انتظر ٣٠ ثانية وأعد المحاولة.</string>
     <string name="status_error">خطأ في الاتصال</string>
     <string name="err_invalid_pin">يجب أن يتكون رمز PIN من ٤ إلى ٦ أرقام</string>
+    <string name="err_pin_rejected">رمز PIN غير صحيح أو انتهت صلاحيته — يتجدد رمز الكمبيوتر كل 60 ثانية. أدخل الرمز الأحدث أو امسح رمز QR مجدداً.</string>
     <string name="err_not_connected">اتصل ببرنامج ZolTool Desktop أولاً</string>
     <string name="toast_macros_synced">جارٍ مزامنة الماكرو مع اللابتوب…</string>
     <string name="toast_macros_synced_count">تمت مزامنة %1$d ماكرو</string>

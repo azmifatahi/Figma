@@ -97,6 +97,7 @@ from bluetooth_server import (
     BluetoothSession,
     ServerStatus,
     list_bluetooth_com_ports,
+    PinRotationState,
     list_bluetooth_com_ports_detailed,
     list_local_bluetooth_radios,
 )
@@ -124,7 +125,12 @@ from macro_storage import (
     is_valid_pin,
 )
 from screen_automator import MacroRunStatus, ScreenAutomator, enable_dpi_awareness, normalize_phone_number
-from screen_scanner import scan_screen_for_phones
+from screen_scanner import (
+    get_last_scan_report,
+    run_windows_self_test,
+    scan_screen_for_phones,
+    warmup_scanner_async,
+)
 from updater import (
     APP_VERSION,
     UpdateCancelledError,
@@ -1615,6 +1621,16 @@ def run_gui() -> int:
             pin_val_row.addWidget(self.btn_regen)
             pp_lay.addWidget(self.lbl_pin_hdr)
             pp_lay.addLayout(pin_val_row)
+            self.lbl_pin_ttl = QLabel()
+            self.lbl_pin_ttl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_pin_ttl.setStyleSheet("font-size: 11px; font-weight: 700; color: #818CF8;")
+            self.pb_pin_ttl = QProgressBar()
+            self.pb_pin_ttl.setTextVisible(False)
+            self.pb_pin_ttl.setFixedHeight(4)
+            self.pb_pin_ttl.setRange(0, 60)
+            self.pb_pin_ttl.setValue(60)
+            pp_lay.addWidget(self.lbl_pin_ttl)
+            pp_lay.addWidget(self.pb_pin_ttl)
             root.addWidget(pin_pill)
 
             # Compact 3-step guide
@@ -1682,6 +1698,38 @@ def run_gui() -> int:
                 self._selected_mac = mac
                 self._on_adapter_changed(mac)
                 self.refresh(scan_radios=False)
+
+        def set_rotation_status(self, seconds_left: int, total_s: int, enabled: bool, connected: bool) -> None:
+            lang = self._lang_provider()
+            total = max(1, int(total_s))
+            rem = max(0, min(total, int(seconds_left)))
+            self.pb_pin_ttl.setRange(0, total)
+            if connected:
+                self.lbl_pin_ttl.setText(tr("pin_refresh_paused_connected", lang))
+                self.lbl_pin_ttl.setStyleSheet("font-size: 11px; font-weight: 700; color: #10B981;")
+                self.pb_pin_ttl.setValue(total)
+                self.pb_pin_ttl.setStyleSheet(
+                    "QProgressBar { background: rgba(16,185,129,0.18); border: none; border-radius: 2px; }"
+                    "QProgressBar::chunk { background: #10B981; border-radius: 2px; }"
+                )
+            elif not enabled:
+                self.lbl_pin_ttl.setText(tr("pin_refresh_paused_manual", lang))
+                self.lbl_pin_ttl.setStyleSheet("font-size: 11px; font-weight: 600; color: #94A3B8;")
+                self.pb_pin_ttl.setValue(0)
+                self.pb_pin_ttl.setStyleSheet(
+                    "QProgressBar { background: rgba(148,163,184,0.18); border: none; border-radius: 2px; }"
+                    "QProgressBar::chunk { background: #64748B; border-radius: 2px; }"
+                )
+            else:
+                self.lbl_pin_ttl.setText(tr("qr_dlg_refresh_in", lang, sec=rem))
+                accent = "#F59E0B" if rem <= 10 else "#6366F1"
+                text_col = "#F59E0B" if rem <= 10 else "#818CF8"
+                self.lbl_pin_ttl.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {text_col};")
+                self.pb_pin_ttl.setValue(rem)
+                self.pb_pin_ttl.setStyleSheet(
+                    "QProgressBar { background: rgba(129,140,248,0.18); border: none; border-radius: 2px; }"
+                    f"QProgressBar::chunk {{ background: {accent}; border-radius: 2px; }}"
+                )
 
         def set_connection_status(self, status: ServerStatus) -> None:
             lang = self._lang_provider()
@@ -1812,8 +1860,20 @@ def run_gui() -> int:
                 screen_scanner=scan_screen_for_phones,
             )
 
+            self._pin_rotator = PinRotationState(
+                initial_pin=self._config.pin,
+                interval_s=60.0,
+                grace_s=20.0,
+                enabled=self._config.auto_rotate_pin,
+                pin_generator=lambda: generate_pin(4),
+            )
+            if self._config.auto_rotate_pin:
+                # Fresh PIN & QR on each launch (in memory only to avoid config/backup churn).
+                self._config.pin = self._pin_rotator.rotate_now(keep_grace=False)
+
             self._bt_server = BluetoothServer(
-                pin_provider=lambda: self._config.pin,
+                pin_provider=self._pin_rotator.current_pin,
+                grace_pin_provider=self._pin_rotator.grace_pin,
                 on_message=self._handle_bt_message_thread,
                 on_status=lambda st: self._bridge.bt_status.emit(st),
                 on_auth_failed=lambda code, reason: self._bridge.bt_auth_failed.emit(code, reason),
@@ -1849,6 +1909,15 @@ def run_gui() -> int:
             self._backup_timer.setInterval(6 * 60 * 60 * 1000)  # Check every 6 hours
             self._backup_timer.timeout.connect(self._trigger_auto_backup_check)
             self._backup_timer.start()
+
+            self._pin_timer = QTimer(self)
+            self._pin_timer.setInterval(1000)
+            self._pin_timer.timeout.connect(self._on_pin_rotation_tick)
+            self._pin_timer.start()
+            self._render_pin_rotation_status()
+
+            # Pre-warm WinRT OCR and UI Automation in background so first Copy is instant.
+            QTimer.singleShot(900, warmup_scanner_async)
 
         @property
         def _lang(self) -> str:
@@ -2035,6 +2104,16 @@ def run_gui() -> int:
             self.lbl_pin_digits.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
             pb_lay.addWidget(self.lbl_pin_title)
             pb_lay.addWidget(self.lbl_pin_digits)
+            self.lbl_pin_ttl = QLabel()
+            self.lbl_pin_ttl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.lbl_pin_ttl.setStyleSheet("font-size: 10.5px; font-weight: 700; color: #818CF8;")
+            self.pb_pin_ttl = QProgressBar()
+            self.pb_pin_ttl.setTextVisible(False)
+            self.pb_pin_ttl.setFixedHeight(3)
+            self.pb_pin_ttl.setRange(0, 60)
+            self.pb_pin_ttl.setValue(60)
+            pb_lay.addWidget(self.lbl_pin_ttl)
+            pb_lay.addWidget(self.pb_pin_ttl)
 
             pin_btns = QHBoxLayout()
             pin_btns.setSpacing(8)
@@ -2102,6 +2181,12 @@ def run_gui() -> int:
             custom_pin_row.addWidget(self.edit_pin, 1)
             custom_pin_row.addWidget(self.btn_apply_pin)
             bt_lay.addLayout(custom_pin_row)
+
+            self.chk_auto_rotate_pin = QCheckBox()
+            self.chk_auto_rotate_pin.setChecked(self._config.auto_rotate_pin)
+            self.chk_auto_rotate_pin.setCursor(hand)
+            self.chk_auto_rotate_pin.toggled.connect(self._on_auto_rotate_pin_toggled)
+            bt_lay.addWidget(self.chk_auto_rotate_pin)
 
             bt_lay.addWidget(_make_divider())
 
@@ -2462,6 +2547,8 @@ def run_gui() -> int:
                 self._update_cancel_event.set()
             if hasattr(self, "_backup_timer") and self._backup_timer is not None:
                 self._backup_timer.stop()
+            if hasattr(self, "_pin_timer") and self._pin_timer is not None:
+                self._pin_timer.stop()
             self._automator.stop_macro()
             self._cleanup_recorders()
             self._hud_ctrl.hide()
@@ -2541,6 +2628,10 @@ def run_gui() -> int:
             self.btn_copy_pin.setText(tr("btn_copy", lang))
             self.btn_regen_pin.setText(tr("btn_regenerate", lang))
             self.btn_apply_pin.setText(tr("btn_save_pin", lang))
+            if hasattr(self, "chk_auto_rotate_pin"):
+                self.chk_auto_rotate_pin.setText(tr("pin_auto_rotate_chk", lang))
+            if hasattr(self, "_pin_rotator"):
+                self._render_pin_rotation_status()
             if hasattr(self, "lbl_qr_title"):
                 self.lbl_qr_title.setText(tr("qr_card_title", lang))
                 self.lbl_qr_sub.setText(tr("qr_card_sub", lang))
@@ -2618,12 +2709,71 @@ def run_gui() -> int:
             self._app.clipboard().setText(self._config.pin)
             self._append_log(tr("toast_pin_copied", self._lang))
 
-        def _regenerate_pin(self) -> None:
-            self._config.pin = generate_pin(4)
-            self._storage.save_config(self._config)
+        def _sync_pin_widgets(self) -> None:
             self.lbl_pin_digits.setText(self._config.pin)
-            self.edit_pin.setText(self._config.pin)
+            if not self.edit_pin.hasFocus():
+                self.edit_pin.setText(self._config.pin)
             self._refresh_qr_preview(scan_radios=False)
+            self._render_pin_rotation_status()
+
+        def _render_pin_rotation_status(self) -> None:
+            if not hasattr(self, "lbl_pin_ttl") or not hasattr(self, "_pin_rotator"):
+                return
+            total = int(round(self._pin_rotator.interval_s))
+            rem = self._pin_rotator.seconds_remaining()
+            enabled = self._pin_rotator.enabled
+            connected = self._pin_rotator.connected
+            self.pb_pin_ttl.setRange(0, max(1, total))
+            if connected:
+                self.lbl_pin_ttl.setText(tr("pin_refresh_paused_connected", self._lang))
+                self.lbl_pin_ttl.setStyleSheet("font-size: 10.5px; font-weight: 700; color: #10B981;")
+                self.pb_pin_ttl.setValue(total)
+                self.pb_pin_ttl.setStyleSheet(
+                    "QProgressBar { background: rgba(16,185,129,0.18); border: none; border-radius: 1.5px; }"
+                    "QProgressBar::chunk { background: #10B981; border-radius: 1.5px; }"
+                )
+            elif not enabled:
+                self.lbl_pin_ttl.setText(tr("pin_refresh_paused_manual", self._lang))
+                self.lbl_pin_ttl.setStyleSheet("font-size: 10.5px; font-weight: 600; color: #94A3B8;")
+                self.pb_pin_ttl.setValue(0)
+                self.pb_pin_ttl.setStyleSheet(
+                    "QProgressBar { background: rgba(148,163,184,0.18); border: none; border-radius: 1.5px; }"
+                    "QProgressBar::chunk { background: #64748B; border-radius: 1.5px; }"
+                )
+            else:
+                self.lbl_pin_ttl.setText(tr("pin_refresh_in", self._lang, sec=rem))
+                accent = "#F59E0B" if rem <= 10 else "#6366F1"
+                text_col = "#F59E0B" if rem <= 10 else "#818CF8"
+                self.lbl_pin_ttl.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {text_col};")
+                self.pb_pin_ttl.setValue(rem)
+                self.pb_pin_ttl.setStyleSheet(
+                    "QProgressBar { background: rgba(129,140,248,0.18); border: none; border-radius: 1.5px; }"
+                    f"QProgressBar::chunk {{ background: {accent}; border-radius: 1.5px; }}"
+                )
+            if self._qr_dialog is not None and self._qr_dialog.isVisible():
+                self._qr_dialog.set_rotation_status(rem, total, enabled, connected)
+
+        def _on_pin_rotation_tick(self) -> None:
+            if self._is_quitting or not hasattr(self, "_pin_rotator"):
+                return
+            if self._pin_rotator.tick():
+                self._config.pin = self._pin_rotator.current_pin()
+                self._sync_pin_widgets()
+            else:
+                self._render_pin_rotation_status()
+
+        def _on_auto_rotate_pin_toggled(self, checked: bool) -> None:
+            self._config.auto_rotate_pin = bool(checked)
+            self._pin_rotator.set_enabled(self._config.auto_rotate_pin)
+            self._storage.save_config(self._config)
+            self._render_pin_rotation_status()
+
+        def _regenerate_pin(self) -> None:
+            new_pin = self._pin_rotator.rotate_now(keep_grace=False)
+            self._config.pin = new_pin
+            self._storage.save_config(self._config)
+            self.edit_pin.setText(new_pin)
+            self._sync_pin_widgets()
             self._append_log(tr("toast_pin_updated", self._lang))
 
         def _apply_custom_pin(self) -> None:
@@ -2632,9 +2782,11 @@ def run_gui() -> int:
                 QMessageBox.warning(self, tr("app_title", self._lang), tr("toast_pin_invalid", self._lang))
                 return
             self._config.pin = candidate
+            self._pin_rotator.set_manual_pin(candidate)
             self._storage.save_config(self._config)
             self.lbl_pin_digits.setText(self._config.pin)
             self._refresh_qr_preview(scan_radios=False)
+            self._render_pin_rotation_status()
             self._append_log(tr("toast_pin_updated", self._lang))
 
         def _refresh_qr_preview(self, scan_radios: bool = False) -> None:
@@ -2683,6 +2835,7 @@ def run_gui() -> int:
                 self._qr_dialog.refresh(scan_radios=True, status=self._last_bt_status)
             self._qr_dialog.set_connection_status(self._last_bt_status)
             self._qr_dialog.show()
+            self._render_pin_rotation_status()
             self._qr_dialog.raise_()
             self._qr_dialog.activateWindow()
 
@@ -2817,16 +2970,32 @@ def run_gui() -> int:
             if status.state == prev_state and status.detail == prev_detail:
                 return
             if status.state == "connected":
+                self._pin_rotator.set_connected(True)
+                self._render_pin_rotation_status()
                 if prev_state != "connected":
                     self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
                     self._push_macros_to_phone(mode="replace")
             elif status.state in ("listening_rfcomm", "listening_com"):
+                rotated_on_disc = self._pin_rotator.set_connected(False)
+                if rotated_on_disc:
+                    self._config.pin = self._pin_rotator.current_pin()
+                    self._sync_pin_widgets()
+                else:
+                    self._render_pin_rotation_status()
                 if prev_state == "connected":
                     self._append_log(tr("log_bt_disconnected", self._lang))
+                    if rotated_on_disc:
+                        self._append_log(tr("log_pin_auto_rotated", self._lang))
                 else:
                     self._append_log(tr("log_bt_listening", self._lang, detail=status.detail))
-            elif status.state == "unavailable":
-                self._append_log(tr("log_bt_unavailable", self._lang, detail=status.detail))
+            else:
+                if self._pin_rotator.set_connected(False):
+                    self._config.pin = self._pin_rotator.current_pin()
+                    self._sync_pin_widgets()
+                else:
+                    self._render_pin_rotation_status()
+                if status.state == "unavailable":
+                    self._append_log(tr("log_bt_unavailable", self._lang, detail=status.detail))
 
         def _on_bt_auth_failed(self, code: str, _reason: str) -> None:
             self._append_log(tr("log_bt_auth_fail", self._lang, code=code))
@@ -2890,19 +3059,29 @@ def run_gui() -> int:
                     log_key = "log_copied_screen" if source == "screen" else "log_copied"
                     self._bridge.log_line.emit(tr(log_key, self._lang, text=result["text"]))
                 else:
-                    if result.get("error_code") == "NO_PHONE_ON_SCREEN":
+                    err_code = str(result.get("error_code") or "")
+                    if err_code == "NO_PHONE_ON_SCREEN":
                         cc = self._config.country_code or "249"
-                        err_text = tr("log_copied_no_phone", self._lang, cc=cc)
+                        report = get_last_scan_report()
+                        self._bridge.log_line.emit(tr("log_copied_diag", self._lang, summary=report.summary()))
+                        if not report.ocr_languages and report.uia_nodes == 0:
+                            err_code = "NO_OCR_LANGUAGE"
+                            err_text = tr("log_copied_no_ocr", self._lang, cc=cc)
+                        else:
+                            err_text = tr("log_copied_no_phone", self._lang, cc=cc)
                     else:
                         err_text = tr("log_copied_empty", self._lang)
-                    session.send_json({
+                    fail_payload: Dict[str, Any] = {
                         "type": "COMMAND_RESULT",
                         "command": "COPY_SELECTION",
                         "requestId": req_id,
                         "ok": False,
                         "unchanged": bool(result.get("unchanged", False)),
                         "error": err_text,
-                    })
+                    }
+                    if err_code:
+                        fail_payload["code"] = err_code
+                    session.send_json(fail_payload)
                     self._bridge.log_line.emit(err_text)
                 return
 
@@ -3898,10 +4077,14 @@ def run_gui() -> int:
                     (self.chk_normalize, self._config.normalize_phone),
                     (self.chk_tray, self._config.minimize_to_tray),
                     (self.chk_show_hud, self._config.show_macro_hud),
+                    (self.chk_auto_rotate_pin, self._config.auto_rotate_pin),
                 ):
                     chk.blockSignals(True)
                     chk.setChecked(val)
                     chk.blockSignals(False)
+                self._pin_rotator.set_enabled(self._config.auto_rotate_pin)
+                self._pin_rotator.set_manual_pin(self._config.pin)
+                self._sync_pin_widgets()
                 self._hud_ctrl.set_enabled(self._config.show_macro_hud)
                 self._automator.country_code = self._config.country_code
                 self._automator.normalize_phone = self._config.normalize_phone
@@ -4106,7 +4289,27 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--version", action="store_true", help="Print version and exit")
     parser.add_argument("--version-out", type=str, default="", help="Write version string to a file and exit")
     parser.add_argument("--check-imports", action="store_true", help="Verify bundled runtime imports and exit")
+    parser.add_argument("--self-test-scanner", action="store_true", help="Verify live UIA/WinRT OCR scanner and exit")
     args, _unknown = parser.parse_known_args(argv)
+
+    if args.self_test_scanner:
+        try:
+            summary = run_windows_self_test()
+            msg = f"SCANNER OK: {summary}\n"
+            if args.version_out:
+                Path(args.version_out).write_text(msg, encoding="utf-8")
+            if sys.stdout is not None:
+                sys.stdout.write(msg)
+                sys.stdout.flush()
+            os._exit(0)
+        except Exception as exc:
+            err_msg = f"SCANNER ERROR: {type(exc).__name__}: {exc}\n"
+            if args.version_out:
+                Path(args.version_out).write_text(err_msg, encoding="utf-8")
+            if sys.stderr is not None:
+                sys.stderr.write(err_msg)
+                sys.stderr.flush()
+            os._exit(1)
 
     if args.check_imports:
         try:
@@ -4125,6 +4328,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             from qr_pairing import build_pairing_payload, generate_qr_matrix  # noqa: F401
             from screen_scanner import extract_screen_phone_candidates  # noqa: F401
             if sys.platform == "win32":
+                import comtypes  # type: ignore  # noqa: F401
+                import comtypes.client  # type: ignore  # noqa: F401
                 import winrt.windows.globalization  # type: ignore  # noqa: F401
                 import winrt.windows.graphics.imaging  # type: ignore  # noqa: F401
                 import winrt.windows.media.ocr  # type: ignore  # noqa: F401
