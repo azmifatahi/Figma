@@ -118,10 +118,16 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var viewOverlayStatusDot: View? = null
     private var scrollCustomButtons: View? = null
     private var containerCustomButtons: LinearLayout? = null
+    private var layoutPhoneCandidates: View? = null
+    private var containerPhoneCandidates: LinearLayout? = null
     private var layoutMacroProgress: View? = null
     private var tvMacroProgress: TextView? = null
     private var layoutTouchpadContainer: View? = null
     private var tvFeedback: TextView? = null
+
+    private var latestPhoneCandidates: List<BluetoothBridgeClient.CopiedPhoneCandidate> = emptyList()
+    private var selectedPhoneCandidate: String = ""
+    private val hideCandidatesRunnable = Runnable { clearPhoneCandidates() }
 
     private var isMinimized: Boolean = false
     private var isTouchpadVisible: Boolean = true
@@ -333,6 +339,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     private fun removeOverlayView() {
+        mainHandler.removeCallbacks(hideCandidatesRunnable)
         rootView?.let { view ->
             try {
                 windowManager.removeView(view)
@@ -341,6 +348,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             }
         }
         rootView = null
+        layoutPhoneCandidates = null
+        containerPhoneCandidates = null
     }
 
     @SuppressLint("InflateParams")
@@ -365,6 +374,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         viewOverlayStatusDot = view.findViewById(R.id.viewOverlayStatusDot)
         scrollCustomButtons = view.findViewById(R.id.scrollCustomButtons)
         containerCustomButtons = view.findViewById(R.id.containerCustomButtons)
+        layoutPhoneCandidates = view.findViewById(R.id.layoutPhoneCandidates)
+        containerPhoneCandidates = view.findViewById(R.id.containerPhoneCandidates)
+        val btnDismissPhoneCandidates = view.findViewById<View>(R.id.btnDismissPhoneCandidates)
         layoutMacroProgress = view.findViewById(R.id.layoutOverlayMacroProgress)
         tvMacroProgress = view.findViewById(R.id.tvOverlayMacroProgress)
         layoutTouchpadContainer = view.findViewById(R.id.layoutTouchpadContainer)
@@ -433,10 +445,22 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             Toast.makeText(overlayContext, ThemeAndLocaleHelper.getThemeToastRes(next), Toast.LENGTH_SHORT).show()
         }
 
+        btnDismissPhoneCandidates.setOnClickListener {
+            clearPhoneCandidates()
+        }
+
         btnCopy.setOnClickListener {
-            sendOrWarn { BluetoothBridgeClient.sendCopySelection() }
+            clearPhoneCandidates()
+            sendOrWarn {
+                val ok = BluetoothBridgeClient.sendCopySelection(autoDetect = true)
+                if (ok) {
+                    showFeedback(overlayContext.getString(R.string.overlay_copy_scanning))
+                }
+                ok
+            }
         }
         btnPaste.setOnClickListener {
+            clearPhoneCandidates()
             sendOrWarn { BluetoothBridgeClient.sendPasteText() }
         }
         btnSwitchWin.setOnClickListener {
@@ -1016,8 +1040,81 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
     }
 
+    private fun clearPhoneCandidates() {
+        mainHandler.removeCallbacks(hideCandidatesRunnable)
+        latestPhoneCandidates = emptyList()
+        selectedPhoneCandidate = ""
+        containerPhoneCandidates?.removeAllViews()
+        layoutPhoneCandidates?.visibility = View.GONE
+    }
+
+    private fun renderPhoneCandidates() {
+        val bar = layoutPhoneCandidates ?: return
+        val container = containerPhoneCandidates ?: return
+        container.removeAllViews()
+        if (latestPhoneCandidates.size < 2) {
+            bar.visibility = View.GONE
+            return
+        }
+        bar.visibility = View.VISIBLE
+        val density = overlayContext.resources.displayMetrics.density
+        val padH = (9 * density).roundToInt()
+        val heightPx = (26 * density).roundToInt()
+        val gapPx = (5 * density).roundToInt()
+        val cornerPx = 7f * density
+        val defaultTextColor = overlayContext.getColor(R.color.overlay_text)
+
+        for ((index, candidate) in latestPhoneCandidates.withIndex()) {
+            val isSelected = candidate.phone == selectedPhoneCandidate
+            val chip = TextView(overlayContext).apply {
+                text = if (isSelected) "✓ ${candidate.phone}" else candidate.phone
+                textDirection = View.TEXT_DIRECTION_LTR
+                setTextColor(if (isSelected) Color.WHITE else defaultTextColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                typeface = if (isSelected) Typeface.DEFAULT_BOLD else Typeface.MONOSPACE
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(padH, 0, padH, 0)
+                isClickable = true
+                isFocusable = false
+                if (isSelected) {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = cornerPx
+                        setColor(Color.parseColor("#10B981"))
+                    }
+                } else {
+                    setBackgroundResource(R.drawable.bg_overlay_button)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    heightPx,
+                ).apply {
+                    if (index < latestPhoneCandidates.lastIndex) {
+                        marginEnd = gapPx
+                    }
+                }
+                setOnClickListener {
+                    selectedPhoneCandidate = candidate.phone
+                    renderPhoneCandidates()
+                    mainHandler.removeCallbacks(hideCandidatesRunnable)
+                    mainHandler.postDelayed(hideCandidatesRunnable, 12_000L)
+                    sendOrWarn { BluetoothBridgeClient.sendSelectCopiedPhone(candidate) }
+                }
+            }
+            container.addView(chip)
+        }
+        mainHandler.removeCallbacks(hideCandidatesRunnable)
+        mainHandler.postDelayed(hideCandidatesRunnable, 12_000L)
+        rootView?.post { clampAndUpdatePosition() }
+    }
+
     // BluetoothBridgeClient.Listener
     override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
+        if (!snapshot.isConnected) {
+            clearPhoneCandidates()
+        }
         renderConnectionStatus(snapshot)
         populateCustomButtons()
         updateNotification()
@@ -1046,12 +1143,35 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         showFeedback(overlayContext.getString(R.string.toast_phone_copied, text))
     }
 
+    override fun onPhoneCandidatesDetected(
+        selected: String,
+        candidates: List<BluetoothBridgeClient.CopiedPhoneCandidate>,
+        source: String,
+    ) {
+        if (source == "picker" && latestPhoneCandidates.size >= 2) {
+            selectedPhoneCandidate = selected
+            renderPhoneCandidates()
+            return
+        }
+        if (candidates.size >= 2) {
+            latestPhoneCandidates = candidates
+            selectedPhoneCandidate = selected
+            renderPhoneCandidates()
+            showFeedback(overlayContext.getString(R.string.toast_phone_copied_multi, selected, candidates.size))
+        } else {
+            clearPhoneCandidates()
+        }
+    }
+
     override fun onMacrosSyncedFromDesktop(count: Int) {
         populateCustomButtons()
         showFeedback(overlayContext.getString(R.string.toast_macros_synced_count, count))
     }
 
     override fun onCommandResult(command: String, ok: Boolean, message: String?) {
+        if (!ok && command == "COPY_SELECTION") {
+            clearPhoneCandidates()
+        }
         if (!ok && !message.isNullOrBlank()) {
             showFeedback(message, isError = true)
         } else if (ok && command != "RUN_MACRO" && command != "COPY_SELECTION") {

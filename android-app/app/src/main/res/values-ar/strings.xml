@@ -58,6 +58,9 @@
     <string name="toast_macros_synced_count">تمت مزامنة %1$d ماكرو</string>
     <string name="toast_macros_syncing_wait">انتظر حتى يكتمل تحميل ماكروهات اللابتوب…</string>
     <string name="toast_phone_copied">تم النسخ: %1$s</string>
+    <string name="toast_phone_copied_multi">تم النسخ: %1$s (وُجد %2$d)</string>
+    <string name="overlay_copy_scanning">جارٍ البحث عن الرقم…</string>
+    <string name="cd_dismiss_candidates">إخفاء الأرقام المكتشفة</string>
 
     <!-- Floating Overlay -->
     <string name="section_overlay">لوحة التحكم العائمة</string>

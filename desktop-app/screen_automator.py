@@ -9,17 +9,18 @@ import threading
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from macro_storage import CustomMacro, MacroStep
+from screen_scanner import extract_screen_phone_candidates
 
 # Matches phone-like strings with ASCII, Arabic-Indic, or Extended Arabic-Indic digits.
 _ARABIC_INDIC_TRANS = str.maketrans(
-    "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹",
-    "01234567890123456789",
+    "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹＋–—−\u00a0",
+    "01234567890123456789+--- ",
 )
 _BIDI_CONTROL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
-_PHONE_CANDIDATE_RE = re.compile(r"^\s*(?:\+|00)?[\d\s().\-/]{7,24}\s*$")
+_PHONE_CANDIDATE_RE = re.compile(r"^\s*(?:\+|00|\(\s*\+)?[\d\s().\-/]{7,26}\+?\s*$")
 _PHONE_EXTRACT_RE = re.compile(r"(?:\+|00)?\d[\d\s().\-]{6,18}\d")
 
 # Windows Virtual-Key codes for common shortcuts.
@@ -127,7 +128,7 @@ def normalize_phone_number(raw: str | None, country_code: str = "249") -> str:
     if not cleaned:
         return ""
 
-    has_plus = cleaned.startswith("+")
+    has_plus = cleaned.lstrip("( ").startswith("+") or cleaned.endswith("+")
     digits = re.sub(r"\D", "", cleaned)
     if len(digits) < 7:
         return ""
@@ -866,6 +867,7 @@ class ScreenAutomator:
         monotonic_fn: Callable[[], float] = time.monotonic,
         poll_interval_ms: int = 25,
         tick_interval_ms: int = 1000,
+        screen_scanner: Optional[Callable[[str, Tuple[int, int]], Sequence[Any]]] = None,
     ) -> None:
         self.backend = backend if backend is not None else create_default_backend()
         self.country_code = country_code
@@ -874,6 +876,7 @@ class ScreenAutomator:
         self._monotonic_fn = monotonic_fn
         self._poll_interval_ms = poll_interval_ms
         self._tick_interval_ms = tick_interval_ms
+        self._screen_scanner = screen_scanner
 
         self._lock = threading.Lock()
         self._mouse_lock = threading.Lock()
@@ -924,9 +927,11 @@ class ScreenAutomator:
         country_code: Optional[str] = None,
         normalize_phone: Optional[bool] = None,
         wait_timeout_s: float = 0.60,
+        auto_detect: bool = False,
     ) -> Dict[str, object]:
         cc = self.country_code if country_code is None else country_code
         do_norm = self.normalize_phone if normalize_phone is None else normalize_phone
+        can_scan = bool(auto_detect and self._screen_scanner is not None)
 
         prev_seq = self.backend.get_clipboard_sequence()
         previous = self.backend.get_clipboard() if prev_seq is None else ""
@@ -934,11 +939,13 @@ class ScreenAutomator:
         copied = ""
 
         # On OS backends exposing a clipboard sequence counter, poll it without locking the
-        # clipboard during the target app's copy, and retry once if the first Ctrl+C was missed.
-        attempts = 2 if prev_seq is not None else 1
+        # clipboard during the target app's copy. When auto_detect is enabled, run a single
+        # brisk Ctrl+C probe so an empty selection falls through immediately to screen scan.
+        attempts = 1 if (prev_seq is None or can_scan) else 2
+        effective_wait = min(wait_timeout_s, 0.25) if can_scan else wait_timeout_s
         for attempt in range(attempts):
             self.backend.hotkey(["ctrl", "c"])
-            attempt_wait = max(0.0, wait_timeout_s) if attempt == 0 else min(0.35, max(0.0, wait_timeout_s))
+            attempt_wait = max(0.0, effective_wait) if attempt == 0 else min(0.35, max(0.0, effective_wait))
             deadline = self._monotonic_fn() + attempt_wait
             while self._monotonic_fn() < deadline:
                 cur_seq = self.backend.get_clipboard_sequence()
@@ -973,17 +980,56 @@ class ScreenAutomator:
                 if attempt + 1 < attempts:
                     self._sleep_fn(0.05)
 
-        if not changed:
-            if prev_seq is None and previous.strip():
+        if not changed or not copied.strip():
+            if can_scan and self._screen_scanner is not None:
+                raw_candidates = list(self._screen_scanner(cc, self.get_cursor_pos()) or [])
+                if raw_candidates:
+                    best = raw_candidates[0]
+                    best_phone = str(best.phone if hasattr(best, "phone") else best.get("phone", "")).strip()
+                    best_raw = str(best.raw if hasattr(best, "raw") else best.get("raw", best_phone)).strip()
+                    best_bbox = best.bbox if hasattr(best, "bbox") else best.get("bbox")
+                    if best_phone:
+                        self.backend.set_clipboard(best_phone)
+                        serialized = [
+                            c.to_dict() if hasattr(c, "to_dict") else dict(c)
+                            for c in raw_candidates[:4]
+                        ]
+                        return {
+                            "ok": True,
+                            "text": best_phone,
+                            "phone": best_phone,
+                            "raw": best_raw,
+                            "normalized": True,
+                            "unchanged": False,
+                            "source": "screen",
+                            "bbox": [int(v) for v in best_bbox] if best_bbox is not None else None,
+                            "candidates": serialized,
+                        }
+                return {
+                    "ok": False,
+                    "text": "",
+                    "phone": "",
+                    "raw": "",
+                    "normalized": False,
+                    "unchanged": True,
+                    "source": "screen",
+                    "error_code": "NO_PHONE_ON_SCREEN",
+                }
+            if not changed and prev_seq is None and previous.strip():
                 copied = previous
             else:
-                return {"ok": False, "text": "", "phone": "", "raw": "", "normalized": False, "unchanged": True}
+                return {"ok": False, "text": "", "phone": "", "raw": "", "normalized": False, "unchanged": not changed}
 
         if not copied.strip():
             return {"ok": False, "text": "", "phone": "", "raw": "", "normalized": False, "unchanged": False}
 
         if do_norm:
             out_text, was_norm = normalize_clipboard_text(copied, country_code=cc)
+            if not was_norm and auto_detect and "\n" not in copied and len(copied.strip()) <= 56:
+                extracted = extract_screen_phone_candidates(copied, country_code=cc, source="selection")
+                if len(extracted) == 1:
+                    out_text = extracted[0].phone
+                    was_norm = True
             if was_norm and out_text != copied:
                 self.backend.set_clipboard(out_text)
         else:
@@ -997,9 +1043,17 @@ class ScreenAutomator:
             "raw": copied,
             "normalized": was_norm,
             "unchanged": False,
+            "source": "selection",
+            "bbox": None,
+            "candidates": [],
         }
 
-    def paste_text(self, text: Optional[str] = None, preserve_clipboard: bool = True) -> None:
+    def paste_text(
+        self,
+        text: Optional[str] = None,
+        preserve_clipboard: bool = True,
+        normalize_phone_clipboard: bool = False,
+    ) -> None:
         if text is not None and str(text) != "":
             target = str(text)
             previous = self.backend.get_clipboard() if preserve_clipboard else ""
@@ -1012,6 +1066,12 @@ class ScreenAutomator:
                 self._sleep_fn(0.15)
                 self.backend.set_clipboard(previous)
         else:
+            if normalize_phone_clipboard:
+                current = self.backend.get_clipboard()
+                norm, was_norm = normalize_clipboard_text(current, country_code=self.country_code)
+                if was_norm and norm and norm != current:
+                    self.backend.set_clipboard(norm)
+                    self._sleep_fn(0.03)
             self.backend.hotkey(["ctrl", "v"])
 
     def type_text(self, text: str) -> None:

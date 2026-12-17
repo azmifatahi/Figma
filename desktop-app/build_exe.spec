@@ -2,6 +2,8 @@
 """PyInstaller spec bundling ZolTool Desktop into a single-file Windows EXE."""
 
 from pathlib import Path
+import sys
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 APP_ROOT = Path(SPECPATH).resolve()
@@ -11,6 +13,23 @@ ICON_PATH = ASSETS_DIR / "icon.ico"
 datas = []
 if ASSETS_DIR.exists():
     datas.append((str(ASSETS_DIR), "assets"))
+
+extra_hiddenimports = []
+if sys.platform == "win32":
+    for mod in (
+        "winrt",
+        "winrt.windows.foundation",
+        "winrt.windows.foundation.collections",
+        "winrt.windows.globalization",
+        "winrt.windows.graphics.imaging",
+        "winrt.windows.media.ocr",
+        "winrt.windows.storage.streams",
+    ):
+        try:
+            datas += collect_data_files(mod, includes=["**/*.pywinrt", "*.pywinrt"])
+            extra_hiddenimports += collect_submodules(mod)
+        except Exception:
+            pass
 
 a = Analysis(
     [str(APP_ROOT / "main.py")],
@@ -25,7 +44,8 @@ a = Analysis(
         "serial.win32",
         "segno",
         "segno.encoder",
-    ],
+        "screen_scanner",
+    ] + sorted(set(extra_hiddenimports)),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

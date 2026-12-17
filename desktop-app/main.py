@@ -123,7 +123,8 @@ from macro_storage import (
     generate_pin,
     is_valid_pin,
 )
-from screen_automator import MacroRunStatus, ScreenAutomator, enable_dpi_awareness
+from screen_automator import MacroRunStatus, ScreenAutomator, enable_dpi_awareness, normalize_phone_number
+from screen_scanner import scan_screen_for_phones
 from updater import (
     APP_VERSION,
     UpdateCancelledError,
@@ -679,7 +680,7 @@ def run_gui() -> int:
         _focus_existing_window_win32()
         return 0
     from PySide6.QtCore import QObject, QSize, QTimer, Qt, Signal  # type: ignore
-    from PySide6.QtGui import QAction, QCloseEvent, QIcon, QPixmap  # type: ignore
+    from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QIcon, QPixmap  # type: ignore
     from PySide6.QtWidgets import (  # type: ignore
         QApplication,
         QCheckBox,
@@ -724,7 +725,65 @@ def run_gui() -> int:
         update_stage = Signal(str)  # downloading | verifying
         update_downloaded = Signal(object, str, bool)  # Path|None, error, cancelled
         backup_auto_done = Signal(str)  # filename
+        highlight_bbox = Signal(int, int, int, int)  # physical (x, y, w, h)
         log_line = Signal(str)
+
+    class SelectionHighlightOverlay(QWidget):
+        """Brief, click-through, non-focus-stealing highlight around an auto-detected phone number."""
+
+        def __init__(self) -> None:
+            super().__init__(None)
+            self.setWindowFlags(
+                Qt.WindowType.FramelessWindowHint
+                | Qt.WindowType.WindowStaysOnTopHint
+                | Qt.WindowType.Tool
+                | Qt.WindowType.WindowDoesNotAcceptFocus
+                | Qt.WindowType.WindowTransparentForInput
+            )
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+            box = QFrame(self)
+            box.setStyleSheet(
+                "QFrame { background-color: rgba(16, 185, 129, 44); "
+                "border: 3px solid #10B981; border-radius: 8px; }"
+            )
+            lay = QVBoxLayout(self)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.addWidget(box)
+
+            self._hide_timer = QTimer(self)
+            self._hide_timer.setSingleShot(True)
+            self._hide_timer.setInterval(1000)
+            self._hide_timer.timeout.connect(self.hide)
+
+        def flash(self, px: int, py: int, pw: int, ph: int) -> None:
+            if pw <= 0 or ph <= 0:
+                return
+            pad = 6
+            target_screen = QGuiApplication.primaryScreen()
+            cx = px + pw / 2.0
+            cy = py + ph / 2.0
+            for scr in QGuiApplication.screens():
+                geo = scr.geometry()
+                dpr = float(scr.devicePixelRatio() or 1.0)
+                if geo.x() <= cx <= geo.x() + geo.width() * dpr and geo.y() <= cy <= geo.y() + geo.height() * dpr:
+                    target_screen = scr
+                    break
+            if target_screen is not None:
+                geo = target_screen.geometry()
+                dpr = max(0.5, float(target_screen.devicePixelRatio() or 1.0))
+                lx = int(round(geo.x() + (px - geo.x()) / dpr)) - pad
+                ly = int(round(geo.y() + (py - geo.y()) / dpr)) - pad
+                lw = max(24, int(round(pw / dpr))) + pad * 2
+                lh = max(18, int(round(ph / dpr))) + pad * 2
+            else:
+                lx, ly, lw, lh = px - pad, py - pad, pw + pad * 2, ph + pad * 2
+            self.setGeometry(lx, ly, lw, lh)
+            self.show()
+            self.raise_()
+            self._hide_timer.start()
 
     class UpdateProgressDialog(QDialog):
         """Non-blocking, themed update progress dialog with working Cancel support."""
@@ -1745,10 +1804,12 @@ def run_gui() -> int:
             self._pending_update_info: Optional[UpdateInfo] = None
             self._update_cancel_event: Optional[threading.Event] = None
             self._hud_ctrl = MacroHudController(factory=MacroRunHud, enabled=self._config.show_macro_hud)
+            self._selection_highlight = SelectionHighlightOverlay()
 
             self._automator = ScreenAutomator(
                 country_code=self._config.country_code,
                 normalize_phone=self._config.normalize_phone,
+                screen_scanner=scan_screen_for_phones,
             )
 
             self._bt_server = BluetoothServer(
@@ -1815,6 +1876,7 @@ def run_gui() -> int:
             self._bridge.update_stage.connect(self._on_update_stage)
             self._bridge.update_downloaded.connect(self._on_update_downloaded)
             self._bridge.backup_auto_done.connect(self._on_backup_auto_done)
+            self._bridge.highlight_bbox.connect(self._selection_highlight.flash)
             self._bridge.log_line.connect(self._append_log)
 
         def _build_ui(self) -> None:
@@ -2403,6 +2465,10 @@ def run_gui() -> int:
             self._automator.stop_macro()
             self._cleanup_recorders()
             self._hud_ctrl.hide()
+            try:
+                self._selection_highlight.close()
+            except Exception:
+                pass
             if self._qr_dialog is not None:
                 try:
                     self._qr_dialog.close()
@@ -2801,37 +2867,87 @@ def run_gui() -> int:
                 return
 
             if mtype in ("COPY_SELECTION", "COPY_PHONE"):
-                result = self._automator.copy_selection()
+                auto_detect = bool(msg.get("autoDetect", True))
+                result = self._automator.copy_selection(auto_detect=auto_detect)
                 if result["ok"]:
-                    session.send_json({
+                    bbox = result.get("bbox")
+                    if isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                        self._bridge.highlight_bbox.emit(int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
+                    source = str(result.get("source") or "selection")
+                    candidates = result.get("candidates")
+                    payload: Dict[str, Any] = {
                         "type": "COPY_SUCCESS",
                         "requestId": req_id,
                         "text": result["text"],
                         "phone": result["phone"] or result["text"],
                         "raw": result["raw"],
                         "normalized": result["normalized"],
-                    })
-                    self._bridge.log_line.emit(tr("log_copied", self._lang, text=result["text"]))
+                        "source": source,
+                    }
+                    if isinstance(candidates, list) and candidates:
+                        payload["candidates"] = candidates
+                    session.send_json(payload)
+                    log_key = "log_copied_screen" if source == "screen" else "log_copied"
+                    self._bridge.log_line.emit(tr(log_key, self._lang, text=result["text"]))
                 else:
+                    if result.get("error_code") == "NO_PHONE_ON_SCREEN":
+                        cc = self._config.country_code or "249"
+                        err_text = tr("log_copied_no_phone", self._lang, cc=cc)
+                    else:
+                        err_text = tr("log_copied_empty", self._lang)
                     session.send_json({
                         "type": "COMMAND_RESULT",
                         "command": "COPY_SELECTION",
                         "requestId": req_id,
                         "ok": False,
                         "unchanged": bool(result.get("unchanged", False)),
+                        "error": err_text,
+                    })
+                    self._bridge.log_line.emit(err_text)
+                return
+
+            if mtype == "SELECT_COPIED_PHONE":
+                raw_phone = str(msg.get("phone") or msg.get("text") or "").strip()
+                cc = self._config.country_code or "249"
+                norm = normalize_phone_number(raw_phone, country_code=cc) or raw_phone
+                if norm:
+                    self._automator.backend.set_clipboard(norm)
+                    bbox = msg.get("bbox")
+                    if isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                        self._bridge.highlight_bbox.emit(int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
+                    session.send_json({
+                        "type": "COPY_SUCCESS",
+                        "requestId": req_id,
+                        "text": norm,
+                        "phone": norm,
+                        "raw": str(msg.get("raw") or raw_phone),
+                        "normalized": True,
+                        "source": "picker",
+                    })
+                    self._bridge.log_line.emit(tr("log_copied_screen", self._lang, text=norm))
+                else:
+                    session.send_json({
+                        "type": "COMMAND_RESULT",
+                        "command": "SELECT_COPIED_PHONE",
+                        "requestId": req_id,
+                        "ok": False,
                         "error": tr("log_copied_empty", self._lang),
                     })
-                    self._bridge.log_line.emit(tr("log_copied_empty", self._lang))
                 return
 
             if mtype in ("PASTE_CLIPBOARD", "PASTE_LAST_COPIED"):
-                self._automator.paste_text(None)
+                self._automator.paste_text(None, normalize_phone_clipboard=True)
                 session.send_json({"type": "COMMAND_RESULT", "command": "PASTE_TEXT", "requestId": req_id, "ok": True})
                 return
 
             if mtype == "PASTE_TEXT":
                 text = msg.get("text")
-                self._automator.paste_text(str(text) if text is not None and str(text) != "" else None)
+                has_explicit_text = text is not None and str(text) != ""
+                norm_clip = bool(msg.get("normalizePhone", self._automator.normalize_phone))
+                self._automator.paste_text(
+                    str(text) if has_explicit_text else None,
+                    normalize_phone_clipboard=(norm_clip and not has_explicit_text),
+                )
                 session.send_json({"type": "COMMAND_RESULT", "command": "PASTE_TEXT", "requestId": req_id, "ok": True})
                 return
 
@@ -4007,6 +4123,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             from backup_manager import BackupManager  # noqa: F401
             from macro_recorder import build_qt_recorder_classes  # noqa: F401
             from qr_pairing import build_pairing_payload, generate_qr_matrix  # noqa: F401
+            from screen_scanner import extract_screen_phone_candidates  # noqa: F401
+            if sys.platform == "win32":
+                import winrt.windows.globalization  # type: ignore  # noqa: F401
+                import winrt.windows.graphics.imaging  # type: ignore  # noqa: F401
+                import winrt.windows.media.ocr  # type: ignore  # noqa: F401
+                import winrt.windows.storage.streams  # type: ignore  # noqa: F401
+            if [c.phone for c in extract_screen_phone_candidates("Call +249 91 301 4126 02:15")] != ["913014126"]:
+                raise RuntimeError("Screen phone extractor smoke test failed")
             build_qt_recorder_classes()
             if not generate_qr_matrix(build_pairing_payload("AA:BB:CC:DD:EE:FF", "1234", "ZolTool")):
                 raise RuntimeError("QR matrix generation returned empty output")
