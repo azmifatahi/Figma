@@ -718,69 +718,95 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         scroller.visibility = View.VISIBLE
         emptyView?.visibility = View.GONE
 
-        val density = overlayContext.resources.displayMetrics.density
-        val padH = (10 * density).roundToInt()
-        val heightPx = (40 * density).roundToInt()
-        val gapPx = (6 * density).roundToInt()
-        val cornerPx = 12f * density
+        val dm = overlayContext.resources.displayMetrics
+        val density = dm.density
+        val panelWidthDp = min(296f, (dm.widthPixels / density) - 20f).coerceAtLeast(248f)
+        val fallbackInnerWidth = ((panelWidthDp - 24f) * density).roundToInt().coerceAtLeast(180)
+        val availableWidth = if (scroller.width > 0) {
+            (scroller.width - scroller.paddingLeft - scroller.paddingRight).coerceAtLeast(120)
+        } else {
+            fallbackInnerWidth
+        }
 
-        val rows = macros.chunked(2)
-        for ((rowIndex, rowMacros) in rows.withIndex()) {
-            val rowLayout = LinearLayout(overlayContext).apply {
+        val padH = (9 * density).roundToInt()
+        val heightPx = (30 * density).roundToInt()
+        val gapH = (5 * density).roundToInt()
+        val gapV = (5 * density).roundToInt()
+        val cornerPx = 9f * density
+        val maxChipWidthSpec = View.MeasureSpec.makeMeasureSpec(availableWidth, View.MeasureSpec.AT_MOST)
+        val exactHeightSpec = View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
+
+        var currentRow: LinearLayout? = null
+        var currentRowWidth = 0
+        var rowCount = 0
+
+        fun startNewRow(): LinearLayout {
+            val row = LinearLayout(overlayContext).apply {
                 orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 ).apply {
-                    if (rowIndex < rows.lastIndex) {
-                        bottomMargin = gapPx
+                    if (rowCount > 0) {
+                        topMargin = gapV
                     }
                 }
             }
-            for ((colIndex, macro) in rowMacros.withIndex()) {
-                val chip = TextView(overlayContext).apply {
-                    val suffix = if (macro.steps.size > 1) " · ${macro.steps.size}" else ""
-                    text = "${macro.name}$suffix"
-                    setTextColor(Color.WHITE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                    typeface = Typeface.DEFAULT_BOLD
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    setPadding(padH, 0, padH, 0)
-                    isClickable = true
-                    isFocusable = false
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = cornerPx
-                        setColor(macro.parsedColor())
-                    }
-                    layoutParams = LinearLayout.LayoutParams(0, heightPx, 1f).apply {
-                        if (colIndex == 0 && rowMacros.size == 2) {
-                            marginEnd = gapPx
-                        }
-                    }
-                    setOnClickListener {
-                        it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                        sendOrWarn { BluetoothBridgeClient.sendRunMacro(macro) }
-                    }
-                }
-                rowLayout.addView(chip)
-            }
-            if (rowMacros.size == 1 && rows.size > 1) {
-                rowLayout.getChildAt(0).layoutParams = LinearLayout.LayoutParams(0, heightPx, 1f).apply {
-                    marginEnd = gapPx
-                }
-                val spacer = View(overlayContext).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, heightPx, 1f)
-                }
-                rowLayout.addView(spacer)
-            }
-            container.addView(rowLayout)
+            container.addView(row)
+            rowCount++
+            currentRow = row
+            currentRowWidth = 0
+            return row
         }
 
-        val maxScrollPx = (240 * density).roundToInt()
-        val estimatedPx = rows.size * heightPx + (rows.size - 1).coerceAtLeast(0) * gapPx
+        for (macro in macros) {
+            val chip = TextView(overlayContext).apply {
+                val suffix = if (macro.steps.size > 1) " · ${macro.steps.size}" else ""
+                text = "${macro.name}$suffix"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = Typeface.DEFAULT_BOLD
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(padH, 0, padH, 0)
+                isClickable = true
+                isFocusable = false
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = cornerPx
+                    setColor(macro.parsedColor())
+                }
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    sendOrWarn { BluetoothBridgeClient.sendRunMacro(macro) }
+                }
+            }
+            chip.measure(maxChipWidthSpec, exactHeightSpec)
+            val chipW = chip.measuredWidth.coerceAtMost(availableWidth)
+
+            val targetRow = currentRow?.takeIf {
+                it.childCount == 0 || (currentRowWidth + gapH + chipW) <= availableWidth
+            } ?: startNewRow()
+            val isFirstInRow = targetRow.childCount == 0
+            chip.layoutParams = LinearLayout.LayoutParams(
+                if (chipW >= availableWidth) availableWidth else LinearLayout.LayoutParams.WRAP_CONTENT,
+                heightPx,
+            ).apply {
+                if (!isFirstInRow) {
+                    marginStart = gapH
+                }
+            }
+            targetRow.addView(chip)
+            currentRowWidth += (if (isFirstInRow) 0 else gapH) + chipW
+        }
+
+        val maxScrollPx = (220 * density).roundToInt()
+        val estimatedPx = rowCount * heightPx + (rowCount - 1).coerceAtLeast(0) * gapV
         scroller.layoutParams = scroller.layoutParams.apply {
             height = if (estimatedPx > maxScrollPx) maxScrollPx else ViewGroup.LayoutParams.WRAP_CONTENT
         }

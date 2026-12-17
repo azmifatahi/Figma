@@ -536,7 +536,12 @@ def build_stylesheet(theme: str) -> str:
     }}
     QSplitter::handle {{
         background: transparent;
-        width: 12px;
+        width: 10px;
+    }}
+    QSplitter::handle:hover {{
+        background: {border_strong};
+        border-radius: 3px;
+        margin: 48px 3px;
     }}
     QScrollArea {{
         border: none;
@@ -558,6 +563,21 @@ def build_stylesheet(theme: str) -> str:
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
         height: 0px;
+        background: transparent;
+    }}
+    QScrollBar:horizontal {{
+        height: 7px;
+        background: transparent;
+        margin: 2px;
+    }}
+    QScrollBar::handle:horizontal {{
+        background: {scroll_handle};
+        border-radius: 3px;
+        min-width: 28px;
+    }}
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
+    QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+        width: 0px;
         background: transparent;
     }}
     QMenu {{
@@ -728,6 +748,36 @@ def run_gui() -> int:
     )
 
     ManualPointPickerOverlay, LiveRecordingToolbar, MacroRunHud = build_qt_recorder_classes()
+
+    class _NoWheelDoubleSpinBox(QDoubleSpinBox):
+        """Double spinbox that ignores mouse-wheel events so scrolling panels never alters values."""
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+        def wheelEvent(self, event: Any) -> None:
+            event.ignore()
+
+    class _NoWheelSpinBox(QSpinBox):
+        """Integer spinbox that ignores mouse-wheel events so scrolling panels never alters values."""
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+        def wheelEvent(self, event: Any) -> None:
+            event.ignore()
+
+    class _NoWheelComboBox(QComboBox):
+        """Combo box that ignores mouse-wheel events so scrolling panels never alters selection."""
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+        def wheelEvent(self, event: Any) -> None:
+            event.ignore()
 
     class MainBridge(QObject):
         bt_status = Signal(object)  # ServerStatus
@@ -950,7 +1000,7 @@ def run_gui() -> int:
             grid.setVerticalSpacing(6)
 
             grid.addWidget(QLabel(tr("label_action", lang)), 0, 0)
-            self.cmb_action = QComboBox()
+            self.cmb_action = _NoWheelComboBox()
             ui_actions = [
                 "CLICK",
                 "DOUBLE_CLICK",
@@ -983,13 +1033,13 @@ def run_gui() -> int:
             c_lay.setContentsMargins(0, 0, 0, 0)
             c_lay.setSpacing(6)
             c_lay.addWidget(QLabel(tr("label_x", lang)))
-            self.spin_x = QSpinBox()
+            self.spin_x = _NoWheelSpinBox()
             self.spin_x.setRange(-10000, 10000)
             self.spin_x.setValue(int(self.step.x))
             self.spin_x.valueChanged.connect(self._sync_model)
             c_lay.addWidget(self.spin_x)
             c_lay.addWidget(QLabel(tr("label_y", lang)))
-            self.spin_y = QSpinBox()
+            self.spin_y = _NoWheelSpinBox()
             self.spin_y.setRange(-10000, 10000)
             self.spin_y.setValue(int(self.step.y))
             self.spin_y.valueChanged.connect(self._sync_model)
@@ -1007,13 +1057,13 @@ def run_gui() -> int:
             de_lay.setContentsMargins(0, 0, 0, 0)
             de_lay.setSpacing(6)
             de_lay.addWidget(QLabel(tr("label_end_x", lang)))
-            self.spin_end_x = QSpinBox()
+            self.spin_end_x = _NoWheelSpinBox()
             self.spin_end_x.setRange(-10000, 10000)
             self.spin_end_x.setValue(int(self.step.end_x))
             self.spin_end_x.valueChanged.connect(self._sync_model)
             de_lay.addWidget(self.spin_end_x)
             de_lay.addWidget(QLabel(tr("label_end_y", lang)))
-            self.spin_end_y = QSpinBox()
+            self.spin_end_y = _NoWheelSpinBox()
             self.spin_end_y.setRange(-10000, 10000)
             self.spin_end_y.setValue(int(self.step.end_y))
             self.spin_end_y.valueChanged.connect(self._sync_model)
@@ -1053,13 +1103,13 @@ def run_gui() -> int:
             s_lay.setContentsMargins(0, 0, 0, 0)
             s_lay.setSpacing(6)
             s_lay.addWidget(QLabel(tr("label_scroll_dx", lang)))
-            self.spin_dx = QSpinBox()
+            self.spin_dx = _NoWheelSpinBox()
             self.spin_dx.setRange(-5000, 5000)
             self.spin_dx.setValue(int(self.step.scroll_dx))
             self.spin_dx.valueChanged.connect(self._sync_model)
             s_lay.addWidget(self.spin_dx)
             s_lay.addWidget(QLabel(tr("label_scroll_dy", lang)))
-            self.spin_dy = QSpinBox()
+            self.spin_dy = _NoWheelSpinBox()
             self.spin_dy.setRange(-5000, 5000)
             self.spin_dy.setValue(int(self.step.scroll_dy))
             self.spin_dy.valueChanged.connect(self._sync_model)
@@ -1076,12 +1126,12 @@ def run_gui() -> int:
             d_lbl = QLabel(tr("label_delay_before", lang))
             d_lbl.setObjectName("Secondary")
             d_lay.addWidget(d_lbl)
-            self.spin_min = QSpinBox()
+            self.spin_min = _NoWheelSpinBox()
             self.spin_min.setRange(0, 120)
             self.spin_min.setValue(mins)
             self.spin_min.setSuffix(f" {tr('label_delay_min', lang)}")
             self.spin_min.valueChanged.connect(self._sync_model)
-            self.spin_sec = QDoubleSpinBox()
+            self.spin_sec = _NoWheelDoubleSpinBox()
             self.spin_sec.setRange(0.0, 59.9)
             self.spin_sec.setDecimals(1)
             self.spin_sec.setSingleStep(0.5)
@@ -1584,7 +1634,7 @@ def run_gui() -> int:
             ar_lay.setSpacing(8)
             self.lbl_adapter = QLabel()
             self.lbl_adapter.setObjectName("Muted")
-            self.cmb_adapter = QComboBox()
+            self.cmb_adapter = _NoWheelComboBox()
             self.cmb_adapter.setFixedHeight(32)
             self.cmb_adapter.currentIndexChanged.connect(self._handle_adapter_pick)
             ar_lay.addWidget(self.lbl_adapter)
@@ -1981,8 +2031,12 @@ def run_gui() -> int:
             self._bridge.log_line.connect(self._append_log)
 
         def _build_ui(self) -> None:
-            self.resize(1140, 740)
-            self.setMinimumSize(920, 620)
+            screen = QGuiApplication.primaryScreen()
+            avail = screen.availableGeometry() if screen is not None else None
+            init_w = min(1180, max(780, avail.width() - 36)) if avail is not None else 1160
+            init_h = min(760, max(540, avail.height() - 48)) if avail is not None else 740
+            self.setMinimumSize(780, 540)
+            self.resize(init_w, init_h)
             hand = Qt.CursorShape.PointingHandCursor
 
             def _make_divider() -> QFrame:
@@ -2026,6 +2080,7 @@ def run_gui() -> int:
             title_row.addStretch(1)
             self.lbl_subtitle = QLabel()
             self.lbl_subtitle.setObjectName("Subtitle")
+            self.lbl_subtitle.setWordWrap(True)
             title_col.addLayout(title_row)
             title_col.addWidget(self.lbl_subtitle)
             header.addLayout(title_col, 1)
@@ -2084,17 +2139,19 @@ def run_gui() -> int:
             # Main Two-Column Splitter
             splitter = QSplitter(Qt.Orientation.Horizontal)
             splitter.setChildrenCollapsible(False)
-            splitter.setHandleWidth(12)
+            splitter.setHandleWidth(10)
 
-            # Sidebar: Bluetooth Pairing, Settings, Updates
+            # Sidebar: Bluetooth Pairing, Settings, Genesys, Backup, Updates
             left_scroll = QScrollArea()
             left_scroll.setWidgetResizable(True)
-            left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-            left_scroll.setMinimumWidth(350)
-            left_scroll.setMaximumWidth(420)
+            left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+            left_scroll.setMinimumWidth(290)
+            left_scroll.setMaximumWidth(720)
+            left_scroll.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
             left_widget = QWidget()
+            left_widget.setMinimumWidth(0)
             left_col = QVBoxLayout(left_widget)
-            left_col.setContentsMargins(2, 2, 2, 2)
+            left_col.setContentsMargins(8, 2, 8, 4)
             left_col.setSpacing(12)
 
             # Bluetooth Card
@@ -2106,6 +2163,7 @@ def run_gui() -> int:
 
             self.lbl_sec_bt = QLabel()
             self.lbl_sec_bt.setObjectName("SectionTitle")
+            self.lbl_sec_bt.setWordWrap(True)
             bt_lay.addWidget(self.lbl_sec_bt)
 
             status_pill = QFrame()
@@ -2181,6 +2239,7 @@ def run_gui() -> int:
             qc_info.setSpacing(4)
             self.lbl_qr_title = QLabel()
             self.lbl_qr_title.setStyleSheet("font-size: 13px; font-weight: 700;")
+            self.lbl_qr_title.setWordWrap(True)
             self.lbl_qr_sub = QLabel()
             self.lbl_qr_sub.setObjectName("Muted")
             self.lbl_qr_sub.setWordWrap(True)
@@ -2224,7 +2283,10 @@ def run_gui() -> int:
 
             self.lbl_transport = QLabel()
             self.lbl_transport.setObjectName("Muted")
-            self.cmb_transport = QComboBox()
+            self.lbl_transport.setWordWrap(True)
+            self.cmb_transport = _NoWheelComboBox()
+            self.cmb_transport.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            self.cmb_transport.setMinimumContentsLength(10)
             self.cmb_transport.setFixedHeight(34)
             self.cmb_transport.addItem("", "auto")
             self.cmb_transport.addItem("", "rfcomm")
@@ -2236,9 +2298,12 @@ def run_gui() -> int:
 
             self.lbl_com_port = QLabel()
             self.lbl_com_port.setObjectName("Muted")
+            self.lbl_com_port.setWordWrap(True)
             com_row = QHBoxLayout()
             com_row.setSpacing(8)
-            self.cmb_com_port = QComboBox()
+            self.cmb_com_port = _NoWheelComboBox()
+            self.cmb_com_port.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            self.cmb_com_port.setMinimumContentsLength(10)
             self.cmb_com_port.setFixedHeight(34)
             self.cmb_com_port.currentIndexChanged.connect(self._on_com_changed)
             self.btn_refresh_com = QPushButton()
@@ -2285,6 +2350,7 @@ def run_gui() -> int:
             set_lay.setSpacing(9)
             self.lbl_sec_settings = QLabel()
             self.lbl_sec_settings.setObjectName("SectionTitle")
+            self.lbl_sec_settings.setWordWrap(True)
             set_lay.addWidget(self.lbl_sec_settings)
 
             cc_row = QHBoxLayout()
@@ -2340,30 +2406,31 @@ def run_gui() -> int:
             gen_lay = QVBoxLayout(gen_card)
             gen_lay.setContentsMargins(16, 14, 16, 14)
             gen_lay.setSpacing(8)
-            gen_hdr = QHBoxLayout()
-            gen_hdr.setSpacing(6)
             self.lbl_sec_genesys = QLabel()
             self.lbl_sec_genesys.setObjectName("SectionTitle")
+            self.lbl_sec_genesys.setWordWrap(True)
+            gen_lay.addWidget(self.lbl_sec_genesys)
+            gen_badge_row = QHBoxLayout()
+            gen_badge_row.setContentsMargins(0, 0, 0, 0)
             self.lbl_genesys_state = QLabel()
             self.lbl_genesys_state.setObjectName("CountBadge")
-            gen_hdr.addWidget(self.lbl_sec_genesys, 1)
-            gen_hdr.addWidget(self.lbl_genesys_state, 0, Qt.AlignmentFlag.AlignVCenter)
-            gen_lay.addLayout(gen_hdr)
+            self.lbl_genesys_state.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            gen_badge_row.addWidget(self.lbl_genesys_state, 0, Qt.AlignmentFlag.AlignVCenter)
+            gen_badge_row.addStretch(1)
+            gen_lay.addLayout(gen_badge_row)
 
-            gen_actions = QHBoxLayout()
-            gen_actions.setSpacing(6)
             self.btn_genesys_toggle = QPushButton()
             self.btn_genesys_toggle.setFixedHeight(34)
             self.btn_genesys_toggle.setCursor(hand)
             self.btn_genesys_toggle.clicked.connect(lambda: self._set_genesys_enabled(not self._genesys_cfg.enabled))
+            gen_lay.addWidget(self.btn_genesys_toggle)
+
             self.btn_genesys_silent = QPushButton()
             self.btn_genesys_silent.setObjectName("SmallBtn")
-            self.btn_genesys_silent.setFixedHeight(34)
+            self.btn_genesys_silent.setFixedHeight(32)
             self.btn_genesys_silent.setCursor(hand)
             self.btn_genesys_silent.clicked.connect(self._trigger_genesys_silent_local)
-            gen_actions.addWidget(self.btn_genesys_toggle, 1)
-            gen_actions.addWidget(self.btn_genesys_silent, 1)
-            gen_lay.addLayout(gen_actions)
+            gen_lay.addWidget(self.btn_genesys_silent)
 
             self.chk_genesys_dry_run = QCheckBox()
             self.chk_genesys_dry_run.setCursor(hand)
@@ -2377,6 +2444,7 @@ def run_gui() -> int:
 
             self.lbl_genesys_filter = QLabel()
             self.lbl_genesys_filter.setObjectName("Muted")
+            self.lbl_genesys_filter.setWordWrap(True)
             self.edit_genesys_filter = QLineEdit()
             self.edit_genesys_filter.setFixedHeight(30)
             self.edit_genesys_filter.editingFinished.connect(self._save_genesys_settings)
@@ -2385,28 +2453,32 @@ def run_gui() -> int:
 
             self.lbl_genesys_range = QLabel()
             self.lbl_genesys_range.setObjectName("Muted")
+            self.lbl_genesys_range.setWordWrap(True)
             gen_lay.addWidget(self.lbl_genesys_range)
             range_row = QHBoxLayout()
             range_row.setSpacing(6)
-            self.spin_genesys_min = QDoubleSpinBox()
+            self.spin_genesys_min = _NoWheelDoubleSpinBox()
             self.spin_genesys_min.setRange(0.2, 10.0)
             self.spin_genesys_min.setSingleStep(0.5)
             self.spin_genesys_min.setDecimals(1)
             self.spin_genesys_min.setSuffix("s")
+            self.spin_genesys_min.setMinimumWidth(0)
             self.spin_genesys_min.setFixedHeight(30)
             self.spin_genesys_min.valueChanged.connect(self._save_genesys_settings)
-            self.spin_genesys_max = QDoubleSpinBox()
+            self.spin_genesys_max = _NoWheelDoubleSpinBox()
             self.spin_genesys_max.setRange(2.0, 60.0)
             self.spin_genesys_max.setSingleStep(1.0)
             self.spin_genesys_max.setDecimals(0)
             self.spin_genesys_max.setSuffix("s")
+            self.spin_genesys_max.setMinimumWidth(0)
             self.spin_genesys_max.setFixedHeight(30)
             self.spin_genesys_max.valueChanged.connect(self._save_genesys_settings)
-            self.spin_genesys_grace = QDoubleSpinBox()
+            self.spin_genesys_grace = _NoWheelDoubleSpinBox()
             self.spin_genesys_grace.setRange(0.2, 4.0)
             self.spin_genesys_grace.setSingleStep(0.2)
             self.spin_genesys_grace.setDecimals(1)
             self.spin_genesys_grace.setSuffix("s")
+            self.spin_genesys_grace.setMinimumWidth(0)
             self.spin_genesys_grace.setFixedHeight(30)
             self.spin_genesys_grace.valueChanged.connect(self._save_genesys_settings)
             range_row.addWidget(self.spin_genesys_min, 1)
@@ -2416,6 +2488,7 @@ def run_gui() -> int:
 
             self.lbl_genesys_disc_code = QLabel()
             self.lbl_genesys_disc_code.setObjectName("Muted")
+            self.lbl_genesys_disc_code.setWordWrap(True)
             self.edit_genesys_disc_code = QLineEdit()
             self.edit_genesys_disc_code.setFixedHeight(30)
             self.edit_genesys_disc_code.editingFinished.connect(self._save_genesys_settings)
@@ -2424,6 +2497,7 @@ def run_gui() -> int:
 
             self.lbl_genesys_silent_code = QLabel()
             self.lbl_genesys_silent_code.setObjectName("Muted")
+            self.lbl_genesys_silent_code.setWordWrap(True)
             self.edit_genesys_silent_code = QLineEdit()
             self.edit_genesys_silent_code.setFixedHeight(30)
             self.edit_genesys_silent_code.editingFinished.connect(self._save_genesys_settings)
@@ -2470,6 +2544,7 @@ def run_gui() -> int:
 
             self.lbl_genesys_cal_status = QLabel()
             self.lbl_genesys_cal_status.setObjectName("Muted")
+            self.lbl_genesys_cal_status.setWordWrap(True)
             gen_lay.addWidget(self.lbl_genesys_cal_status)
             left_col.addWidget(gen_card)
 
@@ -2481,6 +2556,7 @@ def run_gui() -> int:
             bkp_lay.setSpacing(8)
             self.lbl_sec_backup = QLabel()
             self.lbl_sec_backup.setObjectName("SectionTitle")
+            self.lbl_sec_backup.setWordWrap(True)
             self.lbl_backup_status = QLabel()
             self.lbl_backup_status.setObjectName("Muted")
             self.lbl_backup_status.setWordWrap(True)
@@ -2520,6 +2596,7 @@ def run_gui() -> int:
             upd_hdr.setSpacing(8)
             self.lbl_sec_updates = QLabel()
             self.lbl_sec_updates.setObjectName("SectionTitle")
+            self.lbl_sec_updates.setWordWrap(True)
             self.lbl_version = QLabel()
             self.lbl_version.setObjectName("CountBadge")
             upd_hdr.addWidget(self.lbl_sec_updates, 1)
@@ -2551,8 +2628,9 @@ def run_gui() -> int:
 
             # Main Column: Visual Macros + Activity Log
             right_widget = QWidget()
+            right_widget.setMinimumWidth(320)
             right_col = QVBoxLayout(right_widget)
-            right_col.setContentsMargins(0, 2, 0, 2)
+            right_col.setContentsMargins(2, 2, 2, 4)
             right_col.setSpacing(12)
 
             macro_card = QFrame()
@@ -2602,8 +2680,8 @@ def run_gui() -> int:
             self.btn_new_macro.setCursor(hand)
             self.btn_new_macro.clicked.connect(lambda: self._open_editor(None))
 
-            action_bar.addWidget(self.btn_pick_points, 1)
-            action_bar.addWidget(self.btn_record_live, 1)
+            action_bar.addWidget(self.btn_pick_points, 2)
+            action_bar.addWidget(self.btn_record_live, 3)
             action_bar.addWidget(self.btn_new_macro, 1)
             mc_lay.addLayout(action_bar)
 
@@ -2626,10 +2704,10 @@ def run_gui() -> int:
 
             self.macros_scroll = QScrollArea()
             self.macros_scroll.setWidgetResizable(True)
-            self.macros_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.macros_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
             self.macros_container = QWidget()
             self.macros_layout = QVBoxLayout(self.macros_container)
-            self.macros_layout.setContentsMargins(0, 2, 2, 2)
+            self.macros_layout.setContentsMargins(4, 2, 6, 4)
             self.macros_layout.setSpacing(8)
             self.macros_layout.addStretch(1)
             self.macros_scroll.setWidget(self.macros_container)
@@ -2667,7 +2745,8 @@ def run_gui() -> int:
             splitter.addWidget(right_widget)
             splitter.setStretchFactor(0, 0)
             splitter.setStretchFactor(1, 1)
-            splitter.setSizes([370, 770])
+            init_left = min(430, max(360, int(init_w * 0.37)))
+            splitter.setSizes([init_left, max(340, init_w - init_left - 44)])
             outer.addWidget(splitter, 1)
 
         def _setup_tray(self) -> None:
@@ -3694,6 +3773,7 @@ def run_gui() -> int:
                 info.setSpacing(2)
                 lbl_name = QLabel(macro.name)
                 lbl_name.setStyleSheet("font-size: 13.5px; font-weight: 700;")
+                lbl_name.setWordWrap(True)
                 if len(macro.steps) <= 1 and macro.steps:
                     first_step = macro.steps[0]
                     act_key = (
@@ -3712,6 +3792,7 @@ def run_gui() -> int:
                     )
                 lbl_meta = QLabel(meta)
                 lbl_meta.setObjectName("Muted")
+                lbl_meta.setWordWrap(True)
                 info.addWidget(lbl_name)
                 info.addWidget(lbl_meta)
                 row.addLayout(info, 1)

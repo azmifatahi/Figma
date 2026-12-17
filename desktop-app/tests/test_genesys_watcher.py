@@ -297,3 +297,16 @@ def test_caller_zone_tie_breaker_prefers_top_center_and_mid_left() -> None:
     )
     ranked = rank_and_dedupe_candidates([bottom_right, mid_left, top_center], primary_rect=wrect)
     assert [c.phone for c in ranked] == ["0922222222", "0933333333", "0911111111"]
+
+
+def test_desktop_ui_uses_nowheel_inputs_and_unclipped_splitter() -> None:
+    main_src = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
+    assert "class _NoWheelDoubleSpinBox(QDoubleSpinBox):" in main_src
+    assert "class _NoWheelSpinBox(QSpinBox):" in main_src
+    assert "class _NoWheelComboBox(QComboBox):" in main_src
+    for raw_ctor in ("QDoubleSpinBox()", "QSpinBox()", "QComboBox()"):
+        assert raw_ctor not in main_src, f"Use _NoWheel* subclass instead of {raw_ctor}"
+    assert "left_scroll.setMaximumWidth(420)" not in main_src
+    assert "left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)" in main_src
+    assert "self.macros_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)" in main_src
+
