@@ -83,6 +83,9 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     private lateinit var layoutActiveMacro: View
     private lateinit var tvActiveMacroLabel: TextView
     private lateinit var cardMacrosEmpty: View
+    private lateinit var tvMacrosEmptyTitle: TextView
+    private lateinit var tvMacrosEmptyDesc: TextView
+    private lateinit var btnAddMacro: MaterialButton
     private lateinit var rvMacros: RecyclerView
     private lateinit var cardUpdateBanner: View
     private lateinit var tvUpdateBanner: TextView
@@ -318,6 +321,11 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         availableUpdate = UpdateManager.latestInfo ?: availableUpdate
         renderUpdateBanner()
         renderSelectedBluetoothDevice()
+        if (!BluetoothBridgeClient.lastStatus.isConnected) {
+            MacroStorage.clearSession(this)
+        } else {
+            MacroStorage.purgeLegacyCache(this)
+        }
         renderConnectionStatus(BluetoothBridgeClient.lastStatus)
         updateOverlayButton(FloatingOverlayService.isRunning)
         renderMacroStatus(BluetoothBridgeClient.lastMacroStatus)
@@ -356,6 +364,9 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         layoutActiveMacro = findViewById(R.id.layoutActiveMacro)
         tvActiveMacroLabel = findViewById(R.id.tvActiveMacroLabel)
         cardMacrosEmpty = findViewById(R.id.cardMacrosEmpty)
+        tvMacrosEmptyTitle = findViewById(R.id.tvMacrosEmptyTitle)
+        tvMacrosEmptyDesc = findViewById(R.id.tvMacrosEmptyDesc)
+        btnAddMacro = findViewById(R.id.btnAddMacro)
         rvMacros = findViewById(R.id.rvMacros)
         cardUpdateBanner = findViewById(R.id.cardUpdateBanner)
         tvUpdateBanner = findViewById(R.id.tvUpdateBanner)
@@ -638,18 +649,22 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                 Thread {
                     try {
                         val res = SmartBackupManager.importFromRawText(this, rawJson, mode, applySettings = applySet)
-                        if (BluetoothBridgeClient.lastStatus.isConnected) {
-                            val syncMode = if (mode == SmartBackupManager.ImportMode.REPLACE) "replace" else "merge"
-                            BluetoothBridgeClient.sendSyncMacros(MacroStorage.loadMacros(this), mode = syncMode)
+                        if (res.desktopMacrosApplied) {
+                            BluetoothBridgeClient.sendSyncMacros(MacroStorage.loadMacros(this), mode = "replace")
                         }
                         runOnUiThread {
                             if (isFinishing || isDestroyed) return@runOnUiThread
                             reloadMacros()
                             hydrateSettings()
                             refreshBackupStatus()
+                            val toastMsg = if (res.desktopMacrosSkippedDisconnected) {
+                                getString(R.string.toast_backup_imported_no_laptop, res.safetyBackupName)
+                            } else {
+                                getString(R.string.toast_backup_imported, res.safetyBackupName)
+                            }
                             Toast.makeText(
                                 this,
-                                getString(R.string.toast_backup_imported, res.safetyBackupName),
+                                toastMsg,
                                 Toast.LENGTH_LONG,
                             ).show()
                             if (res.settingsApplied) {
@@ -743,7 +758,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                 Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            if (BluetoothBridgeClient.sendSyncMacros(MacroStorage.loadMacros(this), mode = "merge")) {
+            if (BluetoothBridgeClient.requestMacros()) {
                 Toast.makeText(this, R.string.toast_macros_synced, Toast.LENGTH_SHORT).show()
             }
         }
@@ -762,7 +777,8 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
             BluetoothBridgeClient.sendStopMacro()
         }
 
-        findViewById<View>(R.id.btnAddMacro).setOnClickListener {
+        btnAddMacro.setOnClickListener {
+            if (!ensureMacroSessionEditable()) return@setOnClickListener
             macroEditorLauncher.launch(Intent(this, MacroEditorActivity::class.java))
         }
 
@@ -1177,10 +1193,42 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         }
     }
 
+    private fun ensureMacroSessionEditable(): Boolean {
+        if (!BluetoothBridgeClient.lastStatus.isConnected) {
+            Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (BluetoothBridgeClient.activeSyncedDeviceId() == null) {
+            Toast.makeText(this, R.string.toast_macros_syncing_wait, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return true
+    }
+
     private fun reloadMacros() {
-        macros = MacroStorage.loadMacros(this)
-        cardMacrosEmpty.visibility = if (macros.isEmpty()) View.VISIBLE else View.GONE
-        rvMacros.visibility = if (macros.isEmpty()) View.GONE else View.VISIBLE
+        val connected = BluetoothBridgeClient.lastStatus.isConnected
+        val synced = connected && MacroStorage.isSessionSynced
+        macros = if (connected) MacroStorage.loadMacros(this) else mutableListOf()
+        val showEmpty = macros.isEmpty()
+        cardMacrosEmpty.visibility = if (showEmpty) View.VISIBLE else View.GONE
+        rvMacros.visibility = if (showEmpty) View.GONE else View.VISIBLE
+        btnAddMacro.alpha = if (synced) 1f else 0.55f
+        if (showEmpty) {
+            when {
+                !connected -> {
+                    tvMacrosEmptyTitle.setText(R.string.macros_empty_disconnected_title)
+                    tvMacrosEmptyDesc.setText(R.string.macros_empty_disconnected_desc)
+                }
+                !synced -> {
+                    tvMacrosEmptyTitle.setText(R.string.macros_syncing_title)
+                    tvMacrosEmptyDesc.setText(R.string.macros_syncing_desc)
+                }
+                else -> {
+                    tvMacrosEmptyTitle.setText(R.string.macros_empty_title)
+                    tvMacrosEmptyDesc.setText(R.string.macros_empty_desc)
+                }
+            }
+        }
         macrosAdapter.notifyDataSetChanged()
     }
 
@@ -1348,6 +1396,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     // BluetoothBridgeClient.Listener
     override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         renderConnectionStatus(snapshot)
+        reloadMacros()
     }
 
     override fun onMacroStatus(status: MacroExecutionStatus) {
@@ -1430,6 +1479,12 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                 switchOverlay.setOnCheckedChangeListener(null)
                 switchOverlay.isChecked = macro.showOnOverlay
                 switchOverlay.setOnCheckedChangeListener { _, checked ->
+                    if (!ensureMacroSessionEditable()) {
+                        switchOverlay.setOnCheckedChangeListener(null)
+                        switchOverlay.isChecked = !checked
+                        rvMacros.post { reloadMacros() }
+                        return@setOnCheckedChangeListener
+                    }
                     val updated = MacroStorage.upsertMacro(this@MainActivity, macro.copy(showOnOverlay = checked))
                     BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                 }
@@ -1448,6 +1503,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                 }
 
                 btnUp.setOnClickListener {
+                    if (!ensureMacroSessionEditable()) return@setOnClickListener
                     val pos = bindingAdapterPosition
                     if (pos > 0) {
                         val updated = MacroStorage.moveMacro(this@MainActivity, pos, pos - 1)
@@ -1456,6 +1512,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                 }
 
                 btnDown.setOnClickListener {
+                    if (!ensureMacroSessionEditable()) return@setOnClickListener
                     val pos = bindingAdapterPosition
                     if (pos in 0 until macros.lastIndex) {
                         val updated = MacroStorage.moveMacro(this@MainActivity, pos, pos + 1)
@@ -1464,22 +1521,30 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                 }
 
                 btnDuplicate.setOnClickListener {
+                    if (!ensureMacroSessionEditable()) return@setOnClickListener
                     val updated = MacroStorage.duplicateMacro(this@MainActivity, macro.id)
                     BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                     Toast.makeText(this@MainActivity, R.string.toast_macro_duplicated, Toast.LENGTH_SHORT).show()
                 }
 
                 btnEdit.setOnClickListener {
+                    if (!ensureMacroSessionEditable()) return@setOnClickListener
                     val intent = Intent(this@MainActivity, MacroEditorActivity::class.java)
                         .putExtra(MacroEditorActivity.EXTRA_MACRO_ID, macro.id)
                     macroEditorLauncher.launch(intent)
                 }
 
                 btnDelete.setOnClickListener {
+                    if (!ensureMacroSessionEditable()) return@setOnClickListener
+                    val expectedDeviceId = BluetoothBridgeClient.activeSyncedDeviceId() ?: return@setOnClickListener
                     MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle(R.string.delete_macro_title)
                         .setMessage(getString(R.string.delete_macro_msg, macro.name))
                         .setPositiveButton(R.string.btn_delete) { _, _ ->
+                            if (BluetoothBridgeClient.activeSyncedDeviceId() != expectedDeviceId) {
+                                Toast.makeText(this@MainActivity, R.string.err_macro_device_changed, Toast.LENGTH_SHORT).show()
+                                return@setPositiveButton
+                            }
                             val updated = MacroStorage.deleteMacro(this@MainActivity, macro.id)
                             BluetoothBridgeClient.sendSyncMacros(updated, mode = "replace")
                         }

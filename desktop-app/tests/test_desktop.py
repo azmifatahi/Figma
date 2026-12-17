@@ -174,7 +174,13 @@ def test_bluetooth_session_handshake_and_dispatch() -> None:
         send_bytes=lambda data: sent.append(json.loads(data.decode("utf-8"))),
         close_fn=lambda: closed.__setitem__("flag", True),
         authenticator=auth,
-        desktop_info_provider=lambda: {"desktopName": "LAB-PC", "version": "2.0.0", "screenWidth": 1920, "screenHeight": 1080},
+        desktop_info_provider=lambda: {
+        "deviceId": "laptop-lab-01",
+        "desktopName": "LAB-PC",
+        "version": "2.0.0",
+        "screenWidth": 1920,
+        "screenHeight": 1080,
+    },
         on_authenticated=lambda _s, name: auth_events.append(f"ok:{name}"),
         on_auth_failed=lambda code, _r: auth_events.append(f"fail:{code}"),
         on_message=lambda msg, _s: received.append(msg),
@@ -198,6 +204,7 @@ def test_bluetooth_session_handshake_and_dispatch() -> None:
     # Valid PIN succeeds and unlocks message dispatch.
     assert session.feed_bytes(b'{"type":"AUTH","pin":"123456","deviceName":"Pixel 8"}\n') is True
     assert sent[-1]["type"] == "AUTH_OK"
+    assert sent[-1]["deviceId"] == "laptop-lab-01"
     assert sent[-1]["desktopName"] == "LAB-PC"
     assert session.authenticated is True
     assert auth_events[-1] == "ok:Pixel 8"
@@ -528,6 +535,90 @@ def test_bidirectional_sync_merge_vs_replace(tmp_path: Path) -> None:
     assert payload["type"] == "SYNC_MACROS"
     assert payload["mode"] == "replace"
     assert len(payload["macros"]) == 1
+    assert "deviceId" not in payload
+
+
+def test_device_id_persistence_and_authoritative_phone_sync(tmp_path: Path) -> None:
+    # Legacy config.json without deviceId gets a stable, persisted unique ID.
+    dir_a = tmp_path / "laptop_a"
+    dir_a.mkdir()
+    (dir_a / "config.json").write_text(json.dumps({"pin": "1234", "language": "ar"}), encoding="utf-8")
+    storage_a = MacroStorage(dir_a)
+    cfg_a1 = storage_a.load_config()
+    assert cfg_a1.device_id
+    assert json.loads((dir_a / "config.json").read_text(encoding="utf-8"))["deviceId"] == cfg_a1.device_id
+    assert storage_a.load_config().device_id == cfg_a1.device_id
+
+    # A second laptop has a completely independent device_id.
+    storage_b = MacroStorage(tmp_path / "laptop_b")
+    cfg_b = storage_b.load_config()
+    assert cfg_b.device_id != cfg_a1.device_id
+
+    keep = CustomMacro(id="keep", name="Keep Me", updated_at=100)
+    deleted = CustomMacro(id="deleted", name="Deleted On Laptop", updated_at=9999)
+    other = CustomMacro(id="other", name="From Laptop B", updated_at=5000)
+    storage_a.save_macros([keep])
+
+    # Legacy merge from phone (even with matching deviceId and newer timestamp) must NOT resurrect deleted macro.
+    res, accepted, should_push = storage_a.resolve_phone_sync(
+        [keep.to_dict(), deleted.to_dict()],
+        mode="merge",
+        expected_device_id=cfg_a1.device_id,
+        incoming_device_id=cfg_a1.device_id,
+    )
+    assert accepted is False
+    assert should_push is True
+    assert [m.id for m in res] == ["keep"]
+    assert [m.id for m in storage_a.load_macros()] == ["keep"]
+
+    # Replace payload with mismatched deviceId (another laptop) must be rejected.
+    res, accepted, should_push = storage_a.resolve_phone_sync(
+        [other.to_dict()],
+        mode="replace",
+        expected_device_id=cfg_a1.device_id,
+        incoming_device_id=cfg_b.device_id,
+    )
+    assert accepted is False
+    assert should_push is True
+    assert [m.id for m in storage_a.load_macros()] == ["keep"]
+
+    # Replace payload missing deviceId (unscoped/legacy client) must also be rejected.
+    res, accepted, should_push = storage_a.resolve_phone_sync(
+        [other.to_dict()],
+        mode="replace",
+        expected_device_id=cfg_a1.device_id,
+        incoming_device_id="",
+    )
+    assert accepted is False
+    assert should_push is True
+    assert [m.id for m in storage_a.load_macros()] == ["keep"]
+
+    # Non-list payload is rejected without mutating disk.
+    res, accepted, should_push = storage_a.resolve_phone_sync(
+        "not-a-list",
+        mode="replace",
+        expected_device_id=cfg_a1.device_id,
+        incoming_device_id=cfg_a1.device_id,
+    )
+    assert accepted is False
+    assert should_push is True
+    assert [m.id for m in storage_a.load_macros()] == ["keep"]
+
+    # Explicit replace from an active-session edit stamped with this laptop's exact deviceId is accepted.
+    edited = CustomMacro(id="phone-new", name="Added While Connected", updated_at=200)
+    res, accepted, should_push = storage_a.resolve_phone_sync(
+        [keep.to_dict(), edited.to_dict()],
+        mode="replace",
+        expected_device_id=cfg_a1.device_id,
+        incoming_device_id=cfg_a1.device_id,
+    )
+    assert accepted is True
+    assert should_push is False
+    assert [m.id for m in storage_a.load_macros()] == ["keep", "phone-new"]
+
+    scoped_payload = MacroStorage.build_sync_payload(res, mode="replace", device_id=cfg_a1.device_id)
+    assert scoped_payload["deviceId"] == cfg_a1.device_id
+    assert scoped_payload["mode"] == "replace"
 
 
 # ---------------------------------------------------------------------------

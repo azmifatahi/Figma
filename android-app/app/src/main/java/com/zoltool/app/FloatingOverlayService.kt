@@ -195,6 +195,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             return
         }
 
+        if (!BluetoothBridgeClient.lastStatus.isConnected) {
+            MacroStorage.clearSession(this)
+        }
         if (!BluetoothBridgeClient.lastStatus.isActive) {
             BluetoothBridgeClient.connectWithSavedSettings(this)
         }
@@ -515,7 +518,11 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         val scroller = scrollCustomButtons ?: return
         container.removeAllViews()
 
-        val macros = MacroStorage.loadMacros(this).filter { it.showOnOverlay }
+        val macros = if (BluetoothBridgeClient.lastStatus.isConnected) {
+            MacroStorage.loadMacros(this).filter { it.showOnOverlay }
+        } else {
+            emptyList()
+        }
         if (macros.isEmpty()) {
             scroller.visibility = View.GONE
             return
@@ -1012,6 +1019,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     // BluetoothBridgeClient.Listener
     override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         renderConnectionStatus(snapshot)
+        populateCustomButtons()
         updateNotification()
     }
 

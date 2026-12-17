@@ -359,9 +359,55 @@ object ZolToolPrefs {
     }
 }
 
+data class RemoteSyncResult(
+    val accepted: Boolean,
+    val macros: List<CustomMacro>,
+)
+
+/**
+ * Ephemeral, laptop-scoped store for desktop macros synced during an active Bluetooth session.
+ *
+ * The connected laptop is the sole source of truth:
+ * - Macros are kept strictly in memory and bound to the active laptop's `deviceId`.
+ * - Disconnecting clears the active session immediately so no stale macros remain visible.
+ * - Any legacy persistent `custom_macros_json` entry from older builds is scrubbed so it can
+ *   never leak onto another laptop or resurrect macros deleted on the laptop.
+ */
 object MacroStorage {
     private const val KEY_MACROS_JSON = "custom_macros_json"
+    private val DEVICE_ID_REGEX = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$")
+    private val stateLock = Any()
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
+
+    private var currentDeviceId: String? = null
+    private var sessionSynced: Boolean = false
+    private var sessionMacros: MutableList<CustomMacro> = mutableListOf()
+
+    val activeDeviceId: String?
+        get() = synchronized(stateLock) { currentDeviceId }
+
+    val isSessionSynced: Boolean
+        get() = synchronized(stateLock) { currentDeviceId != null && sessionSynced }
+
+    fun normalizeDeviceId(raw: String?): String {
+        val cleaned = raw?.trim().orEmpty()
+        return if (DEVICE_ID_REGEX.matches(cleaned)) cleaned else ""
+    }
+
+    fun isSessionActiveFor(deviceId: String?): Boolean {
+        val normalized = normalizeDeviceId(deviceId)
+        if (normalized.isEmpty()) return false
+        return synchronized(stateLock) { currentDeviceId == normalized }
+    }
+
+    fun canMutateSession(deviceId: String? = null): Boolean {
+        val normalized = if (deviceId == null) null else normalizeDeviceId(deviceId)
+        return synchronized(stateLock) {
+            val active = currentDeviceId ?: return@synchronized false
+            if (!sessionSynced) return@synchronized false
+            normalized == null || (normalized.isNotEmpty() && active == normalized)
+        }
+    }
 
     fun addListener(listener: () -> Unit) {
         listeners.add(listener)
@@ -375,93 +421,175 @@ object MacroStorage {
         listeners.forEach { it.invoke() }
     }
 
-    fun loadMacros(context: Context): MutableList<CustomMacro> {
-        val raw = ZolToolPrefs.prefs(context).getString(KEY_MACROS_JSON, null) ?: return mutableListOf()
-        return try {
-            fromJsonArray(JSONArray(raw))
-        } catch (_: Exception) {
-            mutableListOf()
+    /** Removes the deprecated global `custom_macros_json` cache without touching other prefs. */
+    fun purgeLegacyCache(context: Context?) {
+        if (context == null) return
+        runCatching {
+            val prefs = ZolToolPrefs.prefs(context)
+            if (prefs.contains(KEY_MACROS_JSON)) {
+                prefs.edit().remove(KEY_MACROS_JSON).apply()
+            }
         }
     }
 
-    fun getMacroById(context: Context, id: String): CustomMacro? {
-        return loadMacros(context).firstOrNull { it.id == id }
+    /** Begins a fresh, empty session bound exclusively to [deviceId]. */
+    fun beginSession(context: Context? = null, deviceId: String) {
+        purgeLegacyCache(context)
+        val normalized = normalizeDeviceId(deviceId)
+        if (normalized.isEmpty()) {
+            clearSession(context)
+            return
+        }
+        val changed = synchronized(stateLock) {
+            val prevDifferent = currentDeviceId != normalized || sessionSynced || sessionMacros.isNotEmpty()
+            currentDeviceId = normalized
+            sessionSynced = false
+            sessionMacros = mutableListOf()
+            prevDifferent
+        }
+        if (changed) notifyChanged()
     }
 
-    fun saveMacros(context: Context, macros: List<CustomMacro>) {
-        ZolToolPrefs.prefs(context).edit()
-            .putString(KEY_MACROS_JSON, toJsonArray(macros).toString())
-            .apply()
+    /** Clears all synced desktop macros and ends the active laptop session. */
+    fun clearSession(context: Context? = null) {
+        purgeLegacyCache(context)
+        val changed = synchronized(stateLock) {
+            val hadState = currentDeviceId != null || sessionSynced || sessionMacros.isNotEmpty()
+            currentDeviceId = null
+            sessionSynced = false
+            sessionMacros = mutableListOf()
+            hadState
+        }
+        if (changed) notifyChanged()
+    }
+
+    fun loadMacros(context: Context? = null): MutableList<CustomMacro> {
+        return synchronized(stateLock) {
+            if (currentDeviceId == null) mutableListOf() else sessionMacros.toMutableList()
+        }
+    }
+
+    fun getMacroById(context: Context? = null, id: String): CustomMacro? {
+        return synchronized(stateLock) {
+            if (currentDeviceId == null) null else sessionMacros.firstOrNull { it.id == id }
+        }
+    }
+
+    fun saveMacros(context: Context? = null, macros: List<CustomMacro>): List<CustomMacro> {
+        purgeLegacyCache(context)
+        val snapshot = synchronized(stateLock) {
+            if (currentDeviceId == null) return emptyList()
+            sessionMacros = macros.toMutableList()
+            sessionMacros.toList()
+        }
         notifyChanged()
+        return snapshot
     }
 
-    fun upsertMacro(context: Context, macro: CustomMacro): List<CustomMacro> {
-        val list = loadMacros(context)
-        val idx = list.indexOfFirst { it.id == macro.id }
-        val updated = macro.copy(updatedAt = System.currentTimeMillis())
-        if (idx >= 0) {
-            list[idx] = updated
-        } else {
-            list.add(updated)
+    fun upsertMacro(context: Context? = null, macro: CustomMacro): List<CustomMacro> {
+        val snapshot = synchronized(stateLock) {
+            if (currentDeviceId == null) return emptyList()
+            val idx = sessionMacros.indexOfFirst { it.id == macro.id }
+            val updated = macro.copy(updatedAt = System.currentTimeMillis())
+            if (idx >= 0) {
+                sessionMacros[idx] = updated
+            } else {
+                sessionMacros.add(updated)
+            }
+            sessionMacros.toList()
         }
-        saveMacros(context, list)
-        return list
+        notifyChanged()
+        return snapshot
     }
 
-    fun deleteMacro(context: Context, id: String): List<CustomMacro> {
-        val list = loadMacros(context)
-        list.removeAll { it.id == id }
-        saveMacros(context, list)
-        return list
-    }
-
-    fun duplicateMacro(context: Context, id: String): List<CustomMacro> {
-        val list = loadMacros(context)
-        val idx = list.indexOfFirst { it.id == id }
-        if (idx >= 0) {
-            val orig = list[idx]
-            val copy = orig.copy(
-                id = UUID.randomUUID().toString(),
-                name = "${orig.name} (2)",
-                steps = orig.steps.map { it.copy(id = UUID.randomUUID().toString()) },
-                updatedAt = System.currentTimeMillis(),
-            )
-            list.add(idx + 1, copy)
-            saveMacros(context, list)
+    fun deleteMacro(context: Context? = null, id: String): List<CustomMacro> {
+        val snapshot = synchronized(stateLock) {
+            if (currentDeviceId == null) return emptyList()
+            sessionMacros.removeAll { it.id == id }
+            sessionMacros.toList()
         }
-        return list
+        notifyChanged()
+        return snapshot
     }
 
-    fun moveMacro(context: Context, fromIndex: Int, toIndex: Int): List<CustomMacro> {
-        val list = loadMacros(context)
-        if (fromIndex in list.indices && toIndex in list.indices && fromIndex != toIndex) {
-            val item = list.removeAt(fromIndex)
-            list.add(toIndex, item)
-            saveMacros(context, list)
+    fun duplicateMacro(context: Context? = null, id: String): List<CustomMacro> {
+        var changed = false
+        val snapshot = synchronized(stateLock) {
+            if (currentDeviceId == null) return emptyList()
+            val idx = sessionMacros.indexOfFirst { it.id == id }
+            if (idx >= 0) {
+                val orig = sessionMacros[idx]
+                val copy = orig.copy(
+                    id = UUID.randomUUID().toString(),
+                    name = "${orig.name} (2)",
+                    steps = orig.steps.map { it.copy(id = UUID.randomUUID().toString()) },
+                    updatedAt = System.currentTimeMillis(),
+                )
+                sessionMacros.add(idx + 1, copy)
+                changed = true
+            }
+            sessionMacros.toList()
         }
-        return list
+        if (changed) notifyChanged()
+        return snapshot
+    }
+
+    fun moveMacro(context: Context? = null, fromIndex: Int, toIndex: Int): List<CustomMacro> {
+        var changed = false
+        val snapshot = synchronized(stateLock) {
+            if (currentDeviceId == null) return emptyList()
+            if (fromIndex in sessionMacros.indices && toIndex in sessionMacros.indices && fromIndex != toIndex) {
+                val item = sessionMacros.removeAt(fromIndex)
+                sessionMacros.add(toIndex, item)
+                changed = true
+            }
+            sessionMacros.toList()
+        }
+        if (changed) notifyChanged()
+        return snapshot
     }
 
     /**
-     * Applies an incoming SYNC_MACROS payload from ZolTool Desktop.
-     * - `merge`: Last-Write-Wins merge by ID using `updatedAt`, preserving unmatched items.
-     *            Returns `shouldReplyReplace = true` so the peer converges.
-     * - `replace`: Authoritative overwrite (no echo back, avoiding sync loops).
+     * Applies an authoritative `SYNC_MACROS` snapshot from the currently connected laptop.
+     * Always replaces (never merges) so deleted or other-laptop macros cannot reappear.
+     * Drops frames arriving while disconnected or carrying a different/missing `deviceId`
+     * (except legacy pre-`deviceId` sessions keyed by `mac:`).
      */
+    fun applyAuthoritativeSync(
+        context: Context? = null,
+        array: JSONArray,
+        deviceId: String? = null,
+    ): RemoteSyncResult {
+        purgeLegacyCache(context)
+        val incoming = fromJsonArray(array)
+        val incomingId = normalizeDeviceId(deviceId)
+        val result = synchronized(stateLock) {
+            val active = currentDeviceId ?: return RemoteSyncResult(false, emptyList())
+            val isLegacyMacSession = active.startsWith("mac:")
+            val matches = when {
+                incomingId.isNotEmpty() -> incomingId == active
+                else -> isLegacyMacSession
+            }
+            if (!matches) {
+                return RemoteSyncResult(false, sessionMacros.toList())
+            }
+            sessionMacros = incoming.toMutableList()
+            sessionSynced = true
+            RemoteSyncResult(true, sessionMacros.toList())
+        }
+        notifyChanged()
+        return result
+    }
+
+    /** Backwards-compatible wrapper over [applyAuthoritativeSync]; never echoes a reply. */
     fun applyRemoteSync(
-        context: Context,
+        context: Context? = null,
         array: JSONArray,
         mode: String = "replace",
+        deviceId: String? = null,
     ): Pair<List<CustomMacro>, Boolean> {
-        val incoming = fromJsonArray(array)
-        return if (mode.equals("merge", ignoreCase = true)) {
-            val merged = mergeMacros(loadMacros(context), incoming)
-            saveMacros(context, merged)
-            merged to true
-        } else {
-            saveMacros(context, incoming)
-            incoming to false
-        }
+        val result = applyAuthoritativeSync(context, array, deviceId)
+        return result.macros to false
     }
 
     fun mergeMacros(local: List<CustomMacro>, remote: List<CustomMacro>): List<CustomMacro> {

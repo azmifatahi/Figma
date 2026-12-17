@@ -62,6 +62,7 @@ object BluetoothBridgeClient {
         val state: ConnectionState = ConnectionState.DISCONNECTED,
         val desktopName: String? = null,
         val desktopVersion: String? = null,
+        val desktopDeviceId: String? = null,
         val errorMessage: String? = null,
         val peerLabel: String? = null,
     ) {
@@ -99,6 +100,7 @@ object BluetoothBridgeClient {
         Thread(r, "zoltool-bt-writer").apply { isDaemon = true }
     }
     private val socketLock = Any()
+    private val sessionGeneration = AtomicInteger(0)
 
     // Lock-free coalescing for high-frequency pointer/scroll events so Bluetooth RFCOMM jitter
     // never builds up a laggy backlog while preserving exact FIFO ordering with clicks/commands.
@@ -277,11 +279,24 @@ object BluetoothBridgeClient {
         disconnectInternal(keepIntent = false)
     }
 
+    fun activeSyncedDeviceId(): String? {
+        val status = lastStatus
+        if (!status.isConnected) return null
+        val deviceId = status.desktopDeviceId ?: return null
+        return if (MacroStorage.canMutateSession(deviceId)) deviceId else null
+    }
+
+    private fun clearSessionMacros() {
+        MacroStorage.clearSession(appContext)
+    }
+
     private fun disconnectInternal(keepIntent: Boolean) {
+        sessionGeneration.incrementAndGet()
         shouldReconnect = keepIntent
         connectionJob?.cancel()
         connectionJob = null
         closeActiveSocket()
+        clearSessionMacros()
         if (!keepIntent) {
             lastMacroStatus = null
             updateStatus(StatusSnapshot())
@@ -364,9 +379,10 @@ object BluetoothBridgeClient {
     }
 
     private fun startConnectionLoop() {
+        val generation = sessionGeneration.incrementAndGet()
         connectionJob?.cancel()
         connectionJob = scope.launch {
-            while (isActive && shouldReconnect) {
+            while (isActive && shouldReconnect && sessionGeneration.get() == generation) {
                 val ctx = appContext ?: break
                 if (!hasConnectPermission(ctx)) {
                     shouldReconnect = false
@@ -454,25 +470,30 @@ object BluetoothBridgeClient {
                         lastInboundAtMs.set(System.currentTimeMillis())
                         val trimmed = line.trim()
                         if (trimmed.isNotEmpty()) {
-                            dispatchIncoming(trimmed)
+                            dispatchIncoming(trimmed, generation)
                         }
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: SecurityException) {
-                    shouldReconnect = false
-                    emitErrorState("BT_PERMISSION_REQUIRED")
+                    if (sessionGeneration.get() == generation) {
+                        shouldReconnect = false
+                        emitErrorState("BT_PERMISSION_REQUIRED")
+                    }
                     break
                 } catch (_: Exception) {
-                    if (shouldReconnect && lastStatus.state != ConnectionState.AUTH_ERROR) {
+                    if (sessionGeneration.get() == generation && shouldReconnect && lastStatus.state != ConnectionState.AUTH_ERROR) {
                         emitErrorState("BT_CONNECT_FAILED")
                     }
                 } finally {
                     pingJob?.cancel()
-                    closeActiveSocket()
+                    if (sessionGeneration.get() == generation) {
+                        closeActiveSocket()
+                        clearSessionMacros()
+                    }
                 }
 
-                if (!shouldReconnect || lastStatus.state == ConnectionState.AUTH_ERROR) {
+                if (sessionGeneration.get() != generation || !shouldReconnect || lastStatus.state == ConnectionState.AUTH_ERROR) {
                     break
                 }
 
@@ -485,17 +506,20 @@ object BluetoothBridgeClient {
                 delay(backoff)
             }
 
-            if (!shouldReconnect &&
+            if (sessionGeneration.get() == generation &&
+                !shouldReconnect &&
                 lastStatus.state != ConnectionState.AUTH_ERROR &&
                 lastStatus.state != ConnectionState.ERROR
             ) {
+                clearSessionMacros()
                 lastMacroStatus = null
                 updateStatus(StatusSnapshot())
             }
         }
     }
 
-    private fun dispatchIncoming(raw: String) {
+    private fun dispatchIncoming(raw: String, generation: Int) {
+        if (sessionGeneration.get() != generation) return
         val msg = try {
             JSONObject(raw)
         } catch (_: Exception) {
@@ -507,23 +531,28 @@ object BluetoothBridgeClient {
                 reconnectAttempt = 0
                 val desktopName = msg.optString("desktopName").ifBlank { currentDeviceLabel.ifBlank { currentAddress } }
                 val desktopVersion = msg.optString("version").ifBlank { null }
+                val desktopDeviceId = MacroStorage.normalizeDeviceId(
+                    msg.optString("deviceId").ifBlank { msg.optString("device_id") },
+                ).ifBlank { "mac:${currentAddress.uppercase(Locale.US)}" }
+                // Reset to an empty session bound exclusively to this laptop before publishing CONNECTED.
+                MacroStorage.beginSession(appContext, desktopDeviceId)
                 updateStatus(
                     StatusSnapshot(
                         state = ConnectionState.CONNECTED,
                         desktopName = desktopName,
                         desktopVersion = desktopVersion,
+                        desktopDeviceId = desktopDeviceId,
                         peerLabel = currentDeviceLabel.ifBlank { currentAddress },
                     ),
                 )
-                // Perform a lossless LWW merge on connect so neither side overwrites the other.
-                appContext?.let { ctx ->
-                    sendSyncMacros(MacroStorage.loadMacros(ctx), mode = "merge")
-                }
+                // The connected laptop is the sole source of truth: pull its macros instead of merging.
+                requestMacros()
             }
 
             "AUTH_ERROR" -> {
                 val reason = msg.optString("code", "INVALID_PIN").ifBlank { "INVALID_PIN" }
                 shouldReconnect = false
+                clearSessionMacros()
                 updateStatus(
                     StatusSnapshot(
                         state = ConnectionState.AUTH_ERROR,
@@ -537,18 +566,15 @@ object BluetoothBridgeClient {
             "SYNC_MACROS" -> {
                 val ctx = appContext ?: return
                 val arr = msg.optJSONArray("macros") ?: return
-                val mode = msg.optString("mode", "replace")
-                val (result, shouldReply) = MacroStorage.applyRemoteSync(ctx, arr, mode)
-                if (shouldReply) {
-                    sendSyncMacros(result, mode = "replace")
+                val incomingDeviceId = msg.optString("deviceId").ifBlank { msg.optString("device_id") }
+                val result = MacroStorage.applyAuthoritativeSync(ctx, arr, incomingDeviceId)
+                if (result.accepted) {
+                    mainHandler.post { listeners.forEach { it.onMacrosSyncedFromDesktop(result.macros.size) } }
                 }
-                mainHandler.post { listeners.forEach { it.onMacrosSyncedFromDesktop(result.size) } }
             }
 
             "GET_MACROS" -> {
-                appContext?.let { ctx ->
-                    sendSyncMacros(MacroStorage.loadMacros(ctx), mode = "replace")
-                }
+                // Connected laptop is authoritative; never push phone-side cache back to overwrite it.
             }
 
             "COORDINATE_PICKED" -> {
@@ -778,12 +804,27 @@ object BluetoothBridgeClient {
         },
     )
 
-    fun sendSyncMacros(macros: List<CustomMacro>, mode: String = "replace"): Boolean = send(
-        JSONObject().apply {
-            put("type", "SYNC_MACROS")
-            put("mode", if (mode == "merge") "merge" else "replace")
-            put("macros", MacroStorage.toJsonArray(macros))
-            put("updatedAt", System.currentTimeMillis())
-        },
-    )
+    fun requestMacros(): Boolean {
+        val deviceId = lastStatus.desktopDeviceId
+        return send(
+            JSONObject().apply {
+                put("type", "GET_MACROS")
+                if (!deviceId.isNullOrBlank()) put("deviceId", deviceId)
+            },
+        )
+    }
+
+    fun sendSyncMacros(macros: List<CustomMacro>, mode: String = "replace"): Boolean {
+        val deviceId = activeSyncedDeviceId() ?: return false
+        return send(
+            JSONObject().apply {
+                put("type", "SYNC_MACROS")
+                // Only explicit laptop-scoped replace updates from active-session user edits are sent.
+                put("mode", "replace")
+                put("deviceId", deviceId)
+                put("macros", MacroStorage.toJsonArray(macros))
+                put("updatedAt", System.currentTimeMillis())
+            },
+        )
+    }
 }

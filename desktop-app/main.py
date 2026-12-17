@@ -1796,6 +1796,7 @@ def run_gui() -> int:
         def _desktop_info(self) -> Dict[str, Any]:
             w, h = self._automator.get_screen_size()
             return {
+                "deviceId": self._config.device_id,
                 "desktopName": socket.gethostname(),
                 "version": APP_VERSION,
                 "screenWidth": w,
@@ -2752,6 +2753,7 @@ def run_gui() -> int:
             if status.state == "connected":
                 if prev_state != "connected":
                     self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
+                    self._push_macros_to_phone(mode="replace")
             elif status.state in ("listening_rfcomm", "listening_com"):
                 if prev_state == "connected":
                     self._append_log(tr("log_bt_disconnected", self._lang))
@@ -2878,18 +2880,33 @@ def run_gui() -> int:
                 return
 
             if mtype == "SYNC_MACROS":
-                mode = str(msg.get("mode") or "replace").lower()
+                mode = str(msg.get("mode") or "").lower()
+                incoming_device_id = str(msg.get("deviceId") or msg.get("device_id") or "").strip()
                 raw_list = msg.get("macros")
-                merged, should_reply = self._storage.apply_remote_sync(raw_list, mode=mode)
-                self._macros = merged
-                self._render_macros()
-                self._append_log(tr("log_synced_from_phone", self._lang, count=len(merged)))
-                if should_reply:
-                    self._bt_server.send(MacroStorage.build_sync_payload(self._macros, mode="replace"))
+                updated, accepted, should_push = self._storage.resolve_phone_sync(
+                    raw_list,
+                    mode=mode,
+                    expected_device_id=self._config.device_id,
+                    incoming_device_id=incoming_device_id,
+                )
+                if accepted:
+                    self._macros = updated
+                    self._render_macros()
+                    self._append_log(tr("log_synced_from_phone", self._lang, count=len(updated)))
+                else:
+                    self._append_log(tr("log_sync_rejected_stale", self._lang))
+                    if should_push:
+                        self._push_macros_to_phone(mode="replace")
                 return
 
             if mtype == "GET_MACROS":
-                self._bt_server.send(MacroStorage.build_sync_payload(self._macros, mode="replace"))
+                self._bt_server.send(
+                    MacroStorage.build_sync_payload(
+                        self._macros,
+                        mode="replace",
+                        device_id=self._config.device_id,
+                    )
+                )
                 return
 
             if mtype == "PICK_COORDINATE":
@@ -2928,13 +2945,20 @@ def run_gui() -> int:
         def _push_macros_to_phone(self, mode: str = "replace") -> bool:
             if not self._bt_server.is_connected:
                 return False
-            sent = self._bt_server.send(MacroStorage.build_sync_payload(self._macros, mode=mode))
+            # Desktop is the sole source of truth: always push authoritative replace snapshots.
+            sent = self._bt_server.send(
+                MacroStorage.build_sync_payload(
+                    self._macros,
+                    mode="replace",
+                    device_id=self._config.device_id,
+                )
+            )
             if sent:
                 self._append_log(tr("log_synced_to_phone", self._lang, count=len(self._macros)))
             return sent
 
         def _manual_sync_to_phone(self) -> None:
-            if not self._push_macros_to_phone(mode="merge"):
+            if not self._push_macros_to_phone(mode="replace"):
                 QMessageBox.information(self, tr("app_title", self._lang), tr("err_not_connected", self._lang))
 
         def _render_macros(self) -> None:
@@ -3768,7 +3792,7 @@ def run_gui() -> int:
                 self._apply_theme_and_locale()
             self._render_macros()
             self._refresh_backup_status()
-            self._push_macros_to_phone(mode="replace" if mode == "replace" else "merge")
+            self._push_macros_to_phone(mode="replace")
             mode_label = tr("dlg_import_mode_replace" if mode == "replace" else "dlg_import_mode_merge", self._lang).split("(")[0].strip()
             msg = tr("toast_backup_imported", self._lang, mode=mode_label, safety=res.safety_backup_path.name)
             self._append_log(msg)
