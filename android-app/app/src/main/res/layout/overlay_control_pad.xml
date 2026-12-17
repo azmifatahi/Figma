@@ -190,6 +190,46 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Auto-detected Phone Candidate Quick-Pick Strip (shown when 2+ numbers appear on screen) -->
+        <LinearLayout
+            android:id="@+id/layoutPhoneCandidates"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <HorizontalScrollView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/containerPhoneCandidates"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/btnDismissPhoneCandidates"
+                android:layout_width="24dp"
+                android:layout_height="26dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_overlay_button"
+                android:clickable="true"
+                android:contentDescription="@string/cd_dismiss_candidates"
+                android:focusable="false"
+                android:gravity="center"
+                android:text="×"
+                android:textColor="@color/overlay_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <!-- Dynamic Custom Macro Buttons Strip -->
         <HorizontalScrollView
             android:id="@+id/scrollCustomButtons"

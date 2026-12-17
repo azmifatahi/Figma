@@ -1,28 +1,28 @@
 {
-  "version": "2.5.1",
-  "version_code": 23,
-  "released_at": "2026-12-17T01:10:12Z",
+  "version": "2.6.0",
+  "version_code": 24,
+  "released_at": "2026-12-17T02:00:00Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.5.1/zoltool.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.5.1",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.6.0/zoltool.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.6.0",
   "changelog": {
-    "en": "Release v2.5.1: Merge pull request #11 from azmifatahi/arena/b7f4a852-figma",
-    "ar": "الإصدار v2.5.1: Merge pull request #11 from azmifatahi/arena/b7f4a852-figma"
+    "en": "ZolTool v2.6.0: Smart One-Tap Auto-Copy & Country-Code Strip for Sudan (+249) Numbers! Tap Copy on your phone without manually highlighting anything on the PC — Windows Desktop first checks any active selection, then scans the active window 100% offline using fast Win32 text inspection plus built-in Windows 10/11 OCR (while masking ZolTool's own window so prior logs are never recaptured). Filters strictly for 12-digit Sudan (+249) numbers (prioritizing 9xxxxxxxx mobile numbers), ignores short numbers, dates, timestamps, and call durations (e.g. 02:35), flashes a brief click-through green highlight box over the detected number, and automatically strips +249 / + / 00249 / 249 / leading 0 so Paste always inserts starting from 9 (e.g. 913014126). When two or more Sudan numbers appear on screen, the Android floating overlay displays a compact quick-pick chip strip right below Copy/Paste so you can switch with one tap before pasting.",
+    "ar": "الإصدار 2.6.0 من ZolTool: ميزة النسخ التلقائي الذكي وحذف مفتاح السودان (+249) بضغطة واحدة! اضغط على زر «نسخ» من الهاتف دون الحاجة لتظليل الرقم بالماوس على الكمبيوتر — يتحقق تطبيق ويندوز أولاً من أي نص محدد، ثم يفحص النافذة النشطة بالكامل بدون إنترنت عبر قراءة نصوص Win32 السريعة ومحرك التعرف على النصوص المدمج في ويندوز 10/11 (مع إخفاء نافذة ZolTool نفسها تلقائياً حتى لا يُعاد نسخ السجلات القديمة). يلتقط الأرقام السودانية الطويلة (12 رقماً بمفتاح +249 مع أولوية لأرقام 9) ويتجاهل الأرقام القصيرة والتواريخ ومدة المكالمة (مثل 02:35)، ويُظهر إطاراً أخضر شفافاً سريعاً حول الرقم المكتشف دون سرقة التركيز، ويحذف تلقائياً +249 / + / 00249 / الصفر ليعمل زر «لصق» دائماً بدءاً من 9 (مثل 913014126). وعند ظهور رقمين سودانيين أو أكثر على الشاشة، يعرض شريط التحكم العائم في أندرويد أزرار اختيار سريعة أسفل زر النسخ واللصق للتبديل بينها بلمسة واحدة قبل اللصق."
   },
   "desktop": {
-    "version": "2.5.1",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.5.1/ZolTool-Desktop.exe",
+    "version": "2.6.0",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.6.0/ZolTool-Desktop.exe",
     "sha256": "47c54496fb566558a47d836c3c599f237e8e28d5b6f35214e4563239380b9e4f",
-    "changelog_en": "Release v2.5.1: Merge pull request #11 from azmifatahi/arena/b7f4a852-figma",
-    "changelog_ar": "الإصدار v2.5.1: Merge pull request #11 from azmifatahi/arena/b7f4a852-figma"
+    "changelog_en": "ZolTool Desktop v2.6.0: Adds 100% offline screen-based phone auto-detection on Copy (Win32 control text + built-in Windows 10/11 WinRT OCR, zero TCP/UDP). Strictly detects 12-digit Sudan (+249) numbers (prioritizing 9xxxxxxxx), ignores short numbers and durations like 02:35, handles Arabic-Indic digits and RTL '+', masks ZolTool's own windows during scanning, flashes a non-focus-stealing highlight around the matched number, and strips +249 on both Copy and Paste so numbers always paste starting from 9.",
+    "changelog_ar": "تطبيق ويندوز ZolTool v2.6.0: إضافة الاكتشاف التلقائي لأرقام الهاتف من الشاشة عند الضغط على «نسخ» بالكامل بدون إنترنت (قراءة نصوص Win32 + محرك OCR المدمج في ويندوز 10/11، بدون أي منافذ TCP/UDP). يكتشف الأرقام السودانية من 12 رقماً (+249) بأولوية لأرقام 9، يتجاهل الأرقام القصيرة ومدد المكالمات مثل 02:35، يدعم الأرقام العربية وعلامة + في النصوص العربية، يخفي نافذة ZolTool أثناء الفحص، ويُظهر وميض تحديد أخضر سريع حول الرقم دون فقدان التركيز، ويحذف +249 عند النسخ واللصق ليبدأ الرقم دائماً من 9."
   },
   "android": {
-    "version": "2.5.1",
-    "version_code": 23,
+    "version": "2.6.0",
+    "version_code": 24,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.5.1/zoltool.apk",
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.6.0/zoltool.apk",
     "sha256": "1a97167257ba8695f97374f5ccc2d8e0ded241ffba8c02e0c9713f42771b7361",
-    "changelog_en": "Release v2.5.1: Merge pull request #11 from azmifatahi/arena/b7f4a852-figma",
-    "changelog_ar": "الإصدار v2.5.1: Merge pull request #11 from azmifatahi/arena/b7f4a852-figma"
+    "changelog_en": "ZolTool Android v2.6.0: Copy now triggers automatic PC screen phone detection with instant scanning feedback, Paste automatically normalizes phone clipboard entries to strip +249 (starting from 9), and when 2+ Sudan numbers appear on screen, the floating control pad shows a compact quick-pick chip strip below Copy/Paste to switch between them in one tap.",
+    "changelog_ar": "تطبيق أندرويد ZolTool v2.6.0: زر «نسخ» يشغّل الآن اكتشاف الرقم تلقائياً من شاشة الكمبيوتر مع تنبيه فوري، وزر «لصق» يحذف تلقائياً مفتاح +249 من الرقم المنسوخ (ليبدأ من 9)، وعند ظهور رقمين سودانيين أو أكثر على الشاشة يعرض الشريط العائم أزرار اختيار سريعة أسفل النسخ واللصق للتبديل بينها بلمسة واحدة."
   }
 }

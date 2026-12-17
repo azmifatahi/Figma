@@ -80,6 +80,12 @@ object BluetoothBridgeClient {
         val address: String,
     )
 
+    data class CopiedPhoneCandidate(
+        val phone: String,
+        val raw: String,
+        val bbox: List<Int>? = null,
+    )
+
     interface Listener {
         fun onStatusChanged(snapshot: StatusSnapshot) {}
         fun onCoordinatePicked(coordinate: PickedCoordinate) {}
@@ -88,6 +94,11 @@ object BluetoothBridgeClient {
         fun onRecordingCompleted(result: RecordedStepsResult) {}
         fun onMacroStatus(status: MacroExecutionStatus) {}
         fun onSelectionCopied(text: String, normalized: Boolean) {}
+        fun onPhoneCandidatesDetected(
+            selected: String,
+            candidates: List<CopiedPhoneCandidate>,
+            source: String,
+        ) {}
         fun onMacrosSyncedFromDesktop(count: Int) {}
         fun onCommandResult(command: String, ok: Boolean, message: String?) {}
         fun onError(code: String, message: String) {}
@@ -651,8 +662,15 @@ object BluetoothBridgeClient {
                 // Prefer full copied text over extracted phone so non-phone sentences containing digits are preserved.
                 val text = msg.optString("text").ifBlank { msg.optString("phone") }
                 val normalized = msg.optBoolean("normalized", false)
+                val source = msg.optString("source", "")
+                val candidates = parseCopiedPhoneCandidates(msg.optJSONArray("candidates"))
                 if (text.isNotBlank()) {
-                    mainHandler.post { listeners.forEach { it.onSelectionCopied(text, normalized) } }
+                    mainHandler.post {
+                        listeners.forEach { listener ->
+                            listener.onSelectionCopied(text, normalized)
+                            listener.onPhoneCandidatesDetected(text, candidates, source)
+                        }
+                    }
                 }
             }
 
@@ -708,15 +726,60 @@ object BluetoothBridgeClient {
         mainHandler.post { listeners.forEach { it.onStatusChanged(snapshot) } }
     }
 
-    fun sendCopySelection(): Boolean = send(
-        JSONObject().put("type", "COPY_SELECTION").put("requestId", newRequestId()),
+    private fun parseCopiedPhoneCandidates(arr: JSONArray?): List<CopiedPhoneCandidate> {
+        if (arr == null || arr.length() == 0) return emptyList()
+        val out = ArrayList<CopiedPhoneCandidate>(arr.length().coerceAtMost(4))
+        val seen = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val phone = obj.optString("phone").trim()
+            if (phone.isEmpty() || !seen.add(phone)) continue
+            val raw = obj.optString("raw").ifBlank { phone }
+            val bboxArr = obj.optJSONArray("bbox")
+            val bbox = if (bboxArr != null && bboxArr.length() == 4) {
+                listOf(
+                    bboxArr.optInt(0),
+                    bboxArr.optInt(1),
+                    bboxArr.optInt(2),
+                    bboxArr.optInt(3),
+                )
+            } else {
+                null
+            }
+            out.add(CopiedPhoneCandidate(phone = phone, raw = raw, bbox = bbox))
+            if (out.size >= 4) break
+        }
+        return out
+    }
+
+    fun sendCopySelection(autoDetect: Boolean = true): Boolean = send(
+        JSONObject()
+            .put("type", "COPY_SELECTION")
+            .put("requestId", newRequestId())
+            .put("autoDetect", autoDetect),
+    )
+
+    fun sendSelectCopiedPhone(candidate: CopiedPhoneCandidate): Boolean = send(
+        JSONObject().apply {
+            put("type", "SELECT_COPIED_PHONE")
+            put("requestId", newRequestId())
+            put("phone", candidate.phone)
+            put("raw", candidate.raw)
+            candidate.bbox?.takeIf { it.size == 4 }?.let { box ->
+                put("bbox", JSONArray(box))
+            }
+        },
     )
 
     fun sendPasteText(text: String? = null): Boolean = send(
         JSONObject().apply {
             put("type", "PASTE_TEXT")
             put("requestId", newRequestId())
-            if (!text.isNullOrEmpty()) put("text", text)
+            if (!text.isNullOrEmpty()) {
+                put("text", text)
+            } else {
+                put("normalizePhone", true)
+            }
         },
     )
 
