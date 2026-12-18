@@ -1,28 +1,28 @@
 {
-  "version": "2.8.3",
-  "version_code": 38,
-  "released_at": "2026-12-18T15:32:09Z",
+  "version": "2.8.4",
+  "version_code": 40,
+  "released_at": "2026-12-18T19:35:41Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.3/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.3",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.4/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.4",
   "changelog": {
-    "en": "ZolTools v2.8.3: Root-cause stability & Genesys Cloud Web update. Fixes app freezes/hangs (isolated UIA/OCR workers with timeouts, non-blocking Bluetooth writes, Android socketLock deadlock fix), keeps browser phone-number copy responsive (offloaded off BT read thread + scan budget), upgrades browser-hosted Genesys Cloud wrap-up detection for Silent & Disconnected codes (browser-first window matching, richer UIA properties, Shadow-DOM dropdown & WinRT OCR fallback), and hardens the Desktop macro editor against crashes/vanishing windows during editing & point picking.",
-    "ar": "ZolTools v2.8.3: تحديث جذري للاستقرار ودعم Genesys Cloud داخل المتصفح. إصلاح التعليق والتجمد (عزل عمليات UIA/OCR بمهل زمنية محددة، كتابة بلوتوث غير حاجبة، وإصلاح تعليق socketLock في أندرويد)، استقرار نسخ رقم الهاتف من المتصفح (تشغيله خارج خيط قراءة البلوتوث وبسقف زمني واضح)، تحسين وضع تصنيفات المكالمة الصامتة والمنقطعة داخل Genesys Cloud بالمتصفح (أولوية للمتصفح، قراءة خصائص UIA أوسع، دعم قوائم Shadow DOM وبديل OCR)، وتحصين محرر الماكرو على اللابتوب ضد الإغلاق المفاجئ أو اختفاء النافذة أثناء التعديل والتقاط النقاط."
+    "en": "Release v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma",
+    "ar": "الإصدار v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma"
   },
   "desktop": {
-    "version": "2.8.3",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.3/ZolTools-Desktop.exe",
-    "sha256": "1f0d293d7fff077c015d45df335059c9fd99a9d7c63bd167e5ab2a1b6e7d03d0",
-    "changelog_en": "ZolTools v2.8.3: Eliminated UIA/OCR queue pile-ups and Bluetooth-thread blocking that caused freezes and broken phone-number copy; moved Genesys watcher polling onto its own guarded Button-only worker with timeout-safe state handling; upgraded Genesys Cloud Web wrap-up (browser-first detection, pure.cloud/mypurecloud filter, unlabeled/dropdown inputs, truncated-label matching, targeted WinRT OCR fallback); made Desktop Bluetooth sends non-blocking; and converted the Macro Editor to a safe modeless window with minimize/restore picking and early faulthandler crash logging.",
-    "changelog_ar": "ZolTools v2.8.3: معالجة تراكم مهام UIA/OCR وحجب خيط البلوتوث المسببة للتعليق وتوقف نسخ الرقم من المتصفح؛ نقل مراقبة Genesys إلى خيط مستقل خفيف للأزرار فقط مع تجاهل المهلات بأمان؛ تطوير التصنيف التلقائي لـ Genesys Cloud داخل المتصفح (أولوية نافذة المتصفح، دعم pure.cloud/mypurecloud، حقول البحث والقوائم المنسدلة والعناوين المقطوعة بـ ...، وبديل WinRT OCR)؛ جعل إرسال البلوتوث غير حاجب للواجهة؛ وتحويل محرر الماكرو لنافذة مستقرة غير حاجبة مع تصغير/استعادة آمنة وتسجيل أعطال مبكر عبر faulthandler."
+    "version": "2.8.4",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.4/ZolTools-Desktop.exe",
+    "sha256": "43db4ae59e1dc15255952e6bb3213c6eb4b3bb24e3c2d93f2dbefb0787efba9e",
+    "changelog_en": "Release v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma",
+    "changelog_ar": "الإصدار v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma"
   },
   "android": {
-    "version": "2.8.3",
-    "version_code": 38,
+    "version": "2.8.4",
+    "version_code": 40,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.3/zoltools.apk",
-    "sha256": "c01ff90adfafcfc5a9bea4f5342efcbd2a79ed135a9235bb2d95bf79ecca7c70",
-    "changelog_en": "ZolTools v2.8.3: Fixed a Bluetooth socketLock deadlock/ANR when writes stall on RFCOMM by serializing writes per OutputStream outside socketLock and guarding closeActiveSocket against stale sockets, bounded queued outbound frames, added single-in-flight Copy tap protection, and extended error feedback banner duration in the floating overlay.",
-    "changelog_ar": "ZolTools v2.8.3: إصلاح تعليق/قفل متبادل (deadlock) في socketLock للبلوتوث عند بطء الإرسال عبر فصل قفل الكتابة لكل مجرى خارج socketLock وحماية إغلاق المقبس من إغلاق الاتصال الجديد، تقييد طابور الإرسال، منع تكرار طلبات النسخ المتزامنة، وإطالة مدة ظهور رسائل الخطأ التشخيصية في النافذة العائمة."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.4/zoltools.apk",
+    "sha256": "c2346b57385d709409fed91f324e606221256e0183b0ec0656dfcc644de701a2",
+    "changelog_en": "Release v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma",
+    "changelog_ar": "الإصدار v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma"
   }
 }
