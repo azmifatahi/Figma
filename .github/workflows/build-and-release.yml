@@ -291,33 +291,47 @@ jobs:
             exit $sproc.ExitCode
           }
           Write-Host "::notice::Frozen scanner self-test: $soutput"
-          $guiFile = Join-Path (Resolve-Path "desktop-app\dist") "gui-check.txt"
-          $guiData = Join-Path $env:RUNNER_TEMP "zoltools-gui-smoke"
-          New-Item -ItemType Directory -Force -Path $guiData | Out-Null
-          $env:ZOLTOOL_DATA_DIR = $guiData
-          $env:QT_QPA_PLATFORM = "offscreen"
-          $gproc = Start-Process -FilePath $exePath -ArgumentList "--self-test-gui","--version-out",$guiFile -PassThru
-          if (-not $gproc.WaitForExit(45000)) {
-            try { $gproc.Kill() } catch {}
-            Write-Host "::error::GUI self-test timed out after 45s"
-            exit 1
-          }
-          $goutput = if (Test-Path $guiFile) { $t = (Get-Content -Raw -Path $guiFile).Trim(); Remove-Item -Force $guiFile; $t } else { "" }
-          $crashLog = Join-Path $guiData "crash.log"
-          if (($gproc.ExitCode -ne 0) -and (Test-Path $crashLog)) {
-            $clog = (Get-Content -Raw -Path $crashLog).Trim()
-            if ($clog) { $goutput = "$goutput | crash.log: $clog" }
-          }
-          Remove-Item Env:ZOLTOOL_DATA_DIR -ErrorAction SilentlyContinue
-          Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
-          Remove-Item -Recurse -Force $guiData -ErrorAction SilentlyContinue
-          if ($gproc.ExitCode -ne 0) {
-            Write-Host "::error::GUI self-test failed (exit $($gproc.ExitCode)): $goutput"
-            Write-Error "ZolTools-Desktop.exe --self-test-gui exited with code $($gproc.ExitCode). Output: $goutput"
-            exit $gproc.ExitCode
-          }
-          Write-Host "::notice::Frozen GUI self-test: $goutput"
           Get-Item $exePath | Select-Object Name, Length
+
+      - name: Smoke test frozen GUI & Macro Editor offscreen (Windows)
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, subprocess, sys, tempfile
+
+          exe = str(pathlib.Path("desktop-app/dist/ZolTools-Desktop.exe").resolve())
+          with tempfile.TemporaryDirectory() as td:
+              root = pathlib.Path(td)
+              out_file = root / "gui-check.txt"
+              data_dir = root / "data"
+              data_dir.mkdir()
+              env = os.environ.copy()
+              env["ZOLTOOL_DATA_DIR"] = str(data_dir)
+              env["QT_QPA_PLATFORM"] = "offscreen"
+              env["QT_DEBUG_PLUGINS"] = "0"
+              try:
+                  proc = subprocess.run(
+                      [exe, "--self-test-gui", "--version-out", str(out_file)],
+                      env=env,
+                      capture_output=True,
+                      text=True,
+                      timeout=45,
+                  )
+                  rc = proc.returncode
+              except subprocess.TimeoutExpired:
+                  print("::error::GUI self-test timed out after 45s")
+                  sys.exit(1)
+              out_txt = out_file.read_text(encoding="utf-8", errors="replace").strip() if out_file.exists() else ""
+              crash_path = data_dir / "crash.log"
+              crash_txt = crash_path.read_text(encoding="utf-8", errors="replace").strip() if crash_path.exists() else ""
+              err_txt = (proc.stderr or "").strip()
+              if rc != 0:
+                  detail = f"exit={rc} out={out_txt!r} crash={crash_txt!r} stderr={err_txt!r}".replace("\r", " ").replace("\n", " | ")
+                  print(f"::error::GUI self-test failed: {detail[:1800]}")
+                  sys.exit(rc if rc > 0 else 1)
+              print(f"::notice::Frozen GUI self-test: {out_txt}")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Live-test apply_update.bat PID wait, swap & rollback (Windows)
         shell: pwsh
