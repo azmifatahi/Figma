@@ -455,4 +455,7 @@
     <string name="qr_pairing_failed_msg">Could not complete pairing with %1$s automatically. Pair it once in Bluetooth settings — your PIN (%2$s) is already saved, then tap Connect.</string>
     <string name="qr_btn_bt_settings">Bluetooth Settings</string>
     <string name="touchpad_scroll_strip">Drag up or down to scroll</string>
+    <string name="overlay_disconnected_call">Disconnected</string>
+    <string name="overlay_wrap_running">Applying wrap-up…</string>
+    <string name="overlay_wrap_done">Wrap-up command sent; check Genesys</string>
 </resources>

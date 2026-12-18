@@ -2540,6 +2540,17 @@ def run_gui(*, self_test: bool = False) -> int:
             self.btn_genesys_silent.setCursor(hand)
             self.btn_genesys_silent.clicked.connect(self._trigger_genesys_silent_local)
             gen_lay.addWidget(self.btn_genesys_silent)
+            self.btn_genesys_disconnected = QPushButton()
+            self.btn_genesys_disconnected.setObjectName("SmallBtn")
+            self.btn_genesys_disconnected.setFixedHeight(32)
+            self.btn_genesys_disconnected.setCursor(hand)
+            self.btn_genesys_disconnected.clicked.connect(self._trigger_genesys_disconnected_local)
+            gen_lay.addWidget(self.btn_genesys_disconnected)
+
+            self.chk_genesys_manual = QCheckBox()
+            self.chk_genesys_manual.setCursor(hand)
+            self.chk_genesys_manual.toggled.connect(self._save_genesys_settings)
+            gen_lay.addWidget(self.chk_genesys_manual)
 
             self.chk_genesys_dry_run = QCheckBox()
             self.chk_genesys_dry_run.setCursor(hand)
@@ -3037,6 +3048,8 @@ def run_gui(*, self_test: bool = False) -> int:
             self.chk_show_scan_highlight.setText(tr("chk_show_scan_highlight", lang))
             self.lbl_sec_genesys.setText(tr("sec_genesys", lang))
             self.btn_genesys_silent.setText(tr("genesys_btn_silent", lang))
+            self.btn_genesys_disconnected.setText(tr("genesys_btn_disconnected", lang))
+            self.chk_genesys_manual.setText(tr("genesys_chk_manual", lang))
             self.chk_genesys_dry_run.setText(tr("genesys_chk_dry_run", lang))
             self.chk_genesys_done.setText(tr("genesys_chk_done", lang))
             self.lbl_genesys_filter.setText(tr("genesys_lbl_filter", lang))
@@ -3732,6 +3745,7 @@ def run_gui(*, self_test: bool = False) -> int:
             cfg = getattr(self, "_genesys_cfg", GenesysConfig.from_dict(self._config.genesys))
             self._genesys_loading = True
             try:
+                self.chk_genesys_manual.setChecked(cfg.manual_points)
                 self.chk_genesys_dry_run.setChecked(cfg.dry_run)
                 self.chk_genesys_done.setChecked(cfg.auto_click_done)
                 self.edit_genesys_filter.setText(cfg.window_filter)
@@ -3802,7 +3816,12 @@ def run_gui(*, self_test: bool = False) -> int:
                 }
                 self.lbl_genesys_state.setStyleSheet(badge_styles[badge_key])
 
-            self.lbl_genesys_cal_status.setText(tr("genesys_cal_status", lang, count=cfg.calibrated_count()))
+            def point_text(pt: Optional[Tuple[int, int]]) -> str:
+                return f"{pt[0]}, {pt[1]}" if pt is not None else "—"
+            self.lbl_genesys_cal_status.setText(
+                tr("genesys_points_status", lang, search=point_text(cfg.search_box_pt),
+                   item=point_text(cfg.suggestion_pt), done=point_text(cfg.done_btn_pt))
+            )
 
         def _commit_genesys_cfg(self, *, save: bool = True) -> None:
             self._config.genesys = self._genesys_cfg.to_dict()
@@ -3837,6 +3856,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     self.spin_genesys_max.setValue(max_s)
                 finally:
                     self._genesys_loading = False
+            self._genesys_cfg.manual_points = self.chk_genesys_manual.isChecked()
             self._genesys_cfg.dry_run = self.chk_genesys_dry_run.isChecked()
             self._genesys_cfg.auto_click_done = self.chk_genesys_done.isChecked()
             self._genesys_cfg.window_filter = self.edit_genesys_filter.text().strip() or self._genesys_cfg.window_filter
@@ -3870,6 +3890,10 @@ def run_gui(*, self_test: bool = False) -> int:
         def _trigger_genesys_silent_local(self) -> None:
             if hasattr(self, "_genesys_watcher"):
                 self._genesys_watcher.trigger_manual_wrap_up(mode="silent")
+
+        def _trigger_genesys_disconnected_local(self) -> None:
+            if hasattr(self, "_genesys_watcher"):
+                self._genesys_watcher.trigger_manual_wrap_up(mode="disconnected")
 
         def _on_genesys_state_changed(self, snap: Dict[str, Any]) -> None:
             self._render_genesys_state(snap)

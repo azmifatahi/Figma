@@ -166,6 +166,7 @@ class GenesysConfig:
     disconnected_code: str = DEFAULT_DISCONNECTED_CODE
     silent_code: str = DEFAULT_SILENT_CODE
     auto_click_done: bool = False
+    manual_points: bool = False
     # Optional calibrated physical coordinates (disconnect_pt is WATCH-ONLY, never clicked).
     disconnect_pt: Optional[Tuple[int, int]] = None
     wrapup_btn_pt: Optional[Tuple[int, int]] = None
@@ -186,6 +187,7 @@ class GenesysConfig:
             or DEFAULT_DISCONNECTED_CODE,
             "silentCode": str(self.silent_code or DEFAULT_SILENT_CODE).strip() or DEFAULT_SILENT_CODE,
             "autoClickDone": bool(self.auto_click_done),
+            "manualPoints": bool(self.manual_points),
             "disconnectPt": list(self.disconnect_pt) if self.disconnect_pt else None,
             "wrapupBtnPt": list(self.wrapup_btn_pt) if self.wrapup_btn_pt else None,
             "searchBoxPt": list(self.search_box_pt) if self.search_box_pt else None,
@@ -230,6 +232,7 @@ class GenesysConfig:
             silent_code=str(data.get("silentCode", data.get("silent_code", DEFAULT_SILENT_CODE)) or "").strip()
             or DEFAULT_SILENT_CODE,
             auto_click_done=bool(data.get("autoClickDone", data.get("auto_click_done", False))),
+            manual_points=bool(data.get("manualPoints", data.get("manual_points", False))),
             disconnect_pt=_parse_point(data.get("disconnectPt", data.get("disconnect_pt"))),
             wrapup_btn_pt=_parse_point(data.get("wrapupBtnPt", data.get("wrapup_btn_pt"))),
             search_box_pt=_parse_point(data.get("searchBoxPt", data.get("search_box_pt"))),
@@ -1125,20 +1128,6 @@ def _run_smart_wrap_up_locked(
     search_node = _pick_rightmost(info["search_boxes"], wrect)
     wrapup_btn = _pick_rightmost(info["wrapup_btns"], wrect)
 
-    if cfg.dry_run:
-        return WrapUpResult(
-            ok=True,
-            mode=mode,
-            code=target_code,
-            method="dry_run",
-            dry_run=True,
-            message=(
-                f"Dry-run [{short_title}]: would select '{target_code}' "
-                f"(nodes={len(nodes)}, search={'uia' if search_node else ('cal' if cfg.search_box_pt else 'none')}, "
-                f"wrapup={'uia' if wrapup_btn else ('cal' if cfg.wrapup_btn_pt else 'none')})"
-            ),
-        )
-
     def _still_foreground() -> bool:
         try:
             return int(user32.GetForegroundWindow() or 0) == int(hwnd)
@@ -1152,6 +1141,57 @@ def _run_smart_wrap_up_locked(
             return False
         automator.click("left", double=False, x=int(pt[0]), y=int(pt[1]))
         return True
+
+    if cfg.manual_points:
+        # In explicit manual mode, never guess or click another search/result/Done.
+        points = [("search box", cfg.search_box_pt), ("suggestion", cfg.suggestion_pt)]
+        if cfg.auto_click_done:
+            points.append(("Done", cfg.done_btn_pt))
+        for name, pt in points:
+            if pt is None:
+                return WrapUpResult(ok=False, mode=mode, code=target_code,
+                                    message=f"Manual wrap-up: set the {name} point in Desktop first.")
+            if not (wrect[0] <= pt[0] < wrect[2] and wrect[1] <= pt[1] < wrect[3]):
+                return WrapUpResult(ok=False, mode=mode, code=target_code,
+                                    message=f"Manual wrap-up: {name} point is outside the Genesys window. Recalibrate it.")
+            if is_point_near_forbidden(pt, forbidden_rects, disconnect_pt=cfg.disconnect_pt):
+                return WrapUpResult(ok=False, mode=mode, code=target_code,
+                                    message=f"Manual wrap-up: {name} point is near a call control. Recalibrate it.")
+        if cfg.dry_run:
+            return WrapUpResult(ok=True, mode=mode, code=target_code, method="manual_points",
+                                dry_run=True, message=f"Dry-run: manual search and suggestion points ready for '{target_code}'.")
+        if not _safe_click(cfg.search_box_pt):
+            return WrapUpResult(ok=False, mode=mode, code=target_code, message="Manual wrap-up: search click blocked or window lost focus.")
+        time.sleep(0.16)
+        if not _still_foreground():
+            return WrapUpResult(ok=False, mode=mode, code=target_code, message="Genesys window lost focus.")
+        automator.hotkey(["ctrl", "a"])
+        automator.hotkey(["backspace"])
+        automator.type_text(target_code)
+        # Allow the browser to populate the filtered result; no UIA/OCR guesses here.
+        time.sleep(0.8)
+        if not _safe_click(cfg.suggestion_pt):
+            return WrapUpResult(ok=False, mode=mode, code=target_code, message="Manual wrap-up: suggestion click blocked or window lost focus.")
+        if cfg.auto_click_done:
+            time.sleep(0.25)
+            if not _safe_click(cfg.done_btn_pt):
+                return WrapUpResult(ok=False, mode=mode, code=target_code, message="Manual wrap-up: Done click blocked or window lost focus.")
+        return WrapUpResult(ok=True, mode=mode, code=target_code, method="manual_points",
+                            message=f"Manual wrap-up clicks sent: {target_code}. Verify the selection in Genesys.")
+
+    if cfg.dry_run:
+        return WrapUpResult(
+            ok=True,
+            mode=mode,
+            code=target_code,
+            method="dry_run",
+            dry_run=True,
+            message=(
+                f"Dry-run [{short_title}]: would select '{target_code}' "
+                f"(nodes={len(nodes)}, search={'uia' if search_node else ('cal' if cfg.search_box_pt else 'none')}, "
+                f"wrapup={'uia' if wrapup_btn else ('cal' if cfg.wrapup_btn_pt else 'none')})"
+            ),
+        )
 
     right_pane_rect = (
         wrect[0] + int((wrect[2] - wrect[0]) * 0.48),

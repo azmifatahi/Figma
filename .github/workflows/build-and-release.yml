@@ -667,9 +667,21 @@ jobs:
           git worktree add -B zoltool-release-sync "$TMP_WORKTREE" origin/main
           mkdir -p "$TMP_WORKTREE/updates"
           cp dist/version.json "$TMP_WORKTREE/updates/version.json"
+          # Keep the checked-in current version aligned with the published manifest.
+          # Tests run before the build stamps its own version on the next release.
+          python3 - "$TMP_WORKTREE/desktop-app/updater.py" "$VERSION" <<'PY'
+          import pathlib, re, sys
+          path = pathlib.Path(sys.argv[1])
+          text, count = re.subn(r'^APP_VERSION\s*=\s*"[^"]+"',
+                                f'APP_VERSION = "{sys.argv[2]}"',
+                                path.read_text(encoding="utf-8"), count=1, flags=re.MULTILINE)
+          if count != 1:
+              raise SystemExit("APP_VERSION constant not found")
+          path.write_text(text, encoding="utf-8")
+          PY
           (
             cd "$TMP_WORKTREE"
-            git add updates/version.json
+            git add updates/version.json desktop-app/updater.py
             if ! git diff --cached --quiet; then
               git commit -m "chore(release): ${{ needs.meta.outputs.tag_name }} [skip ci]"
               git push origin HEAD:main

@@ -455,4 +455,7 @@
     <string name="qr_pairing_failed_msg">تعذر إكمال الاقتران تلقائياً مع %1$s. قم بإقرانه مرة واحدة من إعدادات البلوتوث — رمز PIN (%2$s) محفوظ بالفعل، ثم اضغط اتصال.</string>
     <string name="qr_btn_bt_settings">إعدادات البلوتوث</string>
     <string name="touchpad_scroll_strip">اسحب لأعلى أو لأسفل للتمرير</string>
+    <string name="overlay_disconnected_call">منقطعة</string>
+    <string name="overlay_wrap_running">جارٍ تطبيق التصنيف…</string>
+    <string name="overlay_wrap_done">أُرسل التصنيف؛ تحقق منه في Genesys</string>
 </resources>
