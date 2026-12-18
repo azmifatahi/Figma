@@ -1,4 +1,4 @@
-name: Build and Release ZolTool
+name: Build and Release ZolTools
 
 on:
   push:
@@ -159,8 +159,8 @@ jobs:
               f.write(f"tag_name={tag_name}\n")
               f.write(f"released_at={released_at}\n")
               f.write(f"is_tag={'true' if is_tag else 'false'}\n")
-              f.write(f"exe_url=https://github.com/{repo}/releases/download/{tag_name}/ZolTool-Desktop.exe\n")
-              f.write(f"apk_url=https://github.com/{repo}/releases/download/{tag_name}/zoltool.apk\n")
+              f.write(f"exe_url=https://github.com/{repo}/releases/download/{tag_name}/ZolTools-Desktop.exe\n")
+              f.write(f"apk_url=https://github.com/{repo}/releases/download/{tag_name}/zoltools.apk\n")
               f.write(f"release_url=https://github.com/{repo}/releases/tag/{tag_name}\n")
               f.write(f"changelog_en={json.dumps(changelog_en, ensure_ascii=False)}\n")
               f.write(f"changelog_ar={json.dumps(changelog_ar, ensure_ascii=False)}\n")
@@ -248,17 +248,17 @@ jobs:
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build single-file ZolTool-Desktop.exe with PyInstaller
+      - name: Build single-file ZolTools-Desktop.exe with PyInstaller
         working-directory: desktop-app
         run: |
           python -m PyInstaller --noconfirm --clean build_exe.spec
 
-      - name: Smoke test frozen ZolTool-Desktop.exe
+      - name: Smoke test frozen ZolTools-Desktop.exe
         shell: pwsh
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          $exePath = Resolve-Path "desktop-app\dist\ZolTool-Desktop.exe"
+          $exePath = Resolve-Path "desktop-app\dist\ZolTools-Desktop.exe"
           $verFile = Join-Path (Resolve-Path "desktop-app\dist") "version-check.txt"
           $proc = Start-Process -FilePath $exePath -ArgumentList "--version","--check-imports","--version-out",$verFile -Wait -PassThru
           if (Test-Path $verFile) {
@@ -269,7 +269,7 @@ jobs:
             $output = ""
           }
           if ($proc.ExitCode -ne 0) {
-            Write-Error "ZolTool-Desktop.exe exited with code $($proc.ExitCode). Output: $output"
+            Write-Error "ZolTools-Desktop.exe exited with code $($proc.ExitCode). Output: $output"
             exit $proc.ExitCode
           }
           if (-not $output.Contains($env:VERSION)) {
@@ -287,7 +287,7 @@ jobs:
           }
           if ($sproc.ExitCode -ne 0) {
             Write-Host "::error::Scanner self-test failed (exit $($sproc.ExitCode)): $soutput"
-            Write-Error "ZolTool-Desktop.exe --self-test-scanner exited with code $($sproc.ExitCode). Output: $soutput"
+            Write-Error "ZolTools-Desktop.exe --self-test-scanner exited with code $($sproc.ExitCode). Output: $soutput"
             exit $sproc.ExitCode
           }
           Write-Host "::notice::Frozen scanner self-test: $soutput"
@@ -305,7 +305,7 @@ jobs:
               root = pathlib.Path(td)
               stage = root / "updates"
               stage.mkdir()
-              target = root / "ZolTool-Desktop.exe"
+              target = root / "ZolTools-Desktop.exe"
               staged = stage / updater.STAGED_EXE_NAME
               target.write_bytes(b"MZ-old-v2.1.0")
               staged.write_bytes(b"MZ-new-v2.2.0-payload")
@@ -348,7 +348,7 @@ jobs:
                   time.sleep(0.25)
 
               assert target.read_bytes() == b"MZ-new-v2.2.0-payload", f"Swap did not complete! Log:\n{(stage / updater.UPDATE_LOG_NAME).read_text(errors='replace') if (stage / updater.UPDATE_LOG_NAME).exists() else 'no log'}"
-              assert not (root / "ZolTool-Desktop.exe.bak").exists(), "Stale .bak left behind"
+              assert not (root / "ZolTools-Desktop.exe.bak").exists(), "Stale .bak left behind"
               assert updater.consume_last_update_error(stage) == "", "Unexpected error marker"
               assert updater.consume_last_update_success(stage) == "2.2.0", "Missing success marker"
               assert not bat.exists(), "apply_update.bat did not self-delete"
@@ -382,15 +382,15 @@ jobs:
         id: checksum
         shell: pwsh
         run: |
-          $hash = (Get-FileHash -Algorithm SHA256 -Path "desktop-app\dist\ZolTool-Desktop.exe").Hash.ToLowerInvariant()
-          Write-Host "ZolTool-Desktop.exe SHA-256: $hash"
+          $hash = (Get-FileHash -Algorithm SHA256 -Path "desktop-app\dist\ZolTools-Desktop.exe").Hash.ToLowerInvariant()
+          Write-Host "ZolTools-Desktop.exe SHA-256: $hash"
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Upload Desktop EXE artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zoltool-desktop
-          path: desktop-app/dist/ZolTool-Desktop.exe
+          name: zoltools-desktop
+          path: desktop-app/dist/ZolTools-Desktop.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -467,21 +467,21 @@ jobs:
             echo "Error: Release APK not found!"
             exit 1
           fi
-          cp "$APK_PATH" dist/zoltool.apk
+          cp "$APK_PATH" dist/zoltools.apk
           APKSIGNER=$(find "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --verbose --print-certs dist/zoltool.apk | grep -E "Verifies|Verified using|Signer #1 certificate DN|Signer #1 certificate SHA-256"
+            "$APKSIGNER" verify --verbose --print-certs dist/zoltools.apk | grep -E "Verifies|Verified using|Signer #1 certificate DN|Signer #1 certificate SHA-256"
           fi
-          SHA=$(sha256sum dist/zoltool.apk | awk '{print $1}')
-          echo "zoltool.apk SHA-256: $SHA"
+          SHA=$(sha256sum dist/zoltools.apk | awk '{print $1}')
+          echo "zoltools.apk SHA-256: $SHA"
           echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
-          ls -lh dist/zoltool.apk
+          ls -lh dist/zoltools.apk
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zoltool-android
-          path: dist/zoltool.apk
+          name: zoltools-android
+          path: dist/zoltools.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -509,10 +509,10 @@ jobs:
           ANDROID_SHA: ${{ needs.build-android.outputs.sha256 }}
         run: |
           ls -lh dist/
-          test -f dist/ZolTool-Desktop.exe
-          test -f dist/zoltool.apk
-          echo "${DESKTOP_SHA}  dist/ZolTool-Desktop.exe" | sha256sum -c -
-          echo "${ANDROID_SHA}  dist/zoltool.apk" | sha256sum -c -
+          test -f dist/ZolTools-Desktop.exe
+          test -f dist/zoltools.apk
+          echo "${DESKTOP_SHA}  dist/ZolTools-Desktop.exe" | sha256sum -c -
+          echo "${ANDROID_SHA}  dist/zoltools.apk" | sha256sum -c -
 
       - name: Publish GitHub Release
         env:
@@ -536,7 +536,7 @@ jobs:
           en = json.loads(os.environ["CHANGELOG_EN_JSON"])
           ar = json.loads(os.environ["CHANGELOG_AR_JSON"])
           notes = textwrap.dedent(f"""\
-              ## ZolTool {tag} (Android Build {code})
+              ## ZolTools {tag} (Android Build {code})
 
               ### English
               {en}
@@ -546,22 +546,22 @@ jobs:
 
               ---
               **Assets & SHA-256 Checksums / الملفات وبصمات التحقق:**
-              - `ZolTool-Desktop.exe` — Standalone Windows Desktop App (Python/PySide6, Bluetooth Classic SPP/RFCOMM, zero TCP/UDP sockets)
+              - `ZolTools-Desktop.exe` — Standalone Windows Desktop App (Python/PySide6, Bluetooth Classic SPP/RFCOMM, zero TCP/UDP sockets)
                 `SHA-256: {os.environ['DESKTOP_SHA']}`
-              - `zoltool.apk` — Android Companion App (minSdk 26, signing: `{os.environ['SIGNED_WITH']}`)
+              - `zoltools.apk` — Android Companion App (minSdk 26, signing: `{os.environ['SIGNED_WITH']}`)
                 `SHA-256: {os.environ['ANDROID_SHA']}`
           """)
           Path("dist/RELEASE_NOTES.md").write_text(notes, encoding="utf-8")
           PY
 
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" dist/ZolTool-Desktop.exe dist/zoltool.apk --clobber
+            gh release upload "$TAG_NAME" dist/ZolTools-Desktop.exe dist/zoltools.apk --clobber
             gh release edit "$TAG_NAME" --notes-file dist/RELEASE_NOTES.md
           else
             gh release create "$TAG_NAME" \
-              dist/ZolTool-Desktop.exe \
-              dist/zoltool.apk \
-              --title "ZolTool $TAG_NAME" \
+              dist/ZolTools-Desktop.exe \
+              dist/zoltools.apk \
+              --title "ZolTools $TAG_NAME" \
               --notes-file dist/RELEASE_NOTES.md \
               --latest
           fi

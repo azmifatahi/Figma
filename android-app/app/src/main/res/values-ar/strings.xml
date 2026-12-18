@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ZolTool</string>
+    <string name="app_name">ZolTools</string>
     <string name="app_subtitle">لوحة تحكم عبر البلوتوث</string>
 
     <!-- Header & Theme/Locale -->
@@ -25,21 +25,21 @@
 
     <!-- Direct Bluetooth Connection -->
     <string name="section_connection">الاقتران عبر البلوتوث (SPP مباشر)</string>
-    <string name="bt_device_label">اللابتوب المقترن (ZolTool Desktop)</string>
+    <string name="bt_device_label">اللابتوب المقترن (ZolTools Desktop)</string>
     <string name="bt_no_device_selected">لم يتم اختيار لابتوب مقترن</string>
     <string name="bt_btn_select_device">اختيار اللابتوب المقترن</string>
     <string name="bt_cd_refresh_devices">تحديث الأجهزة المقترنة بالبلوتوث</string>
     <string name="bt_dialog_title">اختيار اللابتوب المقترن</string>
-    <string name="bt_hint_setup">اقرن هاتفك بلابتوب ويندوز من إعدادات البلوتوث، ثم افتح ZolTool Desktop وأدخل رمز PIN الظاهر (بدون Wi-Fi أو فتح منافذ).</string>
+    <string name="bt_hint_setup">اقرن هاتفك بلابتوب ويندوز من إعدادات البلوتوث، ثم افتح ZolTools Desktop وأدخل رمز PIN الظاهر (بدون Wi-Fi أو فتح منافذ).</string>
     <string name="bt_no_paired_devices">لا توجد أجهزة بلوتوث مقترنة. اقرن اللابتوب أولاً من إعدادات البلوتوث في الهاتف.</string>
     <string name="bt_devices_refreshed">تم العثور على %1$d جهاز مقترن</string>
     <string name="bt_perm_title">مطلوب إذن البلوتوث</string>
-    <string name="bt_perm_msg">اسمح لتطبيق ZolTool بالاتصال بأجهزة البلوتوث المقترنة القريبة حتى يتمكن من التحكم ببرنامج ZolTool Desktop مباشرة بدون Wi-Fi.</string>
+    <string name="bt_perm_msg">اسمح لتطبيق ZolTools بالاتصال بأجهزة البلوتوث المقترنة القريبة حتى يتمكن من التحكم ببرنامج ZolTools Desktop مباشرة بدون Wi-Fi.</string>
     <string name="bt_err_unsupported">البلوتوث غير مدعوم على هذا الجهاز</string>
     <string name="bt_err_permission">مطلوب إذن الاتصال بالبلوتوث</string>
     <string name="bt_err_disabled">فعّل البلوتوث أولاً للاتصال</string>
     <string name="bt_err_no_device">اختر اللابتوب المقترن أولاً</string>
-    <string name="bt_err_connect_failed">تعذر الاتصال عبر البلوتوث. تأكد من تشغيل ZolTool Desktop على اللابتوب.</string>
+    <string name="bt_err_connect_failed">تعذر الاتصال عبر البلوتوث. تأكد من تشغيل ZolTools Desktop على اللابتوب.</string>
     <string name="bt_err_disconnected">انقطع اتصال البلوتوث. جارٍ إعادة الاتصال…</string>
     <string name="hint_pin">رمز الاقتران PIN (٤–٦ أرقام)</string>
     <string name="label_sensitivity">حساسية لوحة اللمس: %1$.1fx</string>
@@ -54,7 +54,7 @@
     <string name="status_error">خطأ في الاتصال</string>
     <string name="err_invalid_pin">يجب أن يتكون رمز PIN من ٤ إلى ٦ أرقام</string>
     <string name="err_pin_rejected">رمز PIN غير صحيح أو انتهت صلاحيته — يتجدد رمز الكمبيوتر كل 60 ثانية. أدخل الرمز الأحدث أو امسح رمز QR مجدداً.</string>
-    <string name="err_not_connected">اتصل ببرنامج ZolTool Desktop أولاً</string>
+    <string name="err_not_connected">اتصل ببرنامج ZolTools Desktop أولاً</string>
     <string name="toast_macros_synced">جارٍ مزامنة الماكرو مع اللابتوب…</string>
     <string name="toast_macros_synced_count">تمت مزامنة %1$d ماكرو</string>
     <string name="toast_macros_syncing_wait">انتظر حتى يكتمل تحميل ماكروهات اللابتوب…</string>
@@ -69,13 +69,13 @@
     <string name="btn_start_overlay">تشغيل اللوحة العائمة</string>
     <string name="btn_stop_overlay">إيقاف اللوحة العائمة</string>
     <string name="overlay_perm_title">مطلوب إذن الظهور فوق التطبيقات</string>
-    <string name="overlay_perm_msg">اسمح لتطبيق ZolTool بالظهور فوق التطبيقات الأخرى حتى تبقى لوحة التحكم العائمة مرئية أثناء استخدام تطبيق المكالمات.</string>
+    <string name="overlay_perm_msg">اسمح لتطبيق ZolTools بالظهور فوق التطبيقات الأخرى حتى تبقى لوحة التحكم العائمة مرئية أثناء استخدام تطبيق المكالمات.</string>
     <string name="btn_grant">فتح الإعدادات</string>
     <string name="btn_cancel">إلغاء</string>
     <string name="btn_done">تم</string>
     <string name="notif_channel_name">لوحة التحكم العائمة</string>
-    <string name="notif_channel_desc">يبقي لوحة التحكم العائمة لـ ZolTool نشطة في الخلفية.</string>
-    <string name="notif_title">لوحة تحكم ZolTool نشطة</string>
+    <string name="notif_channel_desc">يبقي لوحة التحكم العائمة لـ ZolTools نشطة في الخلفية.</string>
+    <string name="notif_title">لوحة تحكم ZolTools نشطة</string>
     <string name="notif_text_connected">متصل عبر البلوتوث • اضغط للإعدادات</string>
     <string name="notif_text_disconnected">بانتظار اللابتوب • اضغط للإعدادات</string>
     <string name="notif_action_stop">إيقاف</string>
@@ -84,6 +84,10 @@
     <string name="action_copy_num">نسخ</string>
     <string name="action_paste">لصق</string>
     <string name="action_switch_window">تبديل</string>
+    <string name="action_tab_prev">تبويب يسار</string>
+    <string name="action_tab_next">تبويب يمين</string>
+    <string name="cd_tab_prev">الانتقال إلى التبويب على اليسار (Ctrl+Shift+Tab)</string>
+    <string name="cd_tab_next">الانتقال إلى التبويب على اليمين (Ctrl+Tab)</string>
     <string name="overlay_tab_main">الرئيسية والماوس</string>
     <string name="overlay_tab_macros">الأزرار</string>
     <string name="overlay_tab_macros_count">الأزرار (%1$d)</string>
@@ -208,7 +212,7 @@
     <string name="update_now">تحميل وتثبيت</string>
     <string name="update_later">لاحقاً</string>
     <string name="btn_close">إغلاق</string>
-    <string name="update_downloading">جارٍ تحميل ZolTool v%1$s…</string>
+    <string name="update_downloading">جارٍ تحميل ZolTools v%1$s…</string>
     <string name="update_downloading_progress">جارٍ تحميل v%1$s… %2$.1f / %3$.1f م.ب (%4$d%%)</string>
     <string name="update_downloading_bytes_only">جارٍ تحميل v%1$s… %2$.1f م.ب</string>
     <string name="update_verifying">جارٍ التحقق من بصمة SHA-256 وتوقيع الـ APK…</string>
@@ -216,10 +220,10 @@
     <string name="update_waiting_perm">يرجى السماح بالتثبيت — سيستأنف التحميل تلقائياً عند العودة.</string>
     <string name="update_cancelled">تم إلغاء التحديث.</string>
     <string name="update_failed">فشل التحديث: %1$s</string>
-    <string name="update_install_perm">اسمح بتثبيت التحديثات من ZolTool. عند العودة سيستأنف التحديث تلقائياً.</string>
+    <string name="update_install_perm">اسمح بتثبيت التحديثات من ZolTools. عند العودة سيستأنف التحديث تلقائياً.</string>
     <string name="update_ready">اكتمل التحميل. جارٍ فتح المثبّت…</string>
     <string name="update_sig_conflict_title">مطلوب إعادة تثبيت لمرة واحدة</string>
-    <string name="update_sig_conflict_body">التحديث الجديد موقّع بمفتاح OTA الدائم الجديد، وهو يختلف عن مفتاح توقيع النسخة القديمة المثبتة حالياً. يمنع نظام أندرويد استبدال تطبيق موقّع بمفتاح مختلف.\n\n1. اتصل ببرنامج ZolTool Desktop مرة واحدة لمزامنة الماكرو.\n2. احذف النسخة القديمة من ZolTool مرة واحدة.\n3. ثبّت ملف الـ APK الجديد من GitHub Releases.\n\nبعد ذلك ستتثبّت جميع التحديثات القادمة تلقائياً فوق النسخة الحالية دون حذف.</string>
+    <string name="update_sig_conflict_body">التحديث الجديد موقّع بمفتاح OTA الدائم الجديد، وهو يختلف عن مفتاح توقيع النسخة القديمة المثبتة حالياً. يمنع نظام أندرويد استبدال تطبيق موقّع بمفتاح مختلف.\n\n1. اتصل ببرنامج ZolTools Desktop مرة واحدة لمزامنة الماكرو.\n2. احذف النسخة القديمة من ZolTools مرة واحدة.\n3. ثبّت ملف الـ APK الجديد من GitHub Releases.\n\nبعد ذلك ستتثبّت جميع التحديثات القادمة تلقائياً فوق النسخة الحالية دون حذف.</string>
     <string name="update_open_app_info">فتح معلومات التطبيق</string>
     <string name="update_open_release">فتح صفحة الإصدار</string>
     <string name="update_try_system_installer">تجربة مثبّت النظام</string>
@@ -230,10 +234,10 @@
     <string name="update_err_storage">لا توجد مساحة تخزين كافية لتثبيت التحديث. أفرغ بعض المساحة وأعد المحاولة.</string>
     <string name="update_err_pkg_mismatch">عدم تطابق اسم الحزمة (%1$s مقابل %2$s).</string>
     <string name="update_notif_channel">تحديثات التطبيق</string>
-    <string name="update_notif_ready_title">الإصدار ZolTool v%1$s جاهز للتثبيت</string>
-    <string name="update_notif_ready_body">اضغط لتأكيد وإكمال تحديث ZolTool.</string>
+    <string name="update_notif_ready_title">الإصدار ZolTools v%1$s جاهز للتثبيت</string>
+    <string name="update_notif_ready_body">اضغط لتأكيد وإكمال تحديث ZolTools.</string>
     <string name="btn_exit_app">إغلاق التطبيق</string>
-    <string name="cd_exit_app">إغلاق ZolTool وإيقاف اللوحة العائمة والاتصال</string>
+    <string name="cd_exit_app">إغلاق ZolTools وإيقاف اللوحة العائمة والاتصال</string>
 
     <!-- Smart Backup & JSON -->
     <string name="section_backup">النسخ الاحتياطي و JSON</string>
@@ -280,21 +284,21 @@
     <string name="pro_badge_active">PRO</string>
     <string name="pro_badge_locked">مغلق</string>
     <string name="pro_locked_title">الأتمتة الذكية (Pro) مغلقة</string>
-    <string name="pro_locked_desc">فعّل كود الترخيص أو اشتراك Pro لفتح الأتمتة المحلية والأوامر الصوتية والجدولة. جميع الميزات الأساسية في ZolTool تبقى متاحة ومجانية.</string>
+    <string name="pro_locked_desc">فعّل كود الترخيص أو اشتراك Pro لفتح الأتمتة المحلية والأوامر الصوتية والجدولة. جميع الميزات الأساسية في ZolTools تبقى متاحة ومجانية.</string>
     <string name="pro_tab_gestures">الإيماءات</string>
     <string name="pro_tab_voice">الصوت</string>
     <string name="pro_tab_schedule">الجدولة</string>
-    <string name="pro_a11y_service_label">ZolTool الأتمتة الذكية (Pro)</string>
+    <string name="pro_a11y_service_label">ZolTools الأتمتة الذكية (Pro)</string>
     <string name="pro_a11y_service_desc">تُستخدم محلياً فقط على جهازك عند تفعيلها لتشغيل ماكروهات الضغط والسحب المسجلة، معرفة التطبيق المفتوح للتمرير الصوتي، وإرسال رسائل واتساب الثابتة التي تضبطها. لا يتم جمع أو إرسال أي محتوى شاشة خارج الجهاز.</string>
     <string name="pro_a11y_enabled">خدمة إمكانية الوصول: مفعّلة</string>
     <string name="pro_a11y_needs_restart">خدمة إمكانية الوصول: متوقفة — أوقفها وأعد تفعيلها</string>
     <string name="pro_a11y_disabled">خدمة إمكانية الوصول: غير مفعّلة</string>
     <string name="pro_a11y_short_hint">مطلوبة لتشغيل الضغطات والسحبات، التمرير الصوتي، أو الضغط على إرسال في واتساب. تعمل 100% محلياً على هاتفك.</string>
     <string name="pro_a11y_disclosure_title">إفصاح إذن إمكانية الوصول</string>
-    <string name="pro_a11y_disclosure_body">يستخدم ZolTool خدمة إمكانية الوصول في أندرويد فقط من أجل:\n\n1. تنفيذ حركات الضغط والسحب المحلية التي تسجلها أو تنشئها بنفسك.\n2. معرفة التطبيق المفتوح حالياً على الشاشة حتى يعمل التمرير الصوتي فقط داخل التطبيقات التي تحددها.\n3. فتح محادثة واتساب التي تختارها والضغط على زر الإرسال لرسالتك الثابتة كما كتبتها تماماً.\n\nلا يقوم ZolTool أبداً بجمع أو قراءة كلمات المرور أو تخزين أو إرسال محتوى شاشتك إلى أي خادم. يمكنك إيقاف الإذن في أي وقت من إعدادات إمكانية الوصول في أندرويد.</string>
+    <string name="pro_a11y_disclosure_body">يستخدم ZolTools خدمة إمكانية الوصول في أندرويد فقط من أجل:\n\n1. تنفيذ حركات الضغط والسحب المحلية التي تسجلها أو تنشئها بنفسك.\n2. معرفة التطبيق المفتوح حالياً على الشاشة حتى يعمل التمرير الصوتي فقط داخل التطبيقات التي تحددها.\n3. فتح محادثة واتساب التي تختارها والضغط على زر الإرسال لرسالتك الثابتة كما كتبتها تماماً.\n\nلا يقوم ZolTools أبداً بجمع أو قراءة كلمات المرور أو تخزين أو إرسال محتوى شاشتك إلى أي خادم. يمكنك إيقاف الإذن في أي وقت من إعدادات إمكانية الوصول في أندرويد.</string>
     <string name="pro_a11y_disclosure_agree">المتابعة إلى الإعدادات</string>
     <string name="pro_a11y_record_recommend">يُنصح بتفعيل إمكانية الوصول أولاً حتى تمر الضغطات المسجلة إلى التطبيقات أسفلها أثناء التسجيل.</string>
-    <string name="pro_a11y_required_short">يرجى تفعيل خدمة إمكانية الوصول لتطبيق ZolTool أولاً.</string>
+    <string name="pro_a11y_required_short">يرجى تفعيل خدمة إمكانية الوصول لتطبيق ZolTools أولاً.</string>
     <string name="pro_overlay_perm_title">مطلوب إذن الظهور فوق التطبيقات</string>
     <string name="pro_overlay_perm_body">اسمح بخيار «الظهور فوق التطبيقات الأخرى» لعرض شريط تسجيل الإيماءات العائم وزر الإيقاف الفوري.</string>
     <string name="pro_btn_enable">تفعيل</string>
@@ -338,7 +342,7 @@
     <string name="pro_err_whatsapp">تعذّر إرسال رسالة واتساب.</string>
     <string name="pro_toast_saved">تم الحفظ.</string>
     <string name="pro_confirm_delete">حذف «%1$s»؟</string>
-    <string name="pro_voice_notif_title">الأوامر الصوتية - ZolTool</string>
+    <string name="pro_voice_notif_title">الأوامر الصوتية - ZolTools</string>
     <string name="pro_voice_notif_text">جارٍ الاستماع للأوامر الصوتية بالعربية والإنجليزية…</string>
     <string name="pro_voice_idle">الاستماع الصوتي: متوقف</string>
     <string name="pro_voice_listening">الاستماع الصوتي: نشط</string>
@@ -359,11 +363,11 @@
     <string name="pro_voice_lang_ar">العربية</string>
     <string name="pro_voice_lang_en">English</string>
     <string name="pro_voice_lang_hint">نصيحة: الوضع العربي يلتقط أيضاً نطق «نكست / داون / باك». اختر English إذا كنت تتحدث بالإنجليزية فقط.</string>
-    <string name="pro_voice_all_apps">التمرير في جميع التطبيقات (عدا ZolTool)</string>
-    <string name="pro_voice_all_apps_active">مفعّل في جميع التطبيقات (عدا ZolTool).</string>
+    <string name="pro_voice_all_apps">التمرير في جميع التطبيقات (عدا ZolTools)</string>
+    <string name="pro_voice_all_apps_active">مفعّل في جميع التطبيقات (عدا ZolTools).</string>
     <string name="pro_voice_floating_pill">إظهار مؤشر الميكروفون العائم</string>
-    <string name="pro_voice_a11y_banner">فعّل خدمة إمكانية الوصول لتطبيق ZolTool حتى يتمكن التحكم الصوتي من السحب داخل فيسبوك وتيك توك وبقية التطبيقات.</string>
-    <string name="pro_voice_a11y_restart_banner">أوقف النظام خدمة إمكانية الوصول مؤقتاً. افتح الإعدادات وأوقف ZolTool ثم أعد تفعيله.</string>
+    <string name="pro_voice_a11y_banner">فعّل خدمة إمكانية الوصول لتطبيق ZolTools حتى يتمكن التحكم الصوتي من السحب داخل فيسبوك وتيك توك وبقية التطبيقات.</string>
+    <string name="pro_voice_a11y_restart_banner">أوقف النظام خدمة إمكانية الوصول مؤقتاً. افتح الإعدادات وأوقف ZolTools ثم أعد تفعيله.</string>
     <string name="pro_voice_a11y_required_dialog">يحتاج التمرير الصوتي إلى خدمة إمكانية الوصول لسحب الشاشة ومعرفة التطبيق المفتوح. فعّلها الآن ثم اضغط تشغيل مجدداً.</string>
     <string name="pro_voice_starting">جارٍ تشغيل الميكروفون…</string>
     <string name="pro_voice_reconnecting">جارٍ إعادة الاتصال بالتعرف الصوتي…</string>
@@ -401,7 +405,7 @@
     <string name="pro_field_wa_message">نص الرسالة</string>
     <string name="pro_field_fixed_message">نص الرسالة الثابت</string>
     <string name="pro_field_fixed_message_hint">يُرسل النص كما تكتبه تماماً — لا يتم إدراج الوقت الحالي تلقائياً أبداً.</string>
-    <string name="pro_battery_opt_hint">قد يؤخر تحسين البطارية تنفيذ المهام المجدولة. يُنصح بتعطيله لتطبيق ZolTool لضمان الدقة.</string>
+    <string name="pro_battery_opt_hint">قد يؤخر تحسين البطارية تنفيذ المهام المجدولة. يُنصح بتعطيله لتطبيق ZolTools لضمان الدقة.</string>
     <string name="pro_exact_alarm_hint">اسمح بإذن «المنبهات والتذكيرات» لتنفيذ المهام في الدقيقة المحددة تماماً (مثل 04:00).</string>
     <string name="pro_btn_add_schedule">إضافة مهمة مجدولة</string>
     <string name="pro_schedules_empty">لا توجد مهام مجدولة بعد. جدول رسالة ثابتة، فتح تطبيق، أو ماكرو محلي في وقت محدد.</string>
@@ -433,15 +437,15 @@
     <string name="bt_btn_scan_qr">مسح الباركود للربط</string>
     <string name="qr_scanner_title">امسح باركود اللابتوب</string>
     <string name="qr_scanner_headline">ربط سريع بالبلوتوث</string>
-    <string name="qr_scanner_hint">افتح تطبيق ZolTool على اللابتوب ووجّه الكاميرا نحو الباركود. سيتم ملء الجهاز ورمز PIN تلقائياً.</string>
+    <string name="qr_scanner_hint">افتح تطبيق ZolTools على اللابتوب ووجّه الكاميرا نحو الباركود. سيتم ملء الجهاز ورمز PIN تلقائياً.</string>
     <string name="qr_scanner_manual">إدخال الرمز يدوياً</string>
     <string name="qr_scanner_cd_torch">تشغيل أو إيقاف الفلاش</string>
     <string name="qr_scanner_found">تم العثور على %1$s · الرمز %2$s</string>
-    <string name="qr_err_invalid_code">هذا ليس باركود ربط خاص بتطبيق ZolTool</string>
+    <string name="qr_err_invalid_code">هذا ليس باركود ربط خاص بتطبيق ZolTools</string>
     <string name="qr_err_camera_permission">مطلوب إذن الكاميرا لمسح باركود اللابتوب.</string>
     <string name="qr_err_camera_start">تعذر تشغيل الكاميرا. يمكنك اختيار اللابتوب يدوياً.</string>
     <string name="qr_perm_camera_title">السماح بالوصول للكاميرا</string>
-    <string name="qr_perm_camera_msg">يستخدم ZolTool الكاميرا فقط لمسح باركود البلوتوث الظاهر على شاشة اللابتوب.</string>
+    <string name="qr_perm_camera_msg">يستخدم ZolTools الكاميرا فقط لمسح باركود البلوتوث الظاهر على شاشة اللابتوب.</string>
     <string name="qr_btn_open_settings">فتح الإعدادات</string>
     <string name="qr_toast_connecting">جارٍ الاتصال بـ %1$s…</string>
     <string name="qr_pairing_title">جارٍ الاقتران مع %1$s…</string>

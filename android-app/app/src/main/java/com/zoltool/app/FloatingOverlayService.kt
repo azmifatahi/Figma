@@ -142,6 +142,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var isTouchpadVisible: Boolean = true
     private var activeTabMacros: Boolean = false
     private var pendingAutoWrapFeedback: Boolean = false
+    private var pendingSilentHotkeyCount: Int = 0
 
     // Touchpad pacing & sub-pixel accumulation state (~100 Hz, paired with BT writer coalescing)
     private var pendingMoveX = 0f
@@ -400,6 +401,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         tvMacrosEmpty = view.findViewById(R.id.tvMacrosEmpty)
         btnCoreAutoWrap = view.findViewById(R.id.btnCoreAutoWrap)
         val btnCoreSilentCall = view.findViewById<View>(R.id.btnCoreSilentCall)
+        val btnCoreTabPrev = view.findViewById<View>(R.id.btnCoreTabPrev)
+        val btnCoreTabNext = view.findViewById<View>(R.id.btnCoreTabNext)
         layoutPhoneCandidates = view.findViewById(R.id.layoutPhoneCandidates)
         containerPhoneCandidates = view.findViewById(R.id.containerPhoneCandidates)
         val btnDismissPhoneCandidates = view.findViewById<View>(R.id.btnDismissPhoneCandidates)
@@ -555,6 +558,22 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 if (ok) {
                     showFeedback(overlayContext.getString(R.string.overlay_silent_call_running))
                 }
+                ok
+            }
+        }
+        btnCoreTabPrev.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            sendOrWarn {
+                val ok = BluetoothBridgeClient.sendHotkey(listOf("ctrl", "shift", "tab"))
+                if (ok) pendingSilentHotkeyCount++
+                ok
+            }
+        }
+        btnCoreTabNext.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            sendOrWarn {
+                val ok = BluetoothBridgeClient.sendHotkey(listOf("ctrl", "tab"))
+                if (ok) pendingSilentHotkeyCount++
                 ok
             }
         }
@@ -1334,6 +1353,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         if (!snapshot.isConnected) {
             clearPhoneCandidates()
             pendingAutoWrapFeedback = false
+            pendingSilentHotkeyCount = 0
         }
         renderConnectionStatus(snapshot)
         renderAutoWrapState(BluetoothBridgeClient.lastAutoWrapEnabled)
@@ -1358,7 +1378,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             val existing = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
             if (cm != null && existing != text) {
-                cm.setPrimaryClip(ClipData.newPlainText("ZolTool", text))
+                cm.setPrimaryClip(ClipData.newPlainText("ZolTools", text))
             }
         }
         showFeedback(overlayContext.getString(R.string.toast_phone_copied, text))
@@ -1412,6 +1432,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             pendingAutoWrapFeedback = false
             renderAutoWrapState(BluetoothBridgeClient.lastAutoWrapEnabled)
         }
+        if (!ok && command == "HOTKEY" && pendingSilentHotkeyCount > 0) {
+            pendingSilentHotkeyCount--
+        }
         if (!ok && !message.isNullOrBlank()) {
             showFeedback(message, isError = true)
         } else if (ok && command == "RUN_WRAP_UP") {
@@ -1421,6 +1444,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 overlayContext.getString(R.string.overlay_silent_call_done)
             }
             showFeedback(text)
+        } else if (ok && command == "HOTKEY" && pendingSilentHotkeyCount > 0) {
+            pendingSilentHotkeyCount--
         } else if (ok && command != "RUN_MACRO" && command != "COPY_SELECTION" && command != "SET_AUTO_WRAP") {
             showFeedback(overlayContext.getString(R.string.overlay_sent))
         }

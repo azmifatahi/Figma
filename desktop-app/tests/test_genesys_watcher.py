@@ -310,3 +310,30 @@ def test_desktop_ui_uses_nowheel_inputs_and_unclipped_splitter() -> None:
     assert "left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)" in main_src
     assert "self.macros_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)" in main_src
 
+
+def test_zoltools_branding_and_android_tab_switch_buttons() -> None:
+    repo = Path(__file__).resolve().parents[2]
+    desktop = repo / "desktop-app"
+    # User-facing branding updated to ZolTools while storage/OTA IDs stay compatible.
+    assert 'APP_DIR_NAME = "ZolTool"' in (desktop / "macro_storage.py").read_text(encoding="utf-8")
+    assert 'QR_SCHEME = "zoltool"' in (desktop / "qr_pairing.py").read_text(encoding="utf-8")
+    assert 'BACKUP_FORMAT = "zoltool-backup"' in (desktop / "backup_manager.py").read_text(encoding="utf-8")
+    assert 'name="ZolTools-Desktop"' in (desktop / "build_exe.spec").read_text(encoding="utf-8")
+    gradle = (repo / "android-app" / "app" / "build.gradle").read_text(encoding="utf-8")
+    assert 'applicationId "com.zoltool.app"' in gradle
+    for lang_dir in ("values", "values-ar"):
+        strings = (repo / "android-app" / "app" / "src" / "main" / "res" / lang_dir / "strings.xml").read_text(encoding="utf-8")
+        assert '<string name="app_name">ZolTools</string>' in strings
+        assert "Documents/ZolTool/Backups/" in strings
+        for key in ("action_tab_prev", "action_tab_next", "cd_tab_prev", "cd_tab_next"):
+            assert f'name="{key}"' in strings
+    overlay_xml = (repo / "android-app" / "app" / "src" / "main" / "res" / "layout" / "overlay_control_pad.xml").read_text(encoding="utf-8")
+    assert 'android:id="@+id/layoutTabSwitchRow"' in overlay_xml
+    assert 'android:layoutDirection="ltr"' in overlay_xml
+    assert 'android:id="@+id/btnCoreTabPrev"' in overlay_xml
+    assert 'android:id="@+id/btnCoreTabNext"' in overlay_xml
+    overlay_kt = (repo / "android-app" / "app" / "src" / "main" / "java" / "com" / "zoltool" / "app" / "FloatingOverlayService.kt").read_text(encoding="utf-8")
+    assert 'BluetoothBridgeClient.sendHotkey(listOf("ctrl", "shift", "tab"))' in overlay_kt
+    assert 'BluetoothBridgeClient.sendHotkey(listOf("ctrl", "tab"))' in overlay_kt
+
+

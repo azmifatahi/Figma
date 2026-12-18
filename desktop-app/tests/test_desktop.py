@@ -835,9 +835,9 @@ def test_repo_version_json_schema_is_valid() -> None:
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
     info = parse_update_manifest(data, current_version="1.1.0")
     assert info.version == data["desktop"]["version"]
-    assert info.exe_url.endswith("/ZolTool-Desktop.exe")
+    assert info.exe_url.endswith("/ZolTools-Desktop.exe")
     android = data["android"]
-    assert android["apk_url"].startswith("https://") and android["apk_url"].endswith("/zoltool.apk")
+    assert android["apk_url"].startswith("https://") and android["apk_url"].endswith("/zoltools.apk")
     assert isinstance(android["version_code"], int) and android["version_code"] >= 1
     assert "sha256" in android
     assert android["changelog_en"] and android["changelog_ar"]
@@ -847,7 +847,7 @@ def test_i18n_en_ar_key_parity() -> None:
     en_keys = set(TRANSLATIONS["en"].keys())
     ar_keys = set(TRANSLATIONS["ar"].keys())
     assert en_keys == ar_keys
-    assert tr("app_title", "en") == "ZolTool Desktop"
+    assert tr("app_title", "en") == "ZolTools Desktop"
     assert tr("app_title", "ar") != ""
     assert tr("chk_show_macro_hud", "en") == "Show on-screen macro progress"
     assert tr("chk_show_macro_hud", "ar") == "إظهار شريط تقدم الماكرو على الشاشة"

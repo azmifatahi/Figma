@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ZolTool</string>
+    <string name="app_name">ZolTools</string>
     <string name="app_subtitle">Bluetooth Desktop Pad</string>
 
     <!-- Header & Theme/Locale -->
@@ -25,21 +25,21 @@
 
     <!-- Direct Bluetooth Connection -->
     <string name="section_connection">Bluetooth Pairing (Direct SPP)</string>
-    <string name="bt_device_label">Paired Laptop (ZolTool Desktop)</string>
+    <string name="bt_device_label">Paired Laptop (ZolTools Desktop)</string>
     <string name="bt_no_device_selected">No paired laptop selected</string>
     <string name="bt_btn_select_device">Select Paired Laptop</string>
     <string name="bt_cd_refresh_devices">Refresh paired Bluetooth devices</string>
     <string name="bt_dialog_title">Select Paired Laptop</string>
-    <string name="bt_hint_setup">Pair your phone with your Windows laptop in Bluetooth settings, then open ZolTool Desktop and enter the PIN shown (no Wi-Fi or ports required).</string>
+    <string name="bt_hint_setup">Pair your phone with your Windows laptop in Bluetooth settings, then open ZolTools Desktop and enter the PIN shown (no Wi-Fi or ports required).</string>
     <string name="bt_no_paired_devices">No paired Bluetooth devices found. Pair your laptop in Android Bluetooth settings first.</string>
     <string name="bt_devices_refreshed">Found %1$d paired device(s)</string>
     <string name="bt_perm_title">Bluetooth Permission Required</string>
-    <string name="bt_perm_msg">Allow ZolTool to connect to nearby paired Bluetooth devices so it can control ZolTool Desktop directly without Wi-Fi.</string>
+    <string name="bt_perm_msg">Allow ZolTools to connect to nearby paired Bluetooth devices so it can control ZolTools Desktop directly without Wi-Fi.</string>
     <string name="bt_err_unsupported">Bluetooth is not supported on this device</string>
     <string name="bt_err_permission">Bluetooth Connect permission is required</string>
     <string name="bt_err_disabled">Turn on Bluetooth to connect</string>
     <string name="bt_err_no_device">Select a paired laptop first</string>
-    <string name="bt_err_connect_failed">Could not connect via Bluetooth. Make sure ZolTool Desktop is running on your laptop.</string>
+    <string name="bt_err_connect_failed">Could not connect via Bluetooth. Make sure ZolTools Desktop is running on your laptop.</string>
     <string name="bt_err_disconnected">Bluetooth link dropped. Reconnecting…</string>
     <string name="hint_pin">Pairing PIN (4–6 digits)</string>
     <string name="label_sensitivity">Touchpad Sensitivity: %1$.1fx</string>
@@ -54,7 +54,7 @@
     <string name="status_error">Connection error</string>
     <string name="err_invalid_pin">PIN must be 4 to 6 numeric digits</string>
     <string name="err_pin_rejected">Incorrect or expired PIN — the desktop code refreshes every 60s. Enter the latest PIN or scan the QR again.</string>
-    <string name="err_not_connected">Connect to ZolTool Desktop first</string>
+    <string name="err_not_connected">Connect to ZolTools Desktop first</string>
     <string name="toast_macros_synced">Syncing macros with laptop…</string>
     <string name="toast_macros_synced_count">Synced %1$d macro(s)</string>
     <string name="toast_macros_syncing_wait">Waiting for laptop macros to finish loading…</string>
@@ -69,13 +69,13 @@
     <string name="btn_start_overlay">Start Floating Pad</string>
     <string name="btn_stop_overlay">Stop Floating Pad</string>
     <string name="overlay_perm_title">Overlay Permission Required</string>
-    <string name="overlay_perm_msg">Allow ZolTool to display over other apps so the floating control pad stays visible while you use your dialer or other apps.</string>
+    <string name="overlay_perm_msg">Allow ZolTools to display over other apps so the floating control pad stays visible while you use your dialer or other apps.</string>
     <string name="btn_grant">Open Settings</string>
     <string name="btn_cancel">Cancel</string>
     <string name="btn_done">Done</string>
     <string name="notif_channel_name">Floating Control Pad</string>
-    <string name="notif_channel_desc">Keeps the ZolTool floating overlay active in the background.</string>
-    <string name="notif_title">ZolTool Control Pad Active</string>
+    <string name="notif_channel_desc">Keeps the ZolTools floating overlay active in the background.</string>
+    <string name="notif_title">ZolTools Control Pad Active</string>
     <string name="notif_text_connected">Connected via Bluetooth • Tap to configure</string>
     <string name="notif_text_disconnected">Waiting for laptop • Tap to configure</string>
     <string name="notif_action_stop">Stop</string>
@@ -84,6 +84,10 @@
     <string name="action_copy_num">Copy</string>
     <string name="action_paste">Paste</string>
     <string name="action_switch_window">Switch</string>
+    <string name="action_tab_prev">Tab Left</string>
+    <string name="action_tab_next">Tab Right</string>
+    <string name="cd_tab_prev">Switch to browser tab on the left (Ctrl+Shift+Tab)</string>
+    <string name="cd_tab_next">Switch to browser tab on the right (Ctrl+Tab)</string>
     <string name="overlay_tab_main">Main &amp; Mouse</string>
     <string name="overlay_tab_macros">Macros</string>
     <string name="overlay_tab_macros_count">Macros (%1$d)</string>
@@ -208,7 +212,7 @@
     <string name="update_now">Download &amp; Install</string>
     <string name="update_later">Later</string>
     <string name="btn_close">Close</string>
-    <string name="update_downloading">Downloading ZolTool v%1$s…</string>
+    <string name="update_downloading">Downloading ZolTools v%1$s…</string>
     <string name="update_downloading_progress">Downloading v%1$s… %2$.1f / %3$.1f MB (%4$d%%)</string>
     <string name="update_downloading_bytes_only">Downloading v%1$s… %2$.1f MB</string>
     <string name="update_verifying">Verifying SHA-256 &amp; APK signature…</string>
@@ -216,10 +220,10 @@
     <string name="update_waiting_perm">Grant install permission — download resumes automatically when you return.</string>
     <string name="update_cancelled">Update cancelled.</string>
     <string name="update_failed">Update failed: %1$s</string>
-    <string name="update_install_perm">Allow installing updates from ZolTool. Return here and the update will resume automatically.</string>
+    <string name="update_install_perm">Allow installing updates from ZolTools. Return here and the update will resume automatically.</string>
     <string name="update_ready">Download complete. Opening installer…</string>
     <string name="update_sig_conflict_title">One-Time Reinstall Required</string>
-    <string name="update_sig_conflict_body">The downloaded update was signed with the new persistent OTA key, which differs from the signing key of your currently installed legacy build. Android blocks overwriting an app signed with a different key.\n\n1. Connect to ZolTool Desktop once so your macros are synced.\n2. Uninstall the old ZolTool build once.\n3. Install the new APK from GitHub Releases.\n\nAll future updates will install automatically in place.</string>
+    <string name="update_sig_conflict_body">The downloaded update was signed with the new persistent OTA key, which differs from the signing key of your currently installed legacy build. Android blocks overwriting an app signed with a different key.\n\n1. Connect to ZolTools Desktop once so your macros are synced.\n2. Uninstall the old ZolTools build once.\n3. Install the new APK from GitHub Releases.\n\nAll future updates will install automatically in place.</string>
     <string name="update_open_app_info">Open App Info</string>
     <string name="update_open_release">Open Release Page</string>
     <string name="update_try_system_installer">Try System Installer</string>
@@ -230,10 +234,10 @@
     <string name="update_err_storage">Not enough free storage space to install the update. Free some space and retry.</string>
     <string name="update_err_pkg_mismatch">Package name mismatch (%1$s vs %2$s).</string>
     <string name="update_notif_channel">App Updates</string>
-    <string name="update_notif_ready_title">ZolTool v%1$s is ready to install</string>
-    <string name="update_notif_ready_body">Tap to confirm and finish updating ZolTool.</string>
+    <string name="update_notif_ready_title">ZolTools v%1$s is ready to install</string>
+    <string name="update_notif_ready_body">Tap to confirm and finish updating ZolTools.</string>
     <string name="btn_exit_app">Exit App</string>
-    <string name="cd_exit_app">Exit ZolTool and close floating overlay</string>
+    <string name="cd_exit_app">Exit ZolTools and close floating overlay</string>
 
     <!-- Smart Backup & JSON -->
     <string name="section_backup">Backup &amp; JSON</string>
@@ -280,23 +284,23 @@
     <string name="pro_badge_active">PRO</string>
     <string name="pro_badge_locked">LOCKED</string>
     <string name="pro_locked_title">Smart Automation (Pro) is Locked</string>
-    <string name="pro_locked_desc">Activate a license key or Pro subscription to unlock local gestures, voice commands, and scheduled tasks. Core ZolTool features remain free and active.</string>
+    <string name="pro_locked_desc">Activate a license key or Pro subscription to unlock local gestures, voice commands, and scheduled tasks. Core ZolTools features remain free and active.</string>
     <string name="pro_tab_gestures">Gestures</string>
     <string name="pro_tab_voice">Voice</string>
     <string name="pro_tab_schedule">Schedule</string>
-    <string name="pro_a11y_service_label">ZolTool Smart Automation (Pro)</string>
+    <string name="pro_a11y_service_label">ZolTools Smart Automation (Pro)</string>
     <string name="pro_a11y_service_desc">Used strictly on-device when enabled by you to play recorded tap/swipe macros, detect the active app for voice scrolling, and send your configured fixed WhatsApp messages. No screen content is ever sent off-device.</string>
     <string name="pro_a11y_enabled">Accessibility Service: Active</string>
     <string name="pro_a11y_needs_restart">Accessibility Service: Stopped — toggle Off &amp; On</string>
     <string name="pro_a11y_disabled">Accessibility Service: Off</string>
     <string name="pro_a11y_short_hint">Required to play taps/swipes, scroll by voice, or click Send in WhatsApp. Runs 100% locally on your phone.</string>
     <string name="pro_a11y_disclosure_title">Accessibility Permission Disclosure</string>
-    <string name="pro_a11y_disclosure_body">ZolTool uses Android\'s Accessibility Service API solely to:\n\n1. Perform local tap and swipe gestures that you record or configure.\n2. Detect which app is currently on screen so voice scrolling only runs in the apps you select.\n3. Optionally open your chosen WhatsApp chat and press Send for your exact fixed message.\n\nZolTool never collects, reads passwords from, stores, or transmits your screen content to any server. You can turn this off at any time in Android Accessibility Settings.</string>
+    <string name="pro_a11y_disclosure_body">ZolTools uses Android\'s Accessibility Service API solely to:\n\n1. Perform local tap and swipe gestures that you record or configure.\n2. Detect which app is currently on screen so voice scrolling only runs in the apps you select.\n3. Optionally open your chosen WhatsApp chat and press Send for your exact fixed message.\n\nZolTools never collects, reads passwords from, stores, or transmits your screen content to any server. You can turn this off at any time in Android Accessibility Settings.</string>
     <string name="pro_a11y_disclosure_agree">Continue to Settings</string>
     <string name="pro_a11y_record_recommend">Enabling Accessibility first lets your recorded taps pass through to the apps underneath while recording.</string>
-    <string name="pro_a11y_required_short">Please enable ZolTool Accessibility Service first.</string>
+    <string name="pro_a11y_required_short">Please enable ZolTools Accessibility Service first.</string>
     <string name="pro_overlay_perm_title">Overlay Permission Required</string>
-    <string name="pro_overlay_perm_body">Allow \"Display over other apps\" so ZolTool can show the floating gesture recorder and immediate Stop button.</string>
+    <string name="pro_overlay_perm_body">Allow \"Display over other apps\" so ZolTools can show the floating gesture recorder and immediate Stop button.</string>
     <string name="pro_btn_enable">Enable</string>
     <string name="pro_btn_fix">Fix</string>
     <string name="pro_btn_record_gesture">Record Gestures</string>
@@ -338,7 +342,7 @@
     <string name="pro_err_whatsapp">Could not send WhatsApp message.</string>
     <string name="pro_toast_saved">Saved.</string>
     <string name="pro_confirm_delete">Delete \"%1$s\"?</string>
-    <string name="pro_voice_notif_title">ZolTool Voice Commands</string>
+    <string name="pro_voice_notif_title">ZolTools Voice Commands</string>
     <string name="pro_voice_notif_text">Listening for Arabic &amp; English voice commands…</string>
     <string name="pro_voice_idle">Voice Listener: Stopped</string>
     <string name="pro_voice_listening">Voice Listener: Active</string>
@@ -359,12 +363,12 @@
     <string name="pro_voice_lang_ar">Arabic (العربية)</string>
     <string name="pro_voice_lang_en">English</string>
     <string name="pro_voice_lang_hint">Tip: Arabic mode also recognizes common words like \"next\" / \"down\" / \"back\". Choose English if you speak English only.</string>
-    <string name="pro_voice_all_apps">Scroll in all apps (except ZolTool)</string>
-    <string name="pro_voice_all_apps_active">Active in all apps (except ZolTool).</string>
+    <string name="pro_voice_all_apps">Scroll in all apps (except ZolTools)</string>
+    <string name="pro_voice_all_apps_active">Active in all apps (except ZolTools).</string>
     <string name="pro_voice_floating_pill">Show floating mic status pill</string>
-    <string name="pro_voice_a11y_banner">Enable ZolTool Accessibility Service so voice commands can scroll Facebook, TikTok, and other apps.</string>
-    <string name="pro_voice_a11y_restart_banner">Accessibility Service was stopped by Android. Open Accessibility Settings and toggle ZolTool Off then On.</string>
-    <string name="pro_voice_a11y_required_dialog">Voice scrolling needs ZolTool Accessibility Service to swipe the screen and detect the open app. Enable it now, then press Start again.</string>
+    <string name="pro_voice_a11y_banner">Enable ZolTools Accessibility Service so voice commands can scroll Facebook, TikTok, and other apps.</string>
+    <string name="pro_voice_a11y_restart_banner">Accessibility Service was stopped by Android. Open Accessibility Settings and toggle ZolTools Off then On.</string>
+    <string name="pro_voice_a11y_required_dialog">Voice scrolling needs ZolTools Accessibility Service to swipe the screen and detect the open app. Enable it now, then press Start again.</string>
     <string name="pro_voice_starting">Starting microphone…</string>
     <string name="pro_voice_reconnecting">Reconnecting speech recognizer…</string>
     <string name="pro_voice_pill_listening">Listening…</string>
@@ -401,7 +405,7 @@
     <string name="pro_field_wa_message">Message text</string>
     <string name="pro_field_fixed_message">Fixed message text</string>
     <string name="pro_field_fixed_message_hint">Sent exactly as written — the current time is never inserted automatically.</string>
-    <string name="pro_battery_opt_hint">Battery optimization may delay scheduled tasks. Disable it for ZolTool for reliable on-time runs.</string>
+    <string name="pro_battery_opt_hint">Battery optimization may delay scheduled tasks. Disable it for ZolTools for reliable on-time runs.</string>
     <string name="pro_exact_alarm_hint">Allow \"Alarms &amp; reminders\" so tasks run at the exact chosen minute (e.g. 04:00).</string>
     <string name="pro_btn_add_schedule">Add Scheduled Task</string>
     <string name="pro_schedules_empty">No scheduled tasks yet. Schedule a fixed-time message, app launch, or local macro.</string>
@@ -433,19 +437,19 @@
     <string name="bt_btn_scan_qr">Scan QR Code to Connect</string>
     <string name="qr_scanner_title">Scan Laptop QR</string>
     <string name="qr_scanner_headline">Quick Bluetooth Pairing</string>
-    <string name="qr_scanner_hint">Open ZolTool on your laptop and point the camera at its QR code. Device &amp; PIN are filled automatically.</string>
+    <string name="qr_scanner_hint">Open ZolTools on your laptop and point the camera at its QR code. Device &amp; PIN are filled automatically.</string>
     <string name="qr_scanner_manual">Enter PIN Manually</string>
     <string name="qr_scanner_cd_torch">Toggle flashlight</string>
     <string name="qr_scanner_found">Found %1$s · PIN %2$s</string>
-    <string name="qr_err_invalid_code">Not a ZolTool pairing QR code</string>
+    <string name="qr_err_invalid_code">Not a ZolTools pairing QR code</string>
     <string name="qr_err_camera_permission">Camera permission is needed to scan the laptop QR code.</string>
     <string name="qr_err_camera_start">Could not start the camera. Try selecting your laptop manually.</string>
     <string name="qr_perm_camera_title">Allow Camera Access</string>
-    <string name="qr_perm_camera_msg">ZolTool only uses your camera while scanning the Bluetooth QR code shown on your laptop screen.</string>
+    <string name="qr_perm_camera_msg">ZolTools only uses your camera while scanning the Bluetooth QR code shown on your laptop screen.</string>
     <string name="qr_btn_open_settings">Open Settings</string>
     <string name="qr_toast_connecting">Connecting to %1$s…</string>
     <string name="qr_pairing_title">Pairing with %1$s…</string>
-    <string name="qr_pairing_msg">Accept the Bluetooth pairing request on both your phone and laptop. ZolTool will connect automatically once paired.</string>
+    <string name="qr_pairing_msg">Accept the Bluetooth pairing request on both your phone and laptop. ZolTools will connect automatically once paired.</string>
     <string name="qr_pairing_success">Paired! Connecting to %1$s…</string>
     <string name="qr_pairing_failed_title">Finish Pairing in Bluetooth Settings</string>
     <string name="qr_pairing_failed_msg">Could not complete pairing with %1$s automatically. Pair it once in Bluetooth settings — your PIN (%2$s) is already saved, then tap Connect.</string>

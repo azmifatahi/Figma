@@ -495,7 +495,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "application/json"
                                 putExtra(Intent.EXTRA_STREAM, uri)
-                                putExtra(Intent.EXTRA_SUBJECT, "ZolTool Backup")
+                                putExtra(Intent.EXTRA_SUBJECT, "ZolTools Backup")
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             runOnUiThread {
@@ -1408,7 +1408,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             val existing = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
             if (cm != null && existing != text) {
-                cm.setPrimaryClip(ClipData.newPlainText("ZolTool", text))
+                cm.setPrimaryClip(ClipData.newPlainText("ZolTools", text))
             }
         }
         Toast.makeText(this, getString(R.string.toast_phone_copied, text), Toast.LENGTH_SHORT).show()

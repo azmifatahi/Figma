@@ -16,10 +16,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-APP_VERSION = "2.8.1"
+APP_VERSION = "2.8.2"
 DEFAULT_MANIFEST_URL = "https://raw.githubusercontent.com/azmifatahi/Figma/main/updates/version.json"
-USER_AGENT = "ZolTool-Desktop-Updater"
-STAGED_EXE_NAME = "ZolTool-Desktop-new.exe"
+USER_AGENT = "ZolTools-Desktop-Updater"
+STAGED_EXE_NAME = "ZolTools-Desktop-new.exe"
 SWAP_SCRIPT_NAME = "apply_update.bat"
 UPDATE_LOG_NAME = "update.log"
 LAST_ERROR_NAME = "last_update_error.txt"
@@ -92,7 +92,7 @@ class UpdateInfo:
     def changelog_for(self, lang: str = "en") -> str:
         if str(lang).lower().startswith("ar") and self.changelog_ar.strip():
             return self.changelog_ar.strip()
-        return self.changelog_en.strip() or f"ZolTool Desktop v{self.version}"
+        return self.changelog_en.strip() or f"ZolTools Desktop v{self.version}"
 
 
 def _parse_semver(version: str) -> List[int]:
@@ -216,7 +216,7 @@ def cleanup_stale_updates(updates_dir: Optional[Path | str] = None) -> int:
     if not target_dir.is_dir():
         return 0
     removed = 0
-    for pattern in ("ZolTool-Desktop*.exe", "ZolTool-Desktop*.exe.part", "*.part", SWAP_SCRIPT_NAME):
+    for pattern in ("ZolTools-Desktop*.exe", "ZolTools-Desktop*.exe.part", "ZolTool-Desktop*.exe", "ZolTool-Desktop*.exe.part", "*.part", SWAP_SCRIPT_NAME):
         for candidate in target_dir.glob(pattern):
             try:
                 if candidate.is_file():
@@ -429,8 +429,8 @@ def create_swap_batch_script(
         'if "%STILL_RUNNING%"=="0" goto wait_done',
         "set /a TRIES+=1",
         "if %TRIES% GEQ 45 (",
-        '  echo [%DATE% %TIME%] Timed out waiting for ZolTool processes to exit.>>"%LOGFILE%"',
-        '  echo The previous ZolTool Desktop process did not close in time. Please exit ZolTool completely and try updating again.>"%ERRFILE%"',
+        '  echo [%DATE% %TIME%] Timed out waiting for ZolTools processes to exit.>>"%LOGFILE%"',
+        '  echo The previous ZolTools Desktop process did not close in time. Please exit ZolTools completely and try updating again.>"%ERRFILE%"',
         "  goto end",
         ")",
         "call :sleep_1s",
@@ -465,7 +465,7 @@ def create_swap_batch_script(
         ":swap_fail",
         'echo [%DATE% %TIME%] Update swap failed after %MOVE_TRIES% retries. Restoring backup.>>"%LOGFILE%"',
         'if not exist "%DST%" if exist "%BAK%" move /Y "%BAK%" "%DST%" >nul 2>&1',
-        'echo Could not replace ZolTool-Desktop.exe (the file may be locked by another process, blocked by antivirus, or inside a read-only folder). Your previous version and saved data remain safely intact.>"%ERRFILE%"',
+        'echo Could not replace ZolTools-Desktop.exe (the file may be locked by another process, blocked by antivirus, or inside a read-only folder). Your previous version and saved data remain safely intact.>"%ERRFILE%"',
         'if "%RELAUNCH%"=="1" if exist "%DST%" (',
         *[f'  set "{var}="' for var in _PYI_ENV_VARS],
         '  cd /d "%DSTDIR%"',

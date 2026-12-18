@@ -1,28 +1,25 @@
 {
-  "version": "2.8.1",
-  "version_code": 32,
-  "released_at": "2026-12-17T23:16:38Z",
-  "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.1/zoltool.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.1",
-  "changelog": {
-    "en": "ZolTool v2.8.1: Compact text-sized flow layout for macro buttons in the Android floating overlay, plus Desktop UI fixes for the two-pane split window (no longer clipped or locked at 420px when resizing) and mouse-wheel protection so scrolling never accidentally changes Auto Wrap-Up seconds or dropdowns.",
-    "ar": "الإصدار 2.8.1 من ZolTool: تصغير أزرار الماكرو في النافذة العائمة بأندرويد لتصبح بحجم النص فقط ومرتبة تلقائياً في صفوف مدمجة لاستغلال المساحة، مع إصلاح النافذة المقسومة في تطبيق الكمبيوتر (إزالة القيد 420px ومنع اقتصاص المحتوى عند السحب يميناً أو يساراً) ومنع عجلة الماوس عند التمرير من تغيير أرقام الثواني أو القوائم المنسدلة بالخطأ."
-  },
+  "version": "2.8.2",
+  "version_code": 33,
+  "released_at": "2026-12-18T00:00:00Z",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.2",
   "desktop": {
-    "version": "2.8.1",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.1/ZolTool-Desktop.exe",
-    "sha256": "36e7638dba0087793fb4be9cdb7011e7d988720597e78ae899f80b6628bd72f5",
-    "changelog_en": "ZolTool Desktop v2.8.1: Fixed two-pane splitter clipping by removing the 420px sidebar cap, enabling automatic horizontal scrollbars when narrow, clamping initial window size to smaller screens, stacking the Genesys card header/action buttons vertically, and shrinking COM/transport combo box minimum hints. Disabled accidental mouse-wheel changes on spinboxes (including Auto Wrap-Up min/max/grace seconds) and combo boxes so wheel scrolling cleanly scrolls the panel instead.",
-    "changelog_ar": "تطبيق ويندوز ZolTool v2.8.1: إصلاح اقتصاص النافذة المقسومة عبر إزالة حد العرض الأقصى 420px للشريط الجانبي (قابل للتوسيع حتى 720px)، تفعيل التمرير الأفقي التلقائي عند الحاجة في كلا الجزأين، ملاءمة الحجم الافتراضي للشاشات الأصغر، وترتيب عنوان وأزرار بطاقة جينسيس عمودياً مع ضبط القوائم المنسدلة. تعطيل تعديل قيم مربعات الأرقام (بما فيها ثواني التصنيف التلقائي) والقوائم المنسدلة عبر عجلة الماوس أثناء التمرير."
+    "version": "2.8.2",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.2/ZolTools-Desktop.exe",
+    "sha256": "",
+    "changelog_en": "ZolTools v2.8.2: Renamed the app to ZolTools across Desktop & Android (preserving all saved settings, macros, backups, pairing, and in-place OTA updates). Added left/right browser tab-switch buttons in the Android floating overlay (Ctrl+Shift+Tab / Ctrl+Tab).",
+    "changelog_ar": "ZolTools v2.8.2: تحديث اسم التطبيق إلى ZolTools في تطبيقَي ويندوز وأندرويد (مع الحفاظ الكامل على الإعدادات والماكرو والنسخ الاحتياطية والاقتران والتحديث التلقائي المباشر). إضافة زرّين في النافذة العائمة بأندرويد للتبديل بين تبويبات المتصفح يساراً ويميناً (Ctrl+Shift+Tab / Ctrl+Tab)."
   },
   "android": {
-    "version": "2.8.1",
-    "version_code": 32,
-    "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.1/zoltool.apk",
-    "sha256": "f9ce86ec2b299054e6145a97a3f6851eeaafc974f28c62f9d125162e7e0f4a07",
-    "changelog_en": "ZolTool Android v2.8.1: Redesigned the Macros tab inside the floating overlay to pack compact text-sized buttons (30dp tall, auto-wrapping rows based on each label's width) instead of oversized half-width tiles, making much better use of space.",
-    "changelog_ar": "تطبيق أندرويد ZolTool v2.8.1: تصغير أزرار الماكرو داخل تبويب «الأزرار» في النافذة العائمة لتكون بحجم الكتابة فقط (ارتفاع 30dp) وتلتف تلقائياً في صفوف متقاربة حسب عرض كل زر، بدلاً من الأزرار العريضة التي تشغل نصف العرض."
+    "version": "2.8.2",
+    "version_code": 33,
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.2/zoltools.apk",
+    "sha256": "",
+    "changelog_en": "ZolTools v2.8.2: Added two compact LTR-locked browser tab-switch buttons (Tab Left / Tab Right) to the floating overlay using Ctrl+Shift+Tab and Ctrl+Tab, and renamed the app to ZolTools (keeping all saved data, backups, and in-place OTA compatibility).",
+    "changelog_ar": "ZolTools v2.8.2: إضافة زرّين مدمجين ثابتَي الاتجاه في النافذة العائمة للتنقل إلى تبويب المتصفح على اليسار أو اليمين (Ctrl+Shift+Tab و Ctrl+Tab)، وتحديث اسم التطبيق إلى ZolTools مع الحفاظ على جميع البيانات والنسخ الاحتياطية والتحديث المباشر."
+  },
+  "changelog": {
+    "en": "ZolTools v2.8.2: Added left/right browser tab-switch buttons to the Android floating overlay and renamed the app to ZolTools across Android, Desktop, and release files (keeping all saved data, backups, pairing, and in-place OTA updates intact).",
+    "ar": "ZolTools v2.8.2: إضافة زرّي تبديل تبويبات المتصفح يساراً ويميناً في النافذة العائمة بأندرويد، وتحديث اسم التطبيق إلى ZolTools في أندرويد وويندوز وملفات الإصدار مع الحفاظ الكامل على البيانات والنسخ الاحتياطية والاقتران والتحديث التلقائي المباشر."
   }
 }
