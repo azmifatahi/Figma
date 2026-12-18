@@ -1,7 +1,7 @@
 {
   "version": "2.8.3",
-  "version_code": 35,
-  "released_at": "2026-12-18T00:00:00Z",
+  "version_code": 38,
+  "released_at": "2026-12-18T15:32:09Z",
   "min_android_sdk": 26,
   "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.3/zoltools.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.3",
@@ -12,16 +12,16 @@
   "desktop": {
     "version": "2.8.3",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.3/ZolTools-Desktop.exe",
-    "sha256": "",
+    "sha256": "1f0d293d7fff077c015d45df335059c9fd99a9d7c63bd167e5ab2a1b6e7d03d0",
     "changelog_en": "ZolTools v2.8.3: Eliminated UIA/OCR queue pile-ups and Bluetooth-thread blocking that caused freezes and broken phone-number copy; moved Genesys watcher polling onto its own guarded Button-only worker with timeout-safe state handling; upgraded Genesys Cloud Web wrap-up (browser-first detection, pure.cloud/mypurecloud filter, unlabeled/dropdown inputs, truncated-label matching, targeted WinRT OCR fallback); made Desktop Bluetooth sends non-blocking; and converted the Macro Editor to a safe modeless window with minimize/restore picking and early faulthandler crash logging.",
     "changelog_ar": "ZolTools v2.8.3: معالجة تراكم مهام UIA/OCR وحجب خيط البلوتوث المسببة للتعليق وتوقف نسخ الرقم من المتصفح؛ نقل مراقبة Genesys إلى خيط مستقل خفيف للأزرار فقط مع تجاهل المهلات بأمان؛ تطوير التصنيف التلقائي لـ Genesys Cloud داخل المتصفح (أولوية نافذة المتصفح، دعم pure.cloud/mypurecloud، حقول البحث والقوائم المنسدلة والعناوين المقطوعة بـ ...، وبديل WinRT OCR)؛ جعل إرسال البلوتوث غير حاجب للواجهة؛ وتحويل محرر الماكرو لنافذة مستقرة غير حاجبة مع تصغير/استعادة آمنة وتسجيل أعطال مبكر عبر faulthandler."
   },
   "android": {
     "version": "2.8.3",
-    "version_code": 35,
+    "version_code": 38,
     "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.3/zoltools.apk",
-    "sha256": "",
+    "sha256": "c01ff90adfafcfc5a9bea4f5342efcbd2a79ed135a9235bb2d95bf79ecca7c70",
     "changelog_en": "ZolTools v2.8.3: Fixed a Bluetooth socketLock deadlock/ANR when writes stall on RFCOMM by serializing writes per OutputStream outside socketLock and guarding closeActiveSocket against stale sockets, bounded queued outbound frames, added single-in-flight Copy tap protection, and extended error feedback banner duration in the floating overlay.",
     "changelog_ar": "ZolTools v2.8.3: إصلاح تعليق/قفل متبادل (deadlock) في socketLock للبلوتوث عند بطء الإرسال عبر فصل قفل الكتابة لكل مجرى خارج socketLock وحماية إغلاق المقبس من إغلاق الاتصال الجديد، تقييد طابور الإرسال، منع تكرار طلبات النسخ المتزامنة، وإطالة مدة ظهور رسائل الخطأ التشخيصية في النافذة العائمة."
   }
