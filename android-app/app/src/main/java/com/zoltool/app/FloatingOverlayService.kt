@@ -600,6 +600,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
 
         attachTouchpadBehavior(touchpad)
+        attachScrollStrip(view.findViewById(R.id.viewScrollStrip))
 
         rootView = view
         clampPositionToScreen()
@@ -990,6 +991,49 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     @SuppressLint("ClickableViewAccessibility")
+    // Dedicated one-finger scroll strip; dragging down moves the page down.
+    private fun attachScrollStrip(strip: View) {
+        var lastY = 0f
+        var pointerId = MotionEvent.INVALID_POINTER_ID
+        strip.setOnTouchListener { v, event ->
+            v.parent?.requestDisallowInterceptTouchEvent(true)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    pointerId = event.getPointerId(0)
+                    lastY = event.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val index = event.findPointerIndex(pointerId)
+                    if (index >= 0) {
+                        val y = event.getY(index)
+                        val density = v.resources.displayMetrics.density.coerceIn(1.25f, 4.5f)
+                        val gain = ZolToolPrefs.getSensitivity(this) * (2.6f / density).coerceIn(0.65f, 1.55f) * 2.2f
+                        pendingScrollY += (y - lastY) * gain
+                        lastY = y
+                        if (!flushScheduled) {
+                            flushScheduled = true
+                            mainHandler.postDelayed(flushTouchpadRunnable, TOUCHPAD_FLUSH_MS)
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    pointerId = MotionEvent.INVALID_POINTER_ID
+                    flushTouchpadNow()
+                    true
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (event.getPointerId(event.actionIndex) == pointerId) {
+                        pointerId = MotionEvent.INVALID_POINTER_ID
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+    }
+
     private fun attachTouchpadBehavior(pad: View) {
         val density = pad.resources.displayMetrics.density.coerceIn(1.25f, 4.5f)
         val dpiNorm = (2.6f / density).coerceIn(0.65f, 1.55f)

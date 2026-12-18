@@ -153,3 +153,15 @@ gradle testDebugUnitTest assembleRelease -PversionCode=11 -PversionName=2.4.0
 - **تطبيق أندرويد:** يعرض شريط «تحديث الآن» علوياً مع شريط تقدم حي وزر **إلغاء**، يحمّل `zoltools.apk` مباشرة عبر `OkHttp` إلى الذاكرة الداخلية (`files/updates/`)، يتحقق من الحجم وترويسة ZIP وبصمة **SHA-256** واسم الحزمة ورقم البناء وشهادة التوقيع قبل التثبيت، ثم يثبّت عبر واجهة `PackageInstaller` الرسمية (مع إشعارات آمنة على أندرويد 10–14 ومسار بديل عبر `FileProvider`) مع الحفاظ على `SharedPreferences` وجميع الماكرو المحفوظة. تُوقَّع جميع الإصدارات بشهادة ثابتة (`KEYSTORE_BASE64` أو `android-app/keystore/zoltool-ota.jks`) لتثبيت التحديثات من `v2.1.0` فصاعداً فوق التطبيق مباشرة بدون حذف *(الترقية من `v1.1.0`/`v2.0.0` إلى `v2.1.0+` فقط تتطلب إعادة تثبيت لمرة واحدة؛ زامن الماكرو مع تطبيق ويندوز أولاً لاستعادتها تلقائياً)*.
 
 </div>
+
+### Genesys search calibration and touchpad scrolling
+
+The desktop searches for the actual **Find wrap-up code** input before using the wrap-up heading. If the browser does not expose that input correctly, open the wrap-up panel, then in Desktop's Genesys settings choose **Search Box** and click inside the actual input. This saved point overrides automatic search for both Silent and Disconnected classifications; use **Clear** to return to automatic detection. Keep the Genesys window in the same position/scale when using a saved point. Test with dry-run first, then verify a real call. No classification is selected when the matching result cannot be found (unless a suggestion point was explicitly calibrated).
+
+In the phone's floating touchpad, drag the **↕** strip down to scroll down or up to scroll up. Existing two-finger scrolling remains available.
+
+### معايرة بحث التصنيف والتمرير
+
+يبحث تطبيق اللابتوب عن حقل **Find wrap-up code** قبل الضغط على عنوان التصنيف. إذا لم يتعرف المتصفح على الحقل، افتح لوحة التصنيف، ثم من إعدادات Genesys في اللابتوب اضغط **مربع البحث** وحدد داخل حقل البحث نفسه. تُستخدم النقطة المحفوظة بدل البحث التلقائي للصامت والمنقطع معاً؛ اختر مسح المعايرة للعودة للتعرف التلقائي. حافظ على موضع وحجم نافذة Genesys عند استخدام نقطة محفوظة. اختبر أولاً بالوضع التجريبي ثم تحقق في مكالمة فعلية. لن يتم اختيار نتيجة غير موجودة إلا إذا حددت موضع النتيجة يدوياً.
+
+في لوحة اللمس العائمة على الهاتف اسحب شريط **↕** للأسفل أو الأعلى للتمرير بإصبع واحد؛ يظل التمرير بإصبعين متاحاً.

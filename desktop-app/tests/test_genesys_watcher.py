@@ -512,3 +512,52 @@ def test_v283_stability_contracts_desktop_and_android() -> None:
 
 
 
+
+
+def test_wrapup_heading_is_not_search_field() -> None:
+    nodes = [
+        gw.UiNode('Wrap-up Codes', 'button', (1400, 200, 300, 32)),
+        gw.UiNode('After call work', 'text', (1400, 245, 200, 25)),
+        gw.UiNode('Find wrap-up code', 'edit', (1400, 300, 300, 36)),
+    ]
+    info = gw._classify_genesys_nodes(nodes)
+    assert info['search_boxes'] == [nodes[2]]
+    assert info['wrapup_btns'] == [nodes[0]]
+
+
+def test_unrelated_unlabeled_edit_is_not_guessed_as_search() -> None:
+    nodes = [gw.UiNode('', 'edit', (1450, 300, 250, 32))]
+    assert gw._pick_right_pane_edit(nodes, gw._classify_genesys_nodes(nodes), (0, 0, 1920, 1080)) is None
+
+
+def test_calibrated_search_overrides_uia_for_both_codes(monkeypatch) -> None:
+    import screen_scanner as ss
+
+    class User32:
+        def GetForegroundWindow(self):
+            return 12
+
+    class Automator:
+        def __init__(self):
+            self.events = []
+        def click(self, button, double=False, x=0, y=0):
+            self.events.append(('click', x, y))
+        def hotkey(self, keys):
+            self.events.append(('hotkey', tuple(keys)))
+        def type_text(self, text):
+            self.events.append(('type', text))
+
+    monkeypatch.setattr(ss, '_win32_libs', lambda: (User32(), None, None))
+    monkeypatch.setattr(gw, '_find_genesys_window', lambda *a, **kw: (12, (0, 0, 1920, 1080), True, 'Genesys'))
+    monkeypatch.setattr(gw.time, 'sleep', lambda _: None)
+    for code, mode in ((gw.DEFAULT_SILENT_CODE, 'silent'), (gw.DEFAULT_DISCONNECTED_CODE, 'disconnected')):
+        nodes = [gw.UiNode('Find wrap-up code', 'edit', (1400, 240, 250, 32)),
+                 gw.UiNode(code, 'item', (1400, 400, 300, 30))]
+        monkeypatch.setattr(gw, '_query_window_ui_nodes_ex', lambda *a, **kw: (nodes, False))
+        cfg = gw.GenesysConfig(search_box_pt=(1510, 350), auto_click_done=False)
+        auto = Automator()
+        result = gw._run_smart_wrap_up_locked(cfg, auto, target_code=code, mode=mode, allow_focus_window=False)
+        assert result.ok
+        assert auto.events[0] == ('click', 1510, 350)
+        assert ('type', code) in auto.events
+        assert auto.events[-1] == ('click', 1550, 415)

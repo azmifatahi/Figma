@@ -925,7 +925,7 @@ def _classify_genesys_nodes(nodes: Sequence[UiNode]) -> Dict[str, Any]:
             if any(lbl in norm for lbl in _CALL_CONTROL_LABELS):
                 call_control_nodes.append(n)
             continue
-        if n.control_type in ("edit", "button") and any(lbl in norm for lbl in _WRAPUP_SEARCH_LABELS):
+        if n.enabled and n.control_type == "edit" and any(lbl in norm for lbl in _WRAPUP_SEARCH_LABELS):
             search_boxes.append(n)
             continue
         if n.control_type == "button" and (
@@ -1042,7 +1042,7 @@ def _pick_right_pane_edit(
         n
         for n in nodes
         if n.enabled
-        and n.control_type in ("edit", "button")
+        and n.control_type == "edit"
         and n.center[0] >= right_x
         and n.center[1] >= body_y
         and not is_forbidden_call_control(n.label)
@@ -1066,9 +1066,6 @@ def _pick_right_pane_edit(
         if below:
             below.sort(key=lambda n: n.rect[1])
             return below[0]
-    if unlabeled:
-        unlabeled.sort(key=lambda n: (n.rect[1], -n.center[0]))
-        return unlabeled[0]
     return None
 
 
@@ -1143,14 +1140,14 @@ def _run_smart_wrap_up_locked(
         )
 
     def _still_foreground() -> bool:
-        if allow_focus_window:
-            return True
         try:
             return int(user32.GetForegroundWindow() or 0) == int(hwnd)
         except Exception:
-            return True
+            return False
 
     def _safe_click(pt: Tuple[int, int]) -> bool:
+        if not _still_foreground() or not (wrect[0] <= pt[0] < wrect[2] and wrect[1] <= pt[1] < wrect[3]):
+            return False
         if is_point_near_forbidden(pt, forbidden_rects, disconnect_pt=cfg.disconnect_pt):
             return False
         automator.click("left", double=False, x=int(pt[0]), y=int(pt[1]))
@@ -1166,7 +1163,17 @@ def _run_smart_wrap_up_locked(
     search_via = "uia"
     if search_node is None:
         search_node = _pick_right_pane_edit(nodes, info, wrect)
-    if search_node is None:
+    # A manually calibrated search point deliberately overrides automatic guesses.
+    # Otherwise look for the actual placeholder before clicking a panel heading.
+    if cfg.search_box_pt is not None:
+        search_node = None
+        search_via = "calibrated"
+    elif search_node is None:
+        ocr_search = _ocr_find_node(right_pane_rect, _WRAPUP_SEARCH_LABELS[:9], kind="edit", scale=1.85, timeout_s=1.8)
+        if ocr_search is not None:
+            search_node = ocr_search
+            search_via = "ocr"
+    if search_node is None and cfg.search_box_pt is None:
         open_pt = wrapup_btn.center if wrapup_btn is not None else None
         if open_pt is None:
             ocr_wrapup = _ocr_find_node(right_pane_rect, _WRAPUP_BTN_LABELS, kind="button", scale=1.6, timeout_s=1.4)
@@ -1188,8 +1195,8 @@ def _run_smart_wrap_up_locked(
                 if search_node is not None:
                     break
 
-    if search_node is None:
-        ocr_search = _ocr_find_node(right_pane_rect, _WRAPUP_SEARCH_LABELS, kind="edit", scale=1.85, timeout_s=1.8)
+    if search_node is None and cfg.search_box_pt is None:
+        ocr_search = _ocr_find_node(right_pane_rect, _WRAPUP_SEARCH_LABELS[:9], kind="edit", scale=1.85, timeout_s=1.8)
         if ocr_search is not None:
             search_node = ocr_search
             search_via = "ocr"
@@ -1218,7 +1225,7 @@ def _run_smart_wrap_up_locked(
         return WrapUpResult(ok=False, mode=mode, code=target_code, message="Blocked click near call control.")
     time.sleep(0.16)
 
-    if search_node is None or search_node.control_type != "edit" or search_via != "uia":
+    if search_via != "calibrated" and (search_node is None or search_node.control_type != "edit" or search_via != "uia"):
         post_nodes, post_info = _query(include_text=False, timeout_s=0.75)
         sx, sy, sw, sh = search_rect or (search_pt[0] - 80, search_pt[1] - 14, 160, 28)
         near_edits = [
@@ -1237,6 +1244,8 @@ def _run_smart_wrap_up_locked(
                 search_rect = inner.rect
                 time.sleep(0.08)
 
+    if not _still_foreground():
+        return WrapUpResult(ok=False, mode=mode, code=target_code, message="Genesys window lost focus.")
     automator.hotkey(["ctrl", "a"])
     time.sleep(0.04)
     automator.hotkey(["backspace"])
