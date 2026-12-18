@@ -98,7 +98,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name="ZolTool-Desktop",
+    name="ZolTools-Desktop",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

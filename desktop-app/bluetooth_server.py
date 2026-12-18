@@ -1,6 +1,6 @@
 """Native Windows Bluetooth Classic RFCOMM/SPP server with COM port fallback.
 
-Opens ZERO TCP or UDP sockets (never binds 127.0.0.1 or 0.0.0.0) so ZolTool works
+Opens ZERO TCP or UDP sockets (never binds 127.0.0.1 or 0.0.0.0) so ZolTools works
 cleanly under strict enterprise firewalls and Symantec Endpoint Protection.
 """
 
@@ -379,7 +379,7 @@ class WindowsSdpAdvertiser:
     def register(
         self,
         channel: int,
-        service_name: str = "ZolTool Desktop",
+        service_name: str = "ZolTools Desktop",
         bt_addr: int = 0,
     ) -> Tuple[bool, str]:
         if sys.platform != "win32":
@@ -410,7 +410,7 @@ class WindowsSdpAdvertiser:
                 iProtocol=BTHPROTO_RFCOMM,
             )
             name_val = str(service_name)
-            comment_val = "ZolTool Bluetooth Classic SPP Control Service"
+            comment_val = "ZolTools Bluetooth Classic SPP Control Service"
             qs = _WSAQUERYSETW(
                 dwSize=ctypes.sizeof(_WSAQUERYSETW),
                 lpszServiceInstanceName=name_val,
@@ -1176,7 +1176,7 @@ class BluetoothServer:
         with self._lock:
             self._server_sock = sock
 
-        sdp_ok, sdp_msg = self._sdp.register(channel, service_name="ZolTool Desktop", bt_addr=bound_addr_int)
+        sdp_ok, sdp_msg = self._sdp.register(channel, service_name="ZolTools Desktop", bt_addr=bound_addr_int)
         notes: List[str] = []
         if not sdp_ok:
             notes.append(f"SDP note: {sdp_msg}")
@@ -1383,7 +1383,7 @@ class BluetoothServer:
                             seen_upper.add(inc.upper())
                 elif _is_access_denied_error(exc):
                     errors.append(
-                        f"Could not open {port}: access denied (port in use by another app or ZolTool instance)"
+                        f"Could not open {port}: access denied (port in use by another app or ZolTools instance)"
                     )
                 else:
                     errors.append(f"Could not open {port}: {exc}")

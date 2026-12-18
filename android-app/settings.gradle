@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ZolTool"
+rootProject.name = "ZolTools"
 include ':app'

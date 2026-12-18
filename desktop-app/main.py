@@ -1,4 +1,4 @@
-"""ZolTool Desktop — Standalone Windows Bluetooth Classic SPP & Visual Macro Hub."""
+"""ZolTools Desktop — Standalone Windows Bluetooth Classic SPP & Visual Macro Hub."""
 
 from __future__ import annotations
 
@@ -624,7 +624,7 @@ _SINGLE_INSTANCE_HANDLE: Any = None
 
 
 def _focus_existing_window_win32() -> bool:
-    """Restore and focus an already-running ZolTool Desktop window (including from tray)."""
+    """Restore and focus an already-running ZolTools Desktop window (including from tray)."""
     if sys.platform != "win32":
         return False
     try:
@@ -649,7 +649,7 @@ def _focus_existing_window_win32() -> bool:
                 return True
             buf = ctypes.create_unicode_buffer(length + 1)
             user32.GetWindowTextW(hwnd, buf, length + 1)
-            if buf.value.startswith("ZolTool Desktop"):
+            if buf.value.startswith(("ZolTools", "ZolTool")):
                 user32.ShowWindow(hwnd, 9)  # SW_RESTORE
                 user32.ShowWindow(hwnd, 5)  # SW_SHOW
                 user32.SetForegroundWindow(hwnd)
@@ -3216,7 +3216,7 @@ def run_gui() -> int:
                 text = tr("status_stopped", lang)
             self.lbl_status_text.setText(text)
             if self._tray is not None:
-                self._tray.setToolTip(f"ZolTool Desktop — {text}")
+                self._tray.setToolTip(f"ZolTools Desktop — {text}")
             is_bad = status.state in ("unavailable", "error")
             detail_lower = (status.detail or "").lower()
             is_com_121 = "121" in detail_lower or "outgoing" in detail_lower or "semaphore timeout" in detail_lower
@@ -4765,7 +4765,7 @@ def run_gui() -> int:
     enable_dpi_awareness()
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    app.setApplicationName("ZolTool Desktop")
+    app.setApplicationName("ZolTools Desktop")
     app.setApplicationVersion(APP_VERSION)
     app.setQuitOnLastWindowClosed(False)
 
@@ -4779,7 +4779,7 @@ def run_gui() -> int:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="ZolTool Desktop — Bluetooth Macro & Control Hub")
+    parser = argparse.ArgumentParser(description="ZolTools Desktop — Bluetooth Macro & Control Hub")
     parser.add_argument("--version", action="store_true", help="Print version and exit")
     parser.add_argument("--version-out", type=str, default="", help="Write version string to a file and exit")
     parser.add_argument("--check-imports", action="store_true", help="Verify bundled runtime imports and exit")
@@ -4834,7 +4834,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if [c.phone for c in extract_screen_phone_candidates("Call +249 91 301 4126 02:15")] != ["913014126"]:
                 raise RuntimeError("Screen phone extractor smoke test failed")
             build_qt_recorder_classes()
-            if not generate_qr_matrix(build_pairing_payload("AA:BB:CC:DD:EE:FF", "1234", "ZolTool")):
+            if not generate_qr_matrix(build_pairing_payload("AA:BB:CC:DD:EE:FF", "1234", "ZolTools")):
                 raise RuntimeError("QR matrix generation returned empty output")
             if not resource_path("assets/icon.ico").exists():
                 raise FileNotFoundError("Bundled assets/icon.ico is missing")
@@ -4847,11 +4847,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 1
 
     if args.version_out:
-        Path(args.version_out).write_text(f"ZolTool Desktop {APP_VERSION}\n", encoding="utf-8")
+        Path(args.version_out).write_text(f"ZolTools Desktop {APP_VERSION}\n", encoding="utf-8")
 
     if args.version or args.version_out or args.check_imports:
         if sys.stdout is not None:
-            sys.stdout.write(f"ZolTool Desktop {APP_VERSION}\n")
+            sys.stdout.write(f"ZolTools Desktop {APP_VERSION}\n")
         return 0
 
     return run_gui()

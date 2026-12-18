@@ -310,7 +310,7 @@ object UpdateManager {
         val notes = if (isArabic && info.changelogAr.isNotBlank()) {
             info.changelogAr
         } else {
-            info.changelogEn.ifBlank { "ZolTool v${info.version}" }
+            info.changelogEn.ifBlank { "ZolTools v${info.version}" }
         }
 
         val message = buildString {
@@ -472,7 +472,7 @@ object UpdateManager {
                 val request = Request.Builder()
                     .url(info.apkUrl)
                     .header("Cache-Control", "no-cache")
-                    .header("User-Agent", "ZolTool-Android/${BuildConfig.VERSION_NAME}")
+                    .header("User-Agent", "ZolTools-Android/${BuildConfig.VERSION_NAME}")
                     .build()
                 val call = downloadClient.newCall(request)
                 activeCall = call
