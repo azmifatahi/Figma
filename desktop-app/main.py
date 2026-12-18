@@ -5020,8 +5020,8 @@ def run_gui(*, self_test: bool = False) -> int:
             window._render_macros()
             app.processEvents()
             for lang_code in ("en", "ar"):
-                window._lang = lang_code
-                window._retranslate()
+                window._config.language = lang_code
+                window._apply_theme_and_locale()
                 window._open_editor(window._macros[0])
                 app.processEvents()
                 dlg = window._editor_dialog
