@@ -1,0 +1,5 @@
+{
+  "version": "2.8.6",
+  "en": "Fixed the automatic Disconnected switch sometimes failing to start its watcher, and made short-call detection and saved-point execution faster. The switch controls Disconnected calls only; Silent remains manual. Added phone feedback for automatic attempts and clearer controls on both apps. Keep Genesys in the foreground and verify the code; timing depends on the browser and connection.",
+  "ar": "إصلاح عدم بدء مراقبة تصنيف المنقطعة أحياناً عند تشغيل المفتاح، وتسريع اكتشاف الانقطاع وتنفيذ نقاط البحث والاقتراح والحفظ المحددة. المفتاح للمكالمات المنقطعة فقط، والصامتة تبقى بزر يدوي. إضافة إشعار بنتيجة المحاولة على الهاتف وتوضيح الواجهة في التطبيقين. أبقِ Genesys في المقدمة وتحقق من التصنيف؛ السرعة تعتمد على المتصفح والاتصال."
+}

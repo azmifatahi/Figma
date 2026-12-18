@@ -424,7 +424,9 @@ class GenesysStateMachine:
     """Deterministic, pure-Python state machine for short-drop (1–14s) auto-wrap-up."""
 
     def __init__(self, config: GenesysConfig, *, monotonic_fn: Callable[[], float] = time.monotonic) -> None:
-        self._cfg = config
+        # The UI edits its config object in place. Keep an owned snapshot so
+        # enable/disable transitions cannot be hidden by aliasing.
+        self._cfg = GenesysConfig.from_dict(config.to_dict())
         self._monotonic = monotonic_fn
         self.state: str = STATE_IDLE if config.enabled else STATE_DISABLED
         self._needs_initial_idle: bool = bool(config.enabled)
@@ -432,6 +434,8 @@ class GenesysStateMachine:
         self._missing_count: int = 0
         self._idle_clear_count: int = 0
         self._call_started_at: float = 0.0
+        self._first_seen_at: Optional[float] = None
+        self._first_missing_at: Optional[float] = None
         self._grace_started_at: float = 0.0
         self._cooldown_until: float = 0.0
         self.last_drop_elapsed_s: float = 0.0
@@ -443,7 +447,7 @@ class GenesysStateMachine:
 
     def update_config(self, config: GenesysConfig) -> None:
         was_enabled = self._cfg.enabled
-        self._cfg = config
+        self._cfg = GenesysConfig.from_dict(config.to_dict())
         if not config.enabled:
             self.state = STATE_DISABLED
             self._needs_initial_idle = False
@@ -485,12 +489,12 @@ class GenesysStateMachine:
         if self.state == STATE_GRACE_WAIT:
             return 100
         if self.state == STATE_ARMED:
-            return 350
+            return 150
         if self.state == STATE_AGENT_OWNED:
             return 1200
         if self.state == STATE_COOLDOWN:
             return 600
-        return 650
+        return 200
 
     def step(self, obs: GenesysObservation) -> Tuple[str, str]:
         """Advance state machine by one observation; return ``(action, event_note)``."""
@@ -505,7 +509,7 @@ class GenesysStateMachine:
 
         # If enabled mid-call, stay hands-off until this ongoing call finishes.
         if self._needs_initial_idle:
-            if not obs.window_visible:
+            if not obs.window_visible or not obs.window_foreground:
                 return ACTION_NONE, ""
             if obs.has_disconnect:
                 self._needs_initial_idle = False
@@ -516,20 +520,27 @@ class GenesysStateMachine:
             self._needs_initial_idle = False
 
         if self.state == STATE_IDLE:
-            if obs.window_visible and obs.has_disconnect:
+            if obs.window_visible and obs.window_foreground and obs.has_disconnect:
+                if self._call_seen_count == 0:
+                    self._first_seen_at = now
                 self._call_seen_count += 1
                 if self._call_seen_count >= 2:
                     self.state = STATE_ARMED
-                    self._call_started_at = now
+                    self._call_started_at = self._first_seen_at if self._first_seen_at is not None else now
+                    self._first_seen_at = None
+                    self._first_missing_at = None
                     self._missing_count = 0
                     self._call_seen_count = 0
                     return ACTION_NONE, "call_entered_armed"
             else:
                 self._call_seen_count = 0
+                self._first_seen_at = None
             return ACTION_NONE, ""
 
         if self.state == STATE_ARMED:
-            elapsed = max(0.0, now - self._call_started_at)
+            # Use the first missing sample as the drop time, not the confirmation poll.
+            drop_time = self._first_missing_at if not obs.has_disconnect and self._first_missing_at is not None else now
+            elapsed = max(0.0, drop_time - self._call_started_at)
             if elapsed > self._cfg.max_drop_seconds:
                 self.state = STATE_AGENT_OWNED
                 self._missing_count = 0
@@ -539,15 +550,20 @@ class GenesysStateMachine:
             # Never treat switching away to another tab or app as a call disconnect.
             if not obs.window_visible or not obs.window_foreground:
                 self._missing_count = 0
+                self._first_missing_at = None
                 return ACTION_NONE, ""
 
             if obs.has_disconnect:
                 self._missing_count = 0
+                self._first_missing_at = None
                 return ACTION_NONE, ""
 
+            if self._missing_count == 0:
+                self._first_missing_at = now
             self._missing_count += 1
             if self._missing_count >= 2:
                 self._missing_count = 0
+                self._first_missing_at = None
                 if elapsed < self._cfg.min_drop_seconds:
                     self.state = STATE_IDLE
                     return ACTION_NONE, f"ignored_flash_{elapsed:.2f}s"
@@ -574,7 +590,10 @@ class GenesysStateMachine:
                 self.state = STATE_ARMED
                 self._missing_count = 0
                 return ACTION_NONE, "disconnect_returned"
-            if (now - self._grace_started_at) >= self._cfg.grace_delay_seconds:
+            # Calibrated sequences need a short grace period for brief ACW windows.
+            # Smart detection keeps the configured delay unchanged.
+            grace = min(self._cfg.grace_delay_seconds, 0.30) if self._cfg.manual_points else self._cfg.grace_delay_seconds
+            if (now - self._grace_started_at) >= grace:
                 self.state = STATE_WRAPPING_UP
                 return ACTION_TRIGGER_DISCONNECTED, f"trigger_disconnected_{self.last_drop_elapsed_s:.1f}s"
             return ACTION_NONE, ""
@@ -619,6 +638,7 @@ class WrapUpResult:
     method: str = ""
     message: str = ""
     dry_run: bool = False
+    automatic: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -757,7 +777,7 @@ def _query_window_ui_nodes_ex(
     def _worker() -> List[UiNode]:
         uia, automation, _err = ss._get_uia_client()
         if uia is None or automation is None:
-            return []
+            raise RuntimeError("UI Automation unavailable")
         try:
             cache_req = automation.CreateCacheRequest()
             prop_ids = [30001, 30003, 30005, 30010, 30013, 30022, 30092]
@@ -770,6 +790,8 @@ def _query_window_ui_nodes_ex(
                     pass
             root = automation.ElementFromHandle(int(hwnd))
             if root is None:
+                if is_poll:
+                    raise RuntimeError("UI Automation root unavailable")
                 return []
             if is_poll:
                 ct_ids = [getattr(uia, "UIA_ButtonControlTypeId", 50000)]
@@ -792,6 +814,8 @@ def _query_window_ui_nodes_ex(
                 cond = automation.CreateOrCondition(cond, automation.CreatePropertyCondition(30003, cid))
             arr = root.FindAllBuildCache(getattr(uia, "TreeScope_Subtree", 7), cond, cache_req)
             if arr is None:
+                if is_poll:
+                    raise RuntimeError("UI Automation query unavailable")
                 return []
             total = min(int(arr.Length or 0), max_nodes)
             deadline = time.monotonic() + max(0.2, timeout_s - 0.05)
@@ -871,6 +895,8 @@ def _query_window_ui_nodes_ex(
                     out.append(UiNode(label=label, control_type=kind, rect=rect, enabled=enabled))
             return out
         except Exception:
+            if is_poll:
+                raise
             return []
 
     wait_s = max(0.25, float(timeout_s) + 0.15)
@@ -888,7 +914,7 @@ def _query_window_ui_nodes_ex(
     except TimeoutError:
         return [], True
     except Exception:
-        return [], False
+        return [], is_poll
 
 
 def _query_window_ui_nodes(hwnd: int, *, include_text: bool = True, timeout_s: float = 0.65) -> List[UiNode]:
@@ -1079,6 +1105,7 @@ def _run_smart_wrap_up_locked(
     target_code: str,
     mode: str,
     allow_focus_window: bool,
+    is_cancelled: Optional[Callable[[], bool]] = None,
 ) -> WrapUpResult:
     import screen_scanner as ss
 
@@ -1114,7 +1141,7 @@ def _run_smart_wrap_up_locked(
     def _query(include_text: bool = True, timeout_s: float = 1.25) -> Tuple[List[UiNode], Dict[str, Any]]:
         ns, _to = _query_window_ui_nodes_ex(
             hwnd,
-            mode="wrapup",
+            mode="poll" if cfg.manual_points and mode == "disconnected" else "wrapup",
             include_text=include_text,
             timeout_s=timeout_s,
             window_rect=wrect,
@@ -1123,12 +1150,15 @@ def _run_smart_wrap_up_locked(
         )
         return ns, _classify_genesys_nodes(ns)
 
-    nodes, info = _query(include_text=True, timeout_s=1.25)
+    nodes, info = _query(include_text=not (cfg.manual_points and mode == "disconnected"),
+                         timeout_s=0.35 if cfg.manual_points and mode == "disconnected" else 1.25)
     forbidden_rects = [n.rect for n in info["call_controls"]]
     search_node = _pick_rightmost(info["search_boxes"], wrect)
     wrapup_btn = _pick_rightmost(info["wrapup_btns"], wrect)
 
     def _still_foreground() -> bool:
+        if is_cancelled is not None and is_cancelled():
+            return False
         try:
             return int(user32.GetForegroundWindow() or 0) == int(hwnd)
         except Exception:
@@ -1157,6 +1187,8 @@ def _run_smart_wrap_up_locked(
             if is_point_near_forbidden(pt, forbidden_rects, disconnect_pt=cfg.disconnect_pt):
                 return WrapUpResult(ok=False, mode=mode, code=target_code,
                                     message=f"Manual wrap-up: {name} point is near a call control. Recalibrate it.")
+        if is_cancelled is not None and is_cancelled():
+            return WrapUpResult(ok=False, mode=mode, code=target_code, message="Automatic wrap-up cancelled.")
         if cfg.dry_run:
             return WrapUpResult(ok=True, mode=mode, code=target_code, method="manual_points",
                                 dry_run=True, message=f"Dry-run: manual search and suggestion points ready for '{target_code}'.")
@@ -1166,7 +1198,11 @@ def _run_smart_wrap_up_locked(
         if not _still_foreground():
             return WrapUpResult(ok=False, mode=mode, code=target_code, message="Genesys window lost focus.")
         automator.hotkey(["ctrl", "a"])
+        if not _still_foreground():
+            return WrapUpResult(ok=False, mode=mode, code=target_code, message="Automatic wrap-up cancelled or window lost focus.")
         automator.hotkey(["backspace"])
+        if not _still_foreground():
+            return WrapUpResult(ok=False, mode=mode, code=target_code, message="Automatic wrap-up cancelled or window lost focus.")
         automator.type_text(target_code)
         # Allow the browser to populate the filtered result; no UIA/OCR guesses here.
         time.sleep(0.8)
@@ -1380,6 +1416,7 @@ def run_smart_wrap_up(
     code: str,
     mode: str,
     allow_focus_window: bool = False,
+    is_cancelled: Optional[Callable[[], bool]] = None,
 ) -> WrapUpResult:
     """Locate Genesys wrap-up search box & matching code via UIA/OCR (+ calibration) and select it."""
     target_code = str(code or "").strip()
@@ -1396,6 +1433,7 @@ def run_smart_wrap_up(
             target_code=target_code,
             mode=mode,
             allow_focus_window=allow_focus_window,
+            is_cancelled=is_cancelled,
         )
     except Exception as exc:
         return WrapUpResult(ok=False, mode=mode, code=target_code, message=f"Wrap-up error: {type(exc).__name__}: {exc}")
@@ -1417,6 +1455,7 @@ class GenesysWatcherService:
     ) -> None:
         self._lock = threading.Lock()
         self._sm = GenesysStateMachine(config)
+        self._config_generation = 0
         self._automator = automator
         self._on_state_changed = on_state_changed
         self._on_log = on_log
@@ -1460,10 +1499,17 @@ class GenesysWatcherService:
 
     def update_config(self, config: GenesysConfig) -> None:
         with self._lock:
+            if self._sm.config.to_dict() != config.to_dict():
+                self._config_generation += 1
             self._sm.update_config(config)
             self._grace_anchor = None
         self._wake_event.set()
         self._emit_state(force=True)
+
+    def _auto_cancelled(self, generation: int) -> bool:
+        with self._lock:
+            return (self._stop_event.is_set() or not self._sm.config.enabled or
+                    self._config_generation != generation)
 
     def trigger_manual_wrap_up(self, *, mode: str = "silent", on_done: Optional[Callable[[WrapUpResult], None]] = None) -> None:
         """Run Silent Call (or Disconnected Call) wrap-up asynchronously without blocking Qt/BT."""
@@ -1558,14 +1604,9 @@ class GenesysWatcherService:
             except Exception:
                 red_ok = False
 
-        if in_grace:
-            return GenesysObservation(
-                window_visible=True,
-                window_foreground=is_fg,
-                has_disconnect=red_ok,
-                user_interacted=user_interacted,
-                esc_pressed=esc_pressed,
-            )
+        if in_grace and (user_interacted or esc_pressed or not is_fg):
+            return GenesysObservation(window_visible=True, window_foreground=is_fg,
+                                      user_interacted=user_interacted, esc_pressed=esc_pressed)
         if red_ok:
             return GenesysObservation(window_visible=True, window_foreground=is_fg, has_disconnect=True)
         if not is_fg:
@@ -1575,7 +1616,7 @@ class GenesysWatcherService:
             hwnd,
             mode="poll",
             include_text=False,
-            timeout_s=0.45,
+            timeout_s=0.25,
             window_rect=wrect,
             use_poll_worker=True,
             skip_if_busy=True,
@@ -1615,6 +1656,8 @@ class GenesysWatcherService:
                 with self._lock:
                     action, note = self._sm.step(obs)
                     poll_ms = self._sm.recommended_poll_ms()
+                    generation = self._config_generation
+                    cfg = GenesysConfig.from_dict(self._sm.config.to_dict())
 
                 if not obs.window_visible:
                     poll_ms = max(poll_ms, 1200)
@@ -1632,9 +1675,12 @@ class GenesysWatcherService:
                         code=cfg.disconnected_code,
                         mode="disconnected",
                         allow_focus_window=False,
+                        is_cancelled=lambda: self._auto_cancelled(generation),
                     )
+                    res.automatic = True
                     with self._lock:
-                        self._sm.finish_wrap_up()
+                        if self._config_generation == generation and self._sm.state == STATE_WRAPPING_UP:
+                            self._sm.finish_wrap_up()
                     if self._on_wrap_result is not None:
                         try:
                             self._on_wrap_result(res)
