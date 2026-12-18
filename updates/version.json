@@ -1,28 +1,28 @@
 {
-  "version": "2.8.4",
-  "version_code": 40,
-  "released_at": "2026-12-18T19:35:41Z",
+  "version": "2.8.5",
+  "version_code": 42,
+  "released_at": "2026-12-18T20:36:41Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.4/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.4",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.5/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.5",
   "changelog": {
-    "en": "Release v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma",
-    "ar": "الإصدار v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma"
+    "en": "Release v2.8.5: Merge pull request #19 from azmifatahi/arena/ed266863-figma",
+    "ar": "الإصدار v2.8.5: Merge pull request #19 from azmifatahi/arena/ed266863-figma"
   },
   "desktop": {
-    "version": "2.8.4",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.4/ZolTools-Desktop.exe",
-    "sha256": "43db4ae59e1dc15255952e6bb3213c6eb4b3bb24e3c2d93f2dbefb0787efba9e",
-    "changelog_en": "Release v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma",
-    "changelog_ar": "الإصدار v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma"
+    "version": "2.8.5",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.5/ZolTools-Desktop.exe",
+    "sha256": "6ad8c5536f0c7254108ca7416f2820a7641c737c63313a4f6434c1cf04e7ceb5",
+    "changelog_en": "Release v2.8.5: Merge pull request #19 from azmifatahi/arena/ed266863-figma",
+    "changelog_ar": "الإصدار v2.8.5: Merge pull request #19 from azmifatahi/arena/ed266863-figma"
   },
   "android": {
-    "version": "2.8.4",
-    "version_code": 40,
+    "version": "2.8.5",
+    "version_code": 42,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.4/zoltools.apk",
-    "sha256": "c2346b57385d709409fed91f324e606221256e0183b0ec0656dfcc644de701a2",
-    "changelog_en": "Release v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma",
-    "changelog_ar": "الإصدار v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma"
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.5/zoltools.apk",
+    "sha256": "32d49f55149553fdce4646cf2c05c3ae36a433d86606cf8b95740f9fbbdbdb85",
+    "changelog_en": "Release v2.8.5: Merge pull request #19 from azmifatahi/arena/ed266863-figma",
+    "changelog_ar": "الإصدار v2.8.5: Merge pull request #19 from azmifatahi/arena/ed266863-figma"
   }
 }
