@@ -560,6 +560,14 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 ok
             }
         }
+        view.findViewById<View>(R.id.btnCoreDisconnectedCall).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            sendOrWarn {
+                val ok = BluetoothBridgeClient.sendRunWrapUp("disconnected")
+                if (ok) showFeedback(overlayContext.getString(R.string.overlay_wrap_running))
+                ok
+            }
+        }
         btnCoreSilentCall.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             sendOrWarn {
@@ -1502,7 +1510,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             val text = if (!message.isNullOrBlank() && message.contains("Dry-run", ignoreCase = true)) {
                 message
             } else {
-                overlayContext.getString(R.string.overlay_silent_call_done)
+                overlayContext.getString(R.string.overlay_wrap_done)
             }
             showFeedback(text)
         } else if (ok && command == "HOTKEY" && pendingSilentHotkeyCount > 0) {

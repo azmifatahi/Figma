@@ -561,3 +561,97 @@ def test_calibrated_search_overrides_uia_for_both_codes(monkeypatch) -> None:
         assert auto.events[0] == ('click', 1510, 350)
         assert ('type', code) in auto.events
         assert auto.events[-1] == ('click', 1550, 415)
+
+
+def test_manual_points_sequence_and_no_smart_guessing(monkeypatch) -> None:
+    import screen_scanner as ss
+
+    class User32:
+        def GetForegroundWindow(self):
+            return 12
+
+    class Automator:
+        def __init__(self):
+            self.events = []
+        def click(self, button, double=False, x=0, y=0):
+            self.events.append(('click', x, y))
+        def hotkey(self, keys):
+            self.events.append(('hotkey', tuple(keys)))
+        def type_text(self, text):
+            self.events.append(('type', text))
+
+    monkeypatch.setattr(ss, '_win32_libs', lambda: (User32(), None, None))
+    monkeypatch.setattr(gw, '_find_genesys_window', lambda *a, **kw: (12, (0, 0, 1920, 1080), True, 'Genesys'))
+    nodes = [gw.UiNode('Find wrap-up code', 'edit', (1300, 240, 200, 32)),
+             gw.UiNode(gw.DEFAULT_SILENT_CODE, 'item', (1300, 400, 300, 30)),
+             gw.UiNode('Done', 'button', (1300, 600, 80, 30))]
+    calls = []
+    monkeypatch.setattr(gw, '_query_window_ui_nodes_ex', lambda *a, **kw: (calls.append('safety') or nodes, False))
+    monkeypatch.setattr(gw.time, 'sleep', lambda _: None)
+    monkeypatch.setattr(gw, '_ocr_find_node', lambda *a, **kw: (_ for _ in ()).throw(AssertionError('unexpected OCR')))
+    for code, mode in ((gw.DEFAULT_SILENT_CODE, 'silent'), (gw.DEFAULT_DISCONNECTED_CODE, 'disconnected')):
+        cfg = gw.GenesysConfig(manual_points=True, search_box_pt=(1028, 348), suggestion_pt=(1028, 450),
+                               auto_click_done=True, done_btn_pt=(1028, 650))
+        assert gw.GenesysConfig.from_dict(cfg.to_dict()).manual_points
+        auto = Automator()
+        result = gw._run_smart_wrap_up_locked(cfg, auto, target_code=code, mode=mode, allow_focus_window=False)
+        assert result.ok and result.method == 'manual_points'
+        assert auto.events == [('click', 1028, 348), ('hotkey', ('ctrl', 'a')), ('hotkey', ('backspace',)),
+                               ('type', code), ('click', 1028, 450), ('click', 1028, 650)]
+    assert calls == ['safety', 'safety']
+
+
+def test_manual_points_fails_before_click_for_missing_or_unsafe_points(monkeypatch) -> None:
+    import screen_scanner as ss
+
+    class User32:
+        def GetForegroundWindow(self):
+            return 12
+    class Automator:
+        def click(self, *a, **kw):
+            raise AssertionError('must not click')
+
+    monkeypatch.setattr(ss, '_win32_libs', lambda: (User32(), None, None))
+    monkeypatch.setattr(gw, '_find_genesys_window', lambda *a, **kw: (12, (0, 0, 1920, 1080), True, 'Genesys'))
+    monkeypatch.setattr(gw, '_query_window_ui_nodes_ex', lambda *a, **kw: ([], False))
+    configs = [
+        gw.GenesysConfig(manual_points=True, search_box_pt=(1000, 300)),
+        gw.GenesysConfig(manual_points=True, search_box_pt=(1000, 300), suggestion_pt=(2000, 400)),
+        gw.GenesysConfig(manual_points=True, search_box_pt=(1000, 300), suggestion_pt=(1000, 400),
+                         auto_click_done=True),
+        gw.GenesysConfig(manual_points=True, search_box_pt=(1000, 300), suggestion_pt=(1000, 400),
+                         disconnect_pt=(1000, 400)),
+    ]
+    for cfg in configs:
+        result = gw._run_smart_wrap_up_locked(cfg, Automator(), target_code='code', mode='silent', allow_focus_window=False)
+        assert not result.ok
+    cfg = gw.GenesysConfig(manual_points=True, dry_run=True, search_box_pt=(1000, 300), suggestion_pt=(1000, 400))
+    result = gw._run_smart_wrap_up_locked(cfg, Automator(), target_code='code', mode='silent', allow_focus_window=False)
+    assert result.ok and result.dry_run
+
+
+def test_manual_points_stop_when_window_loses_focus(monkeypatch) -> None:
+    import screen_scanner as ss
+    class User32:
+        focused = True
+        def GetForegroundWindow(self):
+            return 12 if self.focused else 99
+    u = User32()
+    class Automator:
+        def __init__(self):
+            self.events = []
+        def click(self, *a, **kw):
+            self.events.append('click')
+        def hotkey(self, *a):
+            self.events.append('hotkey')
+        def type_text(self, text):
+            self.events.append('type')
+            u.focused = False
+    monkeypatch.setattr(ss, '_win32_libs', lambda: (u, None, None))
+    monkeypatch.setattr(gw, '_find_genesys_window', lambda *a, **kw: (12, (0, 0, 1920, 1080), True, 'Genesys'))
+    monkeypatch.setattr(gw, '_query_window_ui_nodes_ex', lambda *a, **kw: ([], False))
+    monkeypatch.setattr(gw.time, 'sleep', lambda _: None)
+    auto = Automator()
+    cfg = gw.GenesysConfig(manual_points=True, search_box_pt=(1000, 300), suggestion_pt=(1000, 400))
+    result = gw._run_smart_wrap_up_locked(cfg, auto, target_code='code', mode='silent', allow_focus_window=False)
+    assert not result.ok and auto.events.count('click') == 1
