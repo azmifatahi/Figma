@@ -1,25 +1,28 @@
 {
   "version": "2.8.2",
-  "version_code": 33,
-  "released_at": "2026-12-18T00:00:00Z",
+  "version_code": 34,
+  "released_at": "2026-12-18T00:40:48Z",
+  "min_android_sdk": 26,
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.2/zoltools.apk",
   "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.2",
+  "changelog": {
+    "en": "ZolTools v2.8.2: Added left/right browser tab-switch buttons to the Android floating overlay and renamed the app to ZolTools across Android, Desktop, and release files (keeping all saved data, backups, pairing, and in-place OTA updates intact).",
+    "ar": "ZolTools v2.8.2: إضافة زرّي تبديل تبويبات المتصفح يساراً ويميناً في النافذة العائمة بأندرويد، وتحديث اسم التطبيق إلى ZolTools في أندرويد وويندوز وملفات الإصدار مع الحفاظ الكامل على البيانات والنسخ الاحتياطية والاقتران والتحديث التلقائي المباشر."
+  },
   "desktop": {
     "version": "2.8.2",
     "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.2/ZolTools-Desktop.exe",
-    "sha256": "",
+    "sha256": "59f260d6658d7137094197f4caf267f54b6dba98bdfba1964fa1687ea79ce09c",
     "changelog_en": "ZolTools v2.8.2: Renamed the app to ZolTools across Desktop & Android (preserving all saved settings, macros, backups, pairing, and in-place OTA updates). Added left/right browser tab-switch buttons in the Android floating overlay (Ctrl+Shift+Tab / Ctrl+Tab).",
     "changelog_ar": "ZolTools v2.8.2: تحديث اسم التطبيق إلى ZolTools في تطبيقَي ويندوز وأندرويد (مع الحفاظ الكامل على الإعدادات والماكرو والنسخ الاحتياطية والاقتران والتحديث التلقائي المباشر). إضافة زرّين في النافذة العائمة بأندرويد للتبديل بين تبويبات المتصفح يساراً ويميناً (Ctrl+Shift+Tab / Ctrl+Tab)."
   },
   "android": {
     "version": "2.8.2",
-    "version_code": 33,
+    "version_code": 34,
+    "min_sdk": 26,
     "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.2/zoltools.apk",
-    "sha256": "",
+    "sha256": "b186cadc70611eed451238876c0fdae130e021cc6abc687e1f8eac4f4bddb262",
     "changelog_en": "ZolTools v2.8.2: Added two compact LTR-locked browser tab-switch buttons (Tab Left / Tab Right) to the floating overlay using Ctrl+Shift+Tab and Ctrl+Tab, and renamed the app to ZolTools (keeping all saved data, backups, and in-place OTA compatibility).",
     "changelog_ar": "ZolTools v2.8.2: إضافة زرّين مدمجين ثابتَي الاتجاه في النافذة العائمة للتنقل إلى تبويب المتصفح على اليسار أو اليمين (Ctrl+Shift+Tab و Ctrl+Tab)، وتحديث اسم التطبيق إلى ZolTools مع الحفاظ على جميع البيانات والنسخ الاحتياطية والتحديث المباشر."
-  },
-  "changelog": {
-    "en": "ZolTools v2.8.2: Added left/right browser tab-switch buttons to the Android floating overlay and renamed the app to ZolTools across Android, Desktop, and release files (keeping all saved data, backups, pairing, and in-place OTA updates intact).",
-    "ar": "ZolTools v2.8.2: إضافة زرّي تبديل تبويبات المتصفح يساراً ويميناً في النافذة العائمة بأندرويد، وتحديث اسم التطبيق إلى ZolTools في أندرويد وويندوز وملفات الإصدار مع الحفاظ الكامل على البيانات والنسخ الاحتياطية والاقتران والتحديث التلقائي المباشر."
   }
 }
