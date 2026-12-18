@@ -93,11 +93,11 @@
     <string name="overlay_tab_macros_count">الأزرار (%1$d)</string>
     <string name="overlay_macros_empty">لا توجد أزرار مخصصة حالياً. أضف أو فعّل ماكرو من تطبيق الكمبيوتر.</string>
     <string name="overlay_macros_disconnected">اتصل بالكمبيوتر لعرض الأزرار.</string>
-    <string name="overlay_auto_wrap_on">تلقائي: يعمل</string>
-    <string name="overlay_auto_wrap_off">تلقائي: متوقف</string>
+    <string name="overlay_auto_wrap_on">المنقطعة تلقائياً: يعمل</string>
+    <string name="overlay_auto_wrap_off">المنقطعة تلقائياً: متوقف</string>
     <string name="overlay_silent_call">مكالمة صامتة</string>
-    <string name="overlay_auto_wrap_enabled">تم تشغيل التصنيف التلقائي</string>
-    <string name="overlay_auto_wrap_disabled">تم إيقاف التصنيف التلقائي</string>
+    <string name="overlay_auto_wrap_enabled">تم تشغيل تصنيف المنقطعة تلقائياً</string>
+    <string name="overlay_auto_wrap_disabled">تم إيقاف تصنيف المنقطعة تلقائياً</string>
     <string name="overlay_silent_call_running">جارٍ تصنيف المكالمة الصامتة…</string>
     <string name="overlay_silent_call_done">تم تطبيق تصنيف المكالمة الصامتة</string>
     <string name="touchpad_hint">تحريك • نقرة=يسار • 2x=يمين • إصبعان=تمرير</string>
@@ -458,4 +458,7 @@
     <string name="overlay_disconnected_call">منقطعة</string>
     <string name="overlay_wrap_running">جارٍ تطبيق التصنيف…</string>
     <string name="overlay_wrap_done">أُرسل التصنيف؛ تحقق منه في Genesys</string>
+    <string name="overlay_auto_result_failed">تعذر التصنيف التلقائي</string>
+    <string name="overlay_auto_result_dry_run">تجربة التصنيف التلقائي فقط</string>
+    <string name="overlay_auto_result_sent">أُرسل التصنيف التلقائي؛ تحقق في Genesys</string>
 </resources>

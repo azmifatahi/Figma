@@ -294,19 +294,17 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Genesys Quick Actions: Synced Green/Red Auto Wrap-Up + Silent Call -->
+            <!-- Separate automatic disconnected switch and manual actions. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="7dp"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
                 <TextView
                     android:id="@+id/btnCoreAutoWrap"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="42dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
                     android:background="@drawable/bg_overlay_btn_wrap_off"
                     android:clickable="true"
                     android:drawablePadding="5dp"
@@ -323,6 +321,11 @@
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
                 <TextView
                     android:id="@+id/btnCoreDisconnectedCall"
                     android:layout_width="0dp"
@@ -362,6 +365,7 @@
                     android:textColor="@color/overlay_btn_on_accent"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Browser Tab Switcher (fixed LTR so left chevron always sits on the left) -->

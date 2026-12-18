@@ -101,6 +101,7 @@ object BluetoothBridgeClient {
         ) {}
         fun onMacrosSyncedFromDesktop(count: Int) {}
         fun onAutoWrapStateChanged(enabled: Boolean, state: String, dryRun: Boolean) {}
+        fun onAutoWrapResult(ok: Boolean, dryRun: Boolean, message: String) {}
         fun onCommandResult(command: String, ok: Boolean, message: String?) {}
         fun onError(code: String, message: String) {}
     }
@@ -634,6 +635,13 @@ object BluetoothBridgeClient {
                     state = msg.optString("state", "DISABLED").ifBlank { "DISABLED" },
                     dryRun = msg.optBoolean("dryRun", false),
                 )
+            }
+
+            "AUTO_WRAP_RESULT" -> {
+                val ok = msg.optBoolean("ok", false)
+                val dryRun = msg.optBoolean("dryRun", false)
+                val message = msg.optString("message", "")
+                mainHandler.post { listeners.forEach { it.onAutoWrapResult(ok, dryRun, message) } }
             }
 
             "COORDINATE_PICKED" -> {

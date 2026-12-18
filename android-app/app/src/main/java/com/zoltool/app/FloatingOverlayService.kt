@@ -1489,6 +1489,17 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
     }
 
+    override fun onAutoWrapResult(ok: Boolean, dryRun: Boolean, message: String) {
+        val summary = overlayContext.getString(
+            when {
+                !ok -> R.string.overlay_auto_result_failed
+                dryRun -> R.string.overlay_auto_result_dry_run
+                else -> R.string.overlay_auto_result_sent
+            },
+        )
+        showFeedback(if (!ok && message.isNotBlank()) "$summary: $message" else summary, isError = !ok)
+    }
+
     override fun onCommandResult(command: String, ok: Boolean, message: String?) {
         if (command == "COPY_SELECTION") {
             copyInFlight = false

@@ -140,8 +140,15 @@ jobs:
           seed_a_en = str(android_cur.get("changelog_en", "")).strip() if is_seeded_unreleased else ""
           seed_a_ar = str(android_cur.get("changelog_ar", "")).strip() if is_seeded_unreleased else ""
 
-          inp_en = os.environ.get("INPUT_CHANGELOG_EN", "").strip()
-          inp_ar = os.environ.get("INPUT_CHANGELOG_AR", "").strip()
+          notes_path = Path("updates/release_notes.json")
+          try:
+              notes = json.loads(notes_path.read_text(encoding="utf-8")) if notes_path.exists() else {}
+          except (OSError, ValueError):
+              notes = {}
+          if not isinstance(notes, dict) or str(notes.get("version", "")) != version:
+              notes = {}
+          inp_en = os.environ.get("INPUT_CHANGELOG_EN", "").strip() or str(notes.get("en", "")).strip()
+          inp_ar = os.environ.get("INPUT_CHANGELOG_AR", "").strip() or str(notes.get("ar", "")).strip()
           fallback_en = f"Release {tag_name}: {first_line}" if first_line else f"Automated release {tag_name}."
           fallback_ar = f"الإصدار {tag_name}: {first_line}" if first_line else f"إصدار تلقائي جديد {tag_name}."
 

@@ -2533,6 +2533,10 @@ def run_gui(*, self_test: bool = False) -> int:
             self.btn_genesys_toggle.setCursor(hand)
             self.btn_genesys_toggle.clicked.connect(lambda: self._set_genesys_enabled(not self._genesys_cfg.enabled))
             gen_lay.addWidget(self.btn_genesys_toggle)
+            self.lbl_genesys_guide = QLabel()
+            self.lbl_genesys_guide.setObjectName("Muted")
+            self.lbl_genesys_guide.setWordWrap(True)
+            gen_lay.addWidget(self.lbl_genesys_guide)
 
             self.btn_genesys_silent = QPushButton()
             self.btn_genesys_silent.setObjectName("SmallBtn")
@@ -3047,6 +3051,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self.chk_show_hud.setText(tr("chk_show_macro_hud", lang))
             self.chk_show_scan_highlight.setText(tr("chk_show_scan_highlight", lang))
             self.lbl_sec_genesys.setText(tr("sec_genesys", lang))
+            self.lbl_genesys_guide.setText(tr("genesys_guide", lang))
             self.btn_genesys_silent.setText(tr("genesys_btn_silent", lang))
             self.btn_genesys_disconnected.setText(tr("genesys_btn_disconnected", lang))
             self.chk_genesys_manual.setText(tr("genesys_chk_manual", lang))
@@ -3818,10 +3823,11 @@ def run_gui(*, self_test: bool = False) -> int:
 
             def point_text(pt: Optional[Tuple[int, int]]) -> str:
                 return f"{pt[0]}, {pt[1]}" if pt is not None else "—"
-            self.lbl_genesys_cal_status.setText(
-                tr("genesys_points_status", lang, search=point_text(cfg.search_box_pt),
-                   item=point_text(cfg.suggestion_pt), done=point_text(cfg.done_btn_pt))
-            )
+            points = tr("genesys_points_status", lang, search=point_text(cfg.search_box_pt),
+                        item=point_text(cfg.suggestion_pt), done=point_text(cfg.done_btn_pt))
+            missing = cfg.manual_points and (not cfg.search_box_pt or not cfg.suggestion_pt or
+                                              (cfg.auto_click_done and not cfg.done_btn_pt))
+            self.lbl_genesys_cal_status.setText(points + ("\n" + tr("genesys_points_missing", lang) if missing else ""))
 
         def _commit_genesys_cfg(self, *, save: bool = True) -> None:
             self._config.genesys = self._genesys_cfg.to_dict()
@@ -3902,6 +3908,9 @@ def run_gui(*, self_test: bool = False) -> int:
         def _on_genesys_wrap_result(self, res: WrapUpResult) -> None:
             prefix = "[Genesys OK]" if res.ok else "[Genesys]"
             self._append_log(f"{prefix} {res.message}")
+            if res.automatic and hasattr(self, "_bt_server") and self._bt_server.is_connected:
+                self._bt_server.send({"type": "AUTO_WRAP_RESULT", "ok": res.ok,
+                                      "dryRun": res.dry_run, "message": res.message})
 
         def _push_macros_to_phone(self, mode: str = "replace") -> bool:
             if not self._bt_server.is_connected:

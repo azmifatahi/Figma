@@ -655,3 +655,153 @@ def test_manual_points_stop_when_window_loses_focus(monkeypatch) -> None:
     cfg = gw.GenesysConfig(manual_points=True, search_box_pt=(1000, 300), suggestion_pt=(1000, 400))
     result = gw._run_smart_wrap_up_locked(cfg, auto, target_code='code', mode='silent', allow_focus_window=False)
     assert not result.ok and auto.events.count('click') == 1
+
+
+def test_auto_manual_fast_grace_and_14_second_boundary() -> None:
+    clock = _FakeClock()
+    cfg = gw.GenesysConfig(enabled=True, manual_points=True, grace_delay_seconds=1.0)
+    sm = gw.GenesysStateMachine(cfg, monotonic_fn=clock)
+    sm.step(_obs())
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(.15)
+    sm.step(_obs(has_disconnect=True))
+    # A call first observed to end at 13.9s still qualifies if the
+    # confirmation poll occurs after 14s; duration starts on first sighting.
+    clock.advance(13.75)
+    sm.step(_obs())
+    clock.advance(.2)
+    assert sm.step(_obs())[0] == gw.ACTION_NONE
+    assert sm.state == gw.STATE_GRACE_WAIT
+    assert 13.89 < sm.last_drop_elapsed_s < 13.91
+    clock.advance(.31)
+    assert sm.step(_obs())[0] == gw.ACTION_TRIGGER_DISCONNECTED
+    assert sm.recommended_poll_ms() <= 200 or sm.state == gw.STATE_WRAPPING_UP
+
+
+def test_auto_long_call_and_returning_disconnect_do_not_trigger() -> None:
+    clock = _FakeClock()
+    cfg = gw.GenesysConfig(enabled=True, manual_points=True)
+    sm = gw.GenesysStateMachine(cfg, monotonic_fn=clock)
+    sm.step(_obs())
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(.15)
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(2)
+    sm.step(_obs())
+    clock.advance(.2)
+    sm.step(_obs())
+    assert sm.state == gw.STATE_GRACE_WAIT
+    assert sm.step(_obs(has_disconnect=True))[1] == 'disconnect_returned'
+    clock.advance(13)
+    assert sm.step(_obs(has_disconnect=True))[0] == gw.ACTION_NONE
+    assert sm.state == gw.STATE_AGENT_OWNED
+    assert sm.step(_obs())[0] == gw.ACTION_NONE
+
+
+def test_auto_config_change_or_disable_cancels_old_generation() -> None:
+    cfg = gw.GenesysConfig(enabled=True, manual_points=True)
+    svc = gw.GenesysWatcherService(cfg, object())
+    generation = svc._config_generation
+    assert not svc._auto_cancelled(generation)
+    svc.update_config(gw.GenesysConfig(enabled=False, manual_points=True))
+    assert svc._auto_cancelled(generation)
+    svc.update_config(gw.GenesysConfig(enabled=True, manual_points=True))
+    assert svc._auto_cancelled(generation)
+
+
+def test_manual_auto_cancel_stops_before_suggestion(monkeypatch) -> None:
+    import screen_scanner as ss
+    class User32:
+        def GetForegroundWindow(self):
+            return 12
+    cancelled = [False]
+    class Automator:
+        def __init__(self): self.events = []
+        def click(self, button, double=False, x=0, y=0): self.events.append(('click', x, y))
+        def hotkey(self, keys): self.events.append(('hotkey', tuple(keys)))
+        def type_text(self, text):
+            self.events.append(('type', text))
+            cancelled[0] = True
+    monkeypatch.setattr(ss, '_win32_libs', lambda: (User32(), None, None))
+    monkeypatch.setattr(gw, '_find_genesys_window', lambda *a, **kw: (12, (0, 0, 1920, 1080), True, 'Genesys'))
+    monkeypatch.setattr(gw, '_query_window_ui_nodes_ex', lambda *a, **kw: ([], False))
+    monkeypatch.setattr(gw.time, 'sleep', lambda _: None)
+    cfg = gw.GenesysConfig(enabled=True, manual_points=True, search_box_pt=(1000, 300), suggestion_pt=(1000, 400))
+    auto = Automator()
+    result = gw._run_smart_wrap_up_locked(cfg, auto, target_code=cfg.disconnected_code, mode='disconnected',
+                                          allow_focus_window=False, is_cancelled=lambda: cancelled[0])
+    assert not result.ok
+    assert [e for e in auto.events if e[0] == 'click'] == [('click', 1000, 300)]
+
+
+def test_uia_poll_errors_are_unknown_not_disconnect(monkeypatch) -> None:
+    import screen_scanner as ss
+    class Worker:
+        def run(self, *args, **kwargs): raise RuntimeError('UIA unavailable')
+    monkeypatch.setattr(gw.sys, 'platform', 'win32')
+    monkeypatch.setattr(gw, '_get_poll_worker', lambda: Worker())
+    nodes, unknown = gw._query_window_ui_nodes_ex(12, mode='poll', use_poll_worker=True)
+    assert not nodes and unknown
+
+
+def test_watcher_triggers_disconnected_automatically_with_calibrated_points(monkeypatch) -> None:
+    import threading
+    clock = _FakeClock()
+    cfg = gw.GenesysConfig(enabled=True, manual_points=True, search_box_pt=(1000, 300),
+                           suggestion_pt=(1000, 400), done_btn_pt=(1000, 500), auto_click_done=True)
+    finished = threading.Event()
+    emitted = []
+    svc = gw.GenesysWatcherService(cfg, object(), on_wrap_result=lambda result: (emitted.append(result), finished.set()))
+    svc._sm = gw.GenesysStateMachine(cfg, monotonic_fn=clock)
+    samples = iter([_obs(), _obs(has_disconnect=True), _obs(has_disconnect=True),
+                    _obs(), _obs(), _obs(), _obs()])
+    count = [0]
+    def observe(_cfg, in_grace):
+        count[0] += 1
+        clock.advance(1.1 if count[0] == 4 else .21)
+        return next(samples, _obs())
+    svc._observe = observe
+    calls = []
+    def run(config, automator, *, code, mode, allow_focus_window, is_cancelled):
+        calls.append((config.search_box_pt, config.suggestion_pt, config.done_btn_pt, code, mode, allow_focus_window))
+        assert not is_cancelled()
+        return gw.WrapUpResult(ok=True, mode=mode, code=code, method='manual_points')
+    monkeypatch.setattr(gw, 'run_smart_wrap_up', run)
+    svc.start()
+    try:
+        assert finished.wait(4)
+    finally:
+        svc.stop()
+    assert calls == [((1000, 300), (1000, 400), (1000, 500), cfg.disconnected_code, 'disconnected', False)]
+    assert emitted[0].automatic
+
+
+def test_watcher_armed_does_not_trigger_when_off_or_not_focused() -> None:
+    clock = _FakeClock()
+    sm = gw.GenesysStateMachine(gw.GenesysConfig(enabled=True, manual_points=True), monotonic_fn=clock)
+    # Initial background observation is not treated as an idle screen.
+    sm.step(_obs(window_foreground=False))
+    assert sm.step(_obs(has_disconnect=True))[1] == 'enabled_mid_call'
+    sm.step(_obs(on_queue=True))
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(.2)
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(2)
+    for _ in range(4):
+        assert sm.step(_obs(window_foreground=False))[0] == gw.ACTION_NONE
+    sm.update_config(gw.GenesysConfig(enabled=False, manual_points=True))
+    assert sm.step(_obs())[0] == gw.ACTION_NONE
+
+
+def test_in_place_ui_config_toggle_updates_owned_watcher_snapshot() -> None:
+    cfg = gw.GenesysConfig(enabled=False, manual_points=True)
+    svc = gw.GenesysWatcherService(cfg, object())
+    assert svc.state_name == gw.STATE_DISABLED
+    cfg.enabled = True  # Same object the desktop settings page mutates.
+    svc.update_config(cfg)
+    assert svc.enabled and svc.state_name == gw.STATE_IDLE
+    assert svc._config_generation == 1
+    cfg.enabled = False
+    svc.update_config(cfg)
+    assert not svc.enabled and svc.state_name == gw.STATE_DISABLED
+    assert svc._config_generation == 2

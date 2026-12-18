@@ -93,11 +93,11 @@
     <string name="overlay_tab_macros_count">Macros (%1$d)</string>
     <string name="overlay_macros_empty">No overlay macros yet. Add or enable one from the desktop app.</string>
     <string name="overlay_macros_disconnected">Connect to your PC to load macros.</string>
-    <string name="overlay_auto_wrap_on">Auto Wrap: ON</string>
-    <string name="overlay_auto_wrap_off">Auto Wrap: OFF</string>
+    <string name="overlay_auto_wrap_on">Auto disconnected: ON</string>
+    <string name="overlay_auto_wrap_off">Auto disconnected: OFF</string>
     <string name="overlay_silent_call">Silent Call</string>
-    <string name="overlay_auto_wrap_enabled">Auto wrap-up enabled</string>
-    <string name="overlay_auto_wrap_disabled">Auto wrap-up stopped</string>
+    <string name="overlay_auto_wrap_enabled">Automatic disconnected calls enabled</string>
+    <string name="overlay_auto_wrap_disabled">Automatic disconnected calls stopped</string>
     <string name="overlay_silent_call_running">Applying Silent Call wrap-up…</string>
     <string name="overlay_silent_call_done">Silent Call wrap-up applied</string>
     <string name="touchpad_hint">Move • Tap=L • 2x=R • 2F=Scroll</string>
@@ -458,4 +458,7 @@
     <string name="overlay_disconnected_call">Disconnected</string>
     <string name="overlay_wrap_running">Applying wrap-up…</string>
     <string name="overlay_wrap_done">Wrap-up command sent; check Genesys</string>
+    <string name="overlay_auto_result_failed">Automatic wrap-up failed</string>
+    <string name="overlay_auto_result_dry_run">Automatic wrap-up dry-run only</string>
+    <string name="overlay_auto_result_sent">Automatic wrap-up sent; check Genesys</string>
 </resources>
