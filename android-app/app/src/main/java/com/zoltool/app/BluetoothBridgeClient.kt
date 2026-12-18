@@ -113,6 +113,7 @@ object BluetoothBridgeClient {
     }
     private val socketLock = Any()
     private val sessionGeneration = AtomicInteger(0)
+    private val pendingWriteCount = AtomicInteger(0)
 
     // Lock-free coalescing for high-frequency pointer/scroll events so Bluetooth RFCOMM jitter
     // never builds up a laggy backlog while preserving exact FIFO ordering with clicks/commands.
@@ -131,8 +132,8 @@ object BluetoothBridgeClient {
         val output = synchronized(socketLock) { activeOutput } ?: return@Runnable
         try {
             writeLineBlocking(output, "{\"type\":\"MOUSE_MOVE\",\"dx\":$dx,\"dy\":$dy}")
-        } catch (_: IOException) {
-            closeActiveSocket()
+        } catch (_: Exception) {
+            closeActiveSocket(expectedOutput = output)
         }
     }
 
@@ -144,8 +145,8 @@ object BluetoothBridgeClient {
         val output = synchronized(socketLock) { activeOutput } ?: return@Runnable
         try {
             writeLineBlocking(output, "{\"type\":\"SCROLL\",\"dx\":$dx,\"dy\":$dy}")
-        } catch (_: IOException) {
-            closeActiveSocket()
+        } catch (_: Exception) {
+            closeActiveSocket(expectedOutput = output)
         }
     }
 
@@ -342,14 +343,17 @@ object BluetoothBridgeClient {
         }
     }
 
-    private fun closeActiveSocket() {
-        pendingMoveDx.set(0)
-        pendingMoveDy.set(0)
-        pendingScrollDx.set(0)
-        pendingScrollDy.set(0)
-        moveDrainScheduled.set(false)
-        scrollDrainScheduled.set(false)
+    private fun closeActiveSocket(expectedOutput: OutputStream? = null) {
         val toClose = synchronized(socketLock) {
+            if (expectedOutput != null && activeOutput !== expectedOutput) {
+                return@synchronized null
+            }
+            pendingMoveDx.set(0)
+            pendingMoveDy.set(0)
+            pendingScrollDx.set(0)
+            pendingScrollDy.set(0)
+            moveDrainScheduled.set(false)
+            scrollDrainScheduled.set(false)
             val prev = activeSocket
             activeSocket = null
             activeOutput = null
@@ -357,7 +361,7 @@ object BluetoothBridgeClient {
         }
         try {
             toClose?.close()
-        } catch (_: IOException) {
+        } catch (_: Exception) {
             // Ignore close failure.
         }
     }
@@ -740,8 +744,10 @@ object BluetoothBridgeClient {
     private fun newRequestId(): String = UUID.randomUUID().toString().substring(0, 8)
 
     private fun writeLineBlocking(output: OutputStream, jsonLine: String) {
+        // Synchronize on the per-socket OutputStream instead of socketLock so a stalled RFCOMM
+        // write can never block closeActiveSocket(), disconnect(), or UI-thread enqueueWrite().
         val bytes = "$jsonLine\n".toByteArray(Charsets.UTF_8)
-        synchronized(socketLock) {
+        synchronized(output) {
             output.write(bytes)
             output.flush()
         }
@@ -749,12 +755,21 @@ object BluetoothBridgeClient {
 
     private fun enqueueWrite(payload: JSONObject): Boolean {
         val output = synchronized(socketLock) { activeOutput } ?: return false
+        if (pendingWriteCount.incrementAndGet() > 128) {
+            pendingWriteCount.decrementAndGet()
+            return false
+        }
         val encoded = payload.toString()
         writeExecutor.execute {
             try {
+                if (synchronized(socketLock) { activeOutput !== output }) {
+                    return@execute
+                }
                 writeLineBlocking(output, encoded)
-            } catch (_: IOException) {
-                closeActiveSocket()
+            } catch (_: Exception) {
+                closeActiveSocket(expectedOutput = output)
+            } finally {
+                pendingWriteCount.decrementAndGet()
             }
         }
         return true

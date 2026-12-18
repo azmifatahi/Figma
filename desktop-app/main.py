@@ -6,6 +6,7 @@ import argparse
 import copy
 import ctypes
 import datetime
+import faulthandler
 import math
 import os
 import socket
@@ -43,9 +44,44 @@ def _format_timestamp_ms(ms: int, fmt: str = "%Y-%m-%d %H:%M") -> str:
         return "-"
 
 
+_CRASH_LOG_FH: Any = None
+_CRASH_LOG_PATH: Optional[Path] = None
+_CRASH_HOOK_INSTALLED = False
+
+
+def _record_handled_exception(context: str, exc: BaseException) -> None:
+    """Append a caught UI exception traceback to crash.log without terminating the app."""
+    path = _CRASH_LOG_PATH
+    if path is None:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        body = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"=== [{stamp}] v{APP_VERSION} caught:{context} ===\n{body}\n")
+    except Exception:
+        pass
+
+
 def _install_crash_hook(data_dir: Path) -> None:
-    """Append uncaught GUI/thread tracebacks to %APPDATA%\\ZolTool\\crash.log on frozen builds."""
+    """Append uncaught Python & native faulthandler tracebacks to %APPDATA%\\ZolTool\\crash.log."""
+    global _CRASH_LOG_FH, _CRASH_LOG_PATH, _CRASH_HOOK_INSTALLED
+    if _CRASH_HOOK_INSTALLED:
+        return
+    _CRASH_HOOK_INSTALLED = True
     log_path = data_dir / "crash.log"
+    _CRASH_LOG_PATH = log_path
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        if log_path.exists() and log_path.stat().st_size > 256 * 1024:
+            log_path.write_text("", encoding="utf-8")
+        fh = open(log_path, "a", encoding="utf-8", buffering=1)
+        _CRASH_LOG_FH = fh
+        faulthandler.enable(file=fh, all_threads=True)
+    except Exception:
+        pass
+
     orig_sys_hook = sys.excepthook
     orig_thread_hook = getattr(threading, "excepthook", None)
 
@@ -56,8 +92,8 @@ def _install_crash_hook(data_dir: Path) -> None:
                 log_path.write_text("", encoding="utf-8")
             stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             text = "".join(traceback.format_exception(exc_type, exc_val, exc_tb))
-            with open(log_path, "a", encoding="utf-8") as fh:
-                fh.write(f"=== [{stamp}] v{APP_VERSION} {header} ===\n{text}\n")
+            with open(log_path, "a", encoding="utf-8") as out_fh:
+                out_fh.write(f"=== [{stamp}] v{APP_VERSION} {header} ===\n{text}\n")
         except Exception:
             pass
 
@@ -121,6 +157,7 @@ from macro_storage import (
     DesktopConfig,
     MacroStep,
     MacroStorage,
+    default_data_dir,
     generate_pin,
     is_valid_pin,
 )
@@ -711,10 +748,11 @@ def _release_single_instance_mutex() -> None:
         pass
 
 
-def run_gui() -> int:
-    if not _acquire_single_instance_mutex(wait_ms=3500):
+def run_gui(*, self_test: bool = False) -> int:
+    if not self_test and not _acquire_single_instance_mutex(wait_ms=3500):
         _focus_existing_window_win32()
         return 0
+    _install_crash_hook(default_data_dir())
     from PySide6.QtCore import QObject, QSize, QTimer, Qt, Signal  # type: ignore
     from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QIcon, QPixmap  # type: ignore
     from PySide6.QtWidgets import (  # type: ignore
@@ -752,8 +790,8 @@ def run_gui() -> int:
     class _NoWheelDoubleSpinBox(QDoubleSpinBox):
         """Double spinbox that ignores mouse-wheel events so scrolling panels never alters values."""
 
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            super().__init__(*args, **kwargs)
+        def __init__(self, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
             self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         def wheelEvent(self, event: Any) -> None:
@@ -762,8 +800,8 @@ def run_gui() -> int:
     class _NoWheelSpinBox(QSpinBox):
         """Integer spinbox that ignores mouse-wheel events so scrolling panels never alters values."""
 
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            super().__init__(*args, **kwargs)
+        def __init__(self, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
             self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         def wheelEvent(self, event: Any) -> None:
@@ -772,8 +810,8 @@ def run_gui() -> int:
     class _NoWheelComboBox(QComboBox):
         """Combo box that ignores mouse-wheel events so scrolling panels never alters selection."""
 
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            super().__init__(*args, **kwargs)
+        def __init__(self, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
             self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         def wheelEvent(self, event: Any) -> None:
@@ -1273,8 +1311,12 @@ def run_gui() -> int:
             self._mode = macro.mode if macro is not None else "macro"
             self._rows: List[StepRowWidget] = []
             self.result_macro: Optional[CustomMacro] = None
+            self._closed = False
+            self._picking_active = False
 
             self.setWindowTitle(tr("editor_title_edit" if macro is not None else "editor_title_new", lang))
+            self.setWindowModality(Qt.WindowModality.NonModal)
+            self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
             self.resize(640, 680)
             self.setMinimumWidth(540)
 
@@ -1380,6 +1422,10 @@ def run_gui() -> int:
             footer.addWidget(btn_save)
             root.addLayout(footer)
 
+            for child_btn in self.findChildren(QPushButton):
+                child_btn.setAutoDefault(False)
+                child_btn.setDefault(False)
+
             initial_steps = copy.deepcopy(macro.steps) if (macro and macro.steps) else [MacroStep()]
             for step in initial_steps:
                 self._append_step(step)
@@ -1419,6 +1465,9 @@ def run_gui() -> int:
             row.duplicate_req.connect(self._duplicate_row)
             row.delete_req.connect(self._delete_row)
             row.pick_single_req.connect(self._pick_for_row)
+            for child_btn in row.findChildren(QPushButton):
+                child_btn.setAutoDefault(False)
+                child_btn.setDefault(False)
             self._steps_layout.insertWidget(len(self._rows), row)
             self._rows.append(row)
             self._reindex_rows()
@@ -1465,6 +1514,9 @@ def run_gui() -> int:
             new_row.duplicate_req.connect(self._duplicate_row)
             new_row.delete_req.connect(self._delete_row)
             new_row.pick_single_req.connect(self._pick_for_row)
+            for child_btn in new_row.findChildren(QPushButton):
+                child_btn.setAutoDefault(False)
+                child_btn.setDefault(False)
             self._rows.insert(idx + 1, new_row)
             self._steps_layout.insertWidget(idx + 1, new_row)
             self._reindex_rows()
@@ -1477,17 +1529,49 @@ def run_gui() -> int:
             row.deleteLater()
             self._reindex_rows()
 
-        def _pick_for_row(self, row: StepRowWidget) -> None:
-            self.hide()
+        def closeEvent(self, event: QCloseEvent) -> None:
+            self._closed = True
+            super().closeEvent(event)
 
-            def _done(x: int, y: int) -> None:
-                if x is not None and y is not None and row in self._rows:
-                    row.set_coordinates(x, y)
-                self.show()
+        def reject(self) -> None:
+            self._closed = True
+            super().reject()
+
+        def accept(self) -> None:
+            self._closed = True
+            super().accept()
+
+        def _restore_after_capture(self) -> None:
+            self._picking_active = False
+            if self._closed:
+                return
+            try:
+                self.showNormal()
                 self.raise_()
                 self.activateWindow()
+            except RuntimeError:
+                pass
 
-            self._on_pick_single(_done)
+        def _pick_for_row(self, row: StepRowWidget) -> None:
+            if self._closed or self._picking_active:
+                return
+            self._picking_active = True
+            self.hide()
+
+            def _done(x: Optional[int], y: Optional[int]) -> None:
+                if not self._closed and x is not None and y is not None:
+                    try:
+                        if row in self._rows:
+                            row.set_coordinates(int(x), int(y))
+                    except RuntimeError:
+                        pass
+                self._restore_after_capture()
+
+            try:
+                self._on_pick_single(_done)
+            except Exception as exc:
+                _record_handled_exception("editor_pick_single", exc)
+                self._restore_after_capture()
 
         def _append_captured_steps(self, captured: List[MacroStep]) -> None:
             if not captured:
@@ -1508,26 +1592,44 @@ def run_gui() -> int:
                 self._append_step(st)
 
         def _pick_multi_points(self) -> None:
+            if self._closed or self._picking_active:
+                return
+            self._picking_active = True
             self.hide()
 
             def _done(picked: List[MacroStep]) -> None:
-                self._append_captured_steps(picked)
-                self.show()
-                self.raise_()
-                self.activateWindow()
+                if not self._closed:
+                    try:
+                        self._append_captured_steps(picked)
+                    except RuntimeError:
+                        pass
+                self._restore_after_capture()
 
-            self._on_pick_multi(_done)
+            try:
+                self._on_pick_multi(_done)
+            except Exception as exc:
+                _record_handled_exception("editor_pick_multi", exc)
+                self._restore_after_capture()
 
         def _record_live_steps(self) -> None:
+            if self._closed or self._picking_active:
+                return
+            self._picking_active = True
             self.hide()
 
             def _done(recorded: List[MacroStep]) -> None:
-                self._append_captured_steps(recorded)
-                self.show()
-                self.raise_()
-                self.activateWindow()
+                if not self._closed:
+                    try:
+                        self._append_captured_steps(recorded)
+                    except RuntimeError:
+                        pass
+                self._restore_after_capture()
 
-            self._on_record_live(_done)
+            try:
+                self._on_record_live(_done)
+            except Exception as exc:
+                _record_handled_exception("editor_record_live", exc)
+                self._restore_after_capture()
 
         def _build_draft(self, require_name: bool) -> Optional[CustomMacro]:
             name = self.edit_name.text().strip()
@@ -1908,6 +2010,13 @@ def run_gui() -> int:
             self._remote_rec_req: Optional[tuple[Optional[str], str]] = None
             self._local_rec_callback: Optional[Callable[[List[MacroStep]], None]] = None
             self._progress_dialog: Optional[UpdateProgressDialog] = None
+            self._editor_dialog: Optional[MacroEditorDialog] = None
+            self._tray_menu: Optional[QMenu] = None
+            self._copy_lock = threading.Lock()
+            self._copy_in_flight = False
+            self._last_pin_style_key: Optional[tuple] = None
+            self._last_genesys_toggle_key: Optional[bool] = None
+            self._last_genesys_badge_key: Optional[str] = None
             self._is_checking_updates = False
             self._is_downloading_update = False
             self._backup_in_progress = threading.Event()
@@ -2754,7 +2863,8 @@ def run_gui() -> int:
             if not QSystemTrayIcon.isSystemTrayAvailable():
                 return
             tray = QSystemTrayIcon(self._app_icon, self)
-            menu = QMenu()
+            menu = QMenu(self)
+            self._tray_menu = menu
             self.act_tray_show = QAction(self)
             self.act_tray_show.triggered.connect(self._show_from_tray)
             self.act_tray_pick = QAction(self)
@@ -2812,6 +2922,13 @@ def run_gui() -> int:
                     pass
             self._automator.stop_macro()
             self._cleanup_recorders()
+            ed = getattr(self, "_editor_dialog", None)
+            if ed is not None:
+                self._editor_dialog = None
+                try:
+                    ed.close()
+                except Exception:
+                    pass
             self._hud_ctrl.hide()
             try:
                 self._selection_highlight.close()
@@ -3004,30 +3121,40 @@ def run_gui() -> int:
             self.pb_pin_ttl.setRange(0, max(1, total))
             if connected:
                 self.lbl_pin_ttl.setText(tr("pin_refresh_paused_connected", self._lang))
-                self.lbl_pin_ttl.setStyleSheet("font-size: 10.5px; font-weight: 700; color: #10B981;")
                 self.pb_pin_ttl.setValue(total)
-                self.pb_pin_ttl.setStyleSheet(
-                    "QProgressBar { background: rgba(16,185,129,0.18); border: none; border-radius: 1.5px; }"
-                    "QProgressBar::chunk { background: #10B981; border-radius: 1.5px; }"
-                )
+                style_key: tuple = ("connected",)
+                if self._last_pin_style_key != style_key:
+                    self._last_pin_style_key = style_key
+                    self.lbl_pin_ttl.setStyleSheet("font-size: 10.5px; font-weight: 700; color: #10B981;")
+                    self.pb_pin_ttl.setStyleSheet(
+                        "QProgressBar { background: rgba(16,185,129,0.18); border: none; border-radius: 1.5px; }"
+                        "QProgressBar::chunk { background: #10B981; border-radius: 1.5px; }"
+                    )
             elif not enabled:
                 self.lbl_pin_ttl.setText(tr("pin_refresh_paused_manual", self._lang))
-                self.lbl_pin_ttl.setStyleSheet("font-size: 10.5px; font-weight: 600; color: #94A3B8;")
                 self.pb_pin_ttl.setValue(0)
-                self.pb_pin_ttl.setStyleSheet(
-                    "QProgressBar { background: rgba(148,163,184,0.18); border: none; border-radius: 1.5px; }"
-                    "QProgressBar::chunk { background: #64748B; border-radius: 1.5px; }"
-                )
+                style_key = ("manual",)
+                if self._last_pin_style_key != style_key:
+                    self._last_pin_style_key = style_key
+                    self.lbl_pin_ttl.setStyleSheet("font-size: 10.5px; font-weight: 600; color: #94A3B8;")
+                    self.pb_pin_ttl.setStyleSheet(
+                        "QProgressBar { background: rgba(148,163,184,0.18); border: none; border-radius: 1.5px; }"
+                        "QProgressBar::chunk { background: #64748B; border-radius: 1.5px; }"
+                    )
             else:
                 self.lbl_pin_ttl.setText(tr("pin_refresh_in", self._lang, sec=rem))
-                accent = "#F59E0B" if rem <= 10 else "#6366F1"
-                text_col = "#F59E0B" if rem <= 10 else "#818CF8"
-                self.lbl_pin_ttl.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {text_col};")
+                warn = rem <= 10
                 self.pb_pin_ttl.setValue(rem)
-                self.pb_pin_ttl.setStyleSheet(
-                    "QProgressBar { background: rgba(129,140,248,0.18); border: none; border-radius: 1.5px; }"
-                    f"QProgressBar::chunk {{ background: {accent}; border-radius: 1.5px; }}"
-                )
+                style_key = ("active", warn)
+                if self._last_pin_style_key != style_key:
+                    self._last_pin_style_key = style_key
+                    accent = "#F59E0B" if warn else "#6366F1"
+                    text_col = "#F59E0B" if warn else "#818CF8"
+                    self.lbl_pin_ttl.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {text_col};")
+                    self.pb_pin_ttl.setStyleSheet(
+                        "QProgressBar { background: rgba(129,140,248,0.18); border: none; border-radius: 1.5px; }"
+                        f"QProgressBar::chunk {{ background: {accent}; border-radius: 1.5px; }}"
+                    )
             if self._qr_dialog is not None and self._qr_dialog.isVisible():
                 self._qr_dialog.set_rotation_status(rem, total, enabled, connected)
 
@@ -3317,52 +3444,79 @@ def run_gui() -> int:
 
             if mtype in ("COPY_SELECTION", "COPY_PHONE"):
                 auto_detect = bool(msg.get("autoDetect", True))
-                result = self._automator.copy_selection(auto_detect=auto_detect)
-                if result["ok"]:
-                    bbox = result.get("bbox")
-                    if self._config.show_scan_highlight and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
-                        self._bridge.highlight_bbox.emit(int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
-                    source = str(result.get("source") or "selection")
-                    candidates = result.get("candidates")
-                    payload: Dict[str, Any] = {
-                        "type": "COPY_SUCCESS",
-                        "requestId": req_id,
-                        "text": result["text"],
-                        "phone": result["phone"] or result["text"],
-                        "raw": result["raw"],
-                        "normalized": result["normalized"],
-                        "source": source,
-                    }
-                    if isinstance(candidates, list) and candidates:
-                        payload["candidates"] = candidates
-                    session.send_json(payload)
-                    log_key = "log_copied_screen" if source == "screen" else "log_copied"
-                    self._bridge.log_line.emit(tr(log_key, self._lang, text=result["text"]))
-                else:
-                    err_code = str(result.get("error_code") or "")
-                    if err_code == "NO_PHONE_ON_SCREEN":
-                        cc = self._config.country_code or "249"
-                        report = get_last_scan_report()
-                        self._bridge.log_line.emit(tr("log_copied_diag", self._lang, summary=report.summary()))
-                        if not report.ocr_languages and report.uia_nodes == 0:
-                            err_code = "NO_OCR_LANGUAGE"
-                            err_text = tr("log_copied_no_ocr", self._lang, cc=cc)
+                with self._copy_lock:
+                    if self._copy_in_flight:
+                        return
+                    self._copy_in_flight = True
+
+                def _run_copy_worker() -> None:
+                    try:
+                        result = self._automator.copy_selection(auto_detect=auto_detect)
+                        if result["ok"]:
+                            bbox = result.get("bbox")
+                            if self._config.show_scan_highlight and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                                self._bridge.highlight_bbox.emit(int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
+                            source = str(result.get("source") or "selection")
+                            candidates = result.get("candidates")
+                            payload: Dict[str, Any] = {
+                                "type": "COPY_SUCCESS",
+                                "requestId": req_id,
+                                "text": result["text"],
+                                "phone": result["phone"] or result["text"],
+                                "raw": result["raw"],
+                                "normalized": result["normalized"],
+                                "source": source,
+                            }
+                            if isinstance(candidates, list) and candidates:
+                                payload["candidates"] = candidates
+                            if not getattr(session, "_closed", False):
+                                session.send_json(payload)
+                            log_key = "log_copied_screen" if source == "screen" else "log_copied"
+                            self._bridge.log_line.emit(tr(log_key, self._lang, text=result["text"]))
                         else:
-                            err_text = tr("log_copied_no_phone", self._lang, cc=cc)
-                    else:
-                        err_text = tr("log_copied_empty", self._lang)
-                    fail_payload: Dict[str, Any] = {
-                        "type": "COMMAND_RESULT",
-                        "command": "COPY_SELECTION",
-                        "requestId": req_id,
-                        "ok": False,
-                        "unchanged": bool(result.get("unchanged", False)),
-                        "error": err_text,
-                    }
-                    if err_code:
-                        fail_payload["code"] = err_code
-                    session.send_json(fail_payload)
-                    self._bridge.log_line.emit(err_text)
+                            err_code = str(result.get("error_code") or "")
+                            if err_code == "NO_PHONE_ON_SCREEN":
+                                cc = self._config.country_code or "249"
+                                report = get_last_scan_report()
+                                self._bridge.log_line.emit(tr("log_copied_diag", self._lang, summary=report.summary()))
+                                if not report.ocr_languages and report.uia_nodes == 0:
+                                    err_code = "NO_OCR_LANGUAGE"
+                                    err_text = tr("log_copied_no_ocr", self._lang, cc=cc)
+                                else:
+                                    err_text = tr("log_copied_no_phone", self._lang, cc=cc)
+                            else:
+                                err_text = tr("log_copied_empty", self._lang)
+                            fail_payload: Dict[str, Any] = {
+                                "type": "COMMAND_RESULT",
+                                "command": "COPY_SELECTION",
+                                "requestId": req_id,
+                                "ok": False,
+                                "unchanged": bool(result.get("unchanged", False)),
+                                "error": err_text,
+                            }
+                            if err_code:
+                                fail_payload["code"] = err_code
+                            if not getattr(session, "_closed", False):
+                                session.send_json(fail_payload)
+                            self._bridge.log_line.emit(err_text)
+                    except Exception as exc:
+                        _record_handled_exception("copy_selection_worker", exc)
+                        try:
+                            if not getattr(session, "_closed", False):
+                                session.send_json({
+                                    "type": "COMMAND_RESULT",
+                                    "command": "COPY_SELECTION",
+                                    "requestId": req_id,
+                                    "ok": False,
+                                    "error": tr("log_copied_empty", self._lang),
+                                })
+                        except Exception:
+                            pass
+                    finally:
+                        with self._copy_lock:
+                            self._copy_in_flight = False
+
+                threading.Thread(target=_run_copy_worker, name="zoltool-copy-worker", daemon=True).start()
                 return
 
             if mtype == "SELECT_COPIED_PHONE":
@@ -3608,20 +3762,21 @@ def run_gui() -> int:
             elapsed = int(round(float(data.get("elapsed", 0))))
             max_drop = int(round(float(data.get("maxDrop", cfg.max_drop_seconds))))
 
-            if enabled:
-                self.btn_genesys_toggle.setText(tr("genesys_toggle_on", lang))
-                self.btn_genesys_toggle.setStyleSheet(
-                    "QPushButton { background-color: #059669; color: #FFFFFF; border: 1px solid #10B981; "
-                    "border-radius: 8px; font-weight: 700; font-size: 11.5px; padding: 0 8px; }"
-                    "QPushButton:hover { background-color: #10B981; }"
-                )
-            else:
-                self.btn_genesys_toggle.setText(tr("genesys_toggle_off", lang))
-                self.btn_genesys_toggle.setStyleSheet(
-                    "QPushButton { background-color: #DC2626; color: #FFFFFF; border: 1px solid #EF4444; "
-                    "border-radius: 8px; font-weight: 700; font-size: 11.5px; padding: 0 8px; }"
-                    "QPushButton:hover { background-color: #EF4444; }"
-                )
+            self.btn_genesys_toggle.setText(tr("genesys_toggle_on" if enabled else "genesys_toggle_off", lang))
+            if self._last_genesys_toggle_key != enabled:
+                self._last_genesys_toggle_key = enabled
+                if enabled:
+                    self.btn_genesys_toggle.setStyleSheet(
+                        "QPushButton { background-color: #059669; color: #FFFFFF; border: 1px solid #10B981; "
+                        "border-radius: 8px; font-weight: 700; font-size: 11.5px; padding: 0 8px; }"
+                        "QPushButton:hover { background-color: #10B981; }"
+                    )
+                else:
+                    self.btn_genesys_toggle.setStyleSheet(
+                        "QPushButton { background-color: #DC2626; color: #FFFFFF; border: 1px solid #EF4444; "
+                        "border-radius: 8px; font-weight: 700; font-size: 11.5px; padding: 0 8px; }"
+                        "QPushButton:hover { background-color: #EF4444; }"
+                    )
 
             key = f"genesys_state_{state}"
             try:
@@ -3630,21 +3785,22 @@ def run_gui() -> int:
                 badge_text = state
             self.lbl_genesys_state.setText(badge_text)
             if state in (STATE_ARMED, STATE_GRACE_WAIT, STATE_WRAPPING_UP):
-                self.lbl_genesys_state.setStyleSheet(
-                    "background: rgba(245,158,11,0.20); color: #F59E0B; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;"
-                )
+                badge_key = "amber"
             elif state == STATE_AGENT_OWNED:
-                self.lbl_genesys_state.setStyleSheet(
-                    "background: rgba(56,189,248,0.20); color: #38BDF8; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;"
-                )
+                badge_key = "blue"
             elif enabled:
-                self.lbl_genesys_state.setStyleSheet(
-                    "background: rgba(16,185,129,0.20); color: #10B981; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;"
-                )
+                badge_key = "green"
             else:
-                self.lbl_genesys_state.setStyleSheet(
-                    "background: rgba(239,68,68,0.18); color: #EF4444; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;"
-                )
+                badge_key = "red"
+            if self._last_genesys_badge_key != badge_key:
+                self._last_genesys_badge_key = badge_key
+                badge_styles = {
+                    "amber": "background: rgba(245,158,11,0.20); color: #F59E0B; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;",
+                    "blue": "background: rgba(56,189,248,0.20); color: #38BDF8; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;",
+                    "green": "background: rgba(16,185,129,0.20); color: #10B981; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;",
+                    "red": "background: rgba(239,68,68,0.18); color: #EF4444; border-radius: 8px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;",
+                }
+                self.lbl_genesys_state.setStyleSheet(badge_styles[badge_key])
 
             self.lbl_genesys_cal_status.setText(tr("genesys_cal_status", lang, count=cfg.calibrated_count()))
 
@@ -3837,30 +3993,72 @@ def run_gui() -> int:
                 self.macros_layout.insertWidget(idx, card)
 
         def _open_editor(self, macro: Optional[CustomMacro], prefilled: Optional[CustomMacro] = None) -> None:
-            initial = prefilled if prefilled is not None else macro
-            dlg = MacroEditorDialog(
-                lang=self._lang,
-                macro=initial,
-                on_pick_single=self._run_single_picker_callback,
-                on_pick_multi=self._run_multi_picker_callback,
-                on_record_live=self._run_live_record_callback,
-                on_test_run=self._run_macro,
-                parent=self,
-            )
-            if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_macro is not None:
-                self._macros = self._storage.upsert_macro(dlg.result_macro)
-                self._render_macros()
-                self._push_macros_to_phone(mode="replace")
+            existing = self._editor_dialog
+            if existing is not None:
+                try:
+                    if not getattr(existing, "_closed", True):
+                        existing.showNormal()
+                        existing.raise_()
+                        existing.activateWindow()
+                        return
+                except RuntimeError:
+                    self._editor_dialog = None
+
+            initial = copy.deepcopy(prefilled if prefilled is not None else macro)
+            try:
+                dlg = MacroEditorDialog(
+                    lang=self._lang,
+                    macro=initial,
+                    on_pick_single=self._run_single_picker_callback,
+                    on_pick_multi=self._run_multi_picker_callback,
+                    on_record_live=self._run_live_record_callback,
+                    on_test_run=self._run_macro,
+                    parent=self,
+                )
+            except Exception as exc:
+                _record_handled_exception("open_editor", exc)
+                QMessageBox.warning(self, tr("app_title", self._lang), f"{type(exc).__name__}: {exc}")
+                return
+
+            self._editor_dialog = dlg
+
+            def _on_finished(result_code: int) -> None:
+                if self._editor_dialog is dlg:
+                    self._editor_dialog = None
+                try:
+                    if result_code == int(QDialog.DialogCode.Accepted) and dlg.result_macro is not None:
+                        self._macros = self._storage.upsert_macro(dlg.result_macro)
+                        self._render_macros()
+                        self._push_macros_to_phone(mode="replace")
+                except Exception as exc:
+                    _record_handled_exception("save_macro", exc)
+                    QMessageBox.warning(self, tr("app_title", self._lang), f"{type(exc).__name__}: {exc}")
+                finally:
+                    try:
+                        dlg.deleteLater()
+                    except RuntimeError:
+                        pass
+
+            dlg.finished.connect(_on_finished)
+            dlg.show()
+            dlg.raise_()
+            dlg.activateWindow()
 
         def _move_macro(self, src: int, dst: int) -> None:
-            self._macros = self._storage.move_macro(src, dst)
-            self._render_macros()
-            self._push_macros_to_phone(mode="replace")
+            try:
+                self._macros = self._storage.move_macro(src, dst)
+                self._render_macros()
+                self._push_macros_to_phone(mode="replace")
+            except Exception as exc:
+                _record_handled_exception("move_macro", exc)
 
         def _duplicate_macro(self, macro_id: str) -> None:
-            self._macros = self._storage.duplicate_macro(macro_id)
-            self._render_macros()
-            self._push_macros_to_phone(mode="replace")
+            try:
+                self._macros = self._storage.duplicate_macro(macro_id)
+                self._render_macros()
+                self._push_macros_to_phone(mode="replace")
+            except Exception as exc:
+                _record_handled_exception("duplicate_macro", exc)
 
         def _delete_macro(self, macro: CustomMacro) -> None:
             reply = QMessageBox.question(
@@ -3869,9 +4067,12 @@ def run_gui() -> int:
                 tr("delete_confirm_msg", self._lang, name=macro.name),
             )
             if reply == QMessageBox.StandardButton.Yes:
-                self._macros = self._storage.delete_macro(macro.id)
-                self._render_macros()
-                self._push_macros_to_phone(mode="replace")
+                try:
+                    self._macros = self._storage.delete_macro(macro.id)
+                    self._render_macros()
+                    self._push_macros_to_phone(mode="replace")
+                except Exception as exc:
+                    _record_handled_exception("delete_macro", exc)
 
         # --- Macro Execution & HUD ---
         def _run_macro(self, macro: CustomMacro) -> None:
@@ -3924,68 +4125,101 @@ def run_gui() -> int:
         # --- Visual Picker & Live Recorder ---
         def _cleanup_recorders(self) -> None:
             if self._picker_overlay is not None:
-                self._picker_overlay.hide()
+                ov = self._picker_overlay
                 self._picker_overlay = None
+                try:
+                    ov.hide()
+                    ov.deleteLater()
+                except RuntimeError:
+                    pass
             if self._rec_runner is not None:
-                self._rec_runner.stop()
+                try:
+                    self._rec_runner.stop()
+                except Exception:
+                    pass
                 self._rec_runner = None
             if self._rec_toolbar is not None:
-                self._rec_toolbar.stop_timer()
+                tb = self._rec_toolbar
                 self._rec_toolbar = None
+                try:
+                    tb.stop_timer()
+                    tb.deleteLater()
+                except RuntimeError:
+                    pass
             self._remote_pick_req = None
             self._remote_rec_req = None
             self._local_rec_callback = None
 
         def _run_single_picker_callback(self, callback: Callable[[Optional[int], Optional[int]], None]) -> None:
             self._cleanup_recorders()
-            was_visible = self.isVisible()
+            was_visible = self.isVisible() and not self.isMinimized()
             if was_visible:
-                self.hide()
-            overlay = ManualPointPickerOverlay(self._automator.get_cursor_pos, lang=self._lang, single_point=True)
-
-            def _ok(steps: List[MacroStep]) -> None:
-                self._picker_overlay = None
+                self.showMinimized()
+            try:
+                overlay = ManualPointPickerOverlay(self._automator.get_cursor_pos, lang=self._lang, single_point=True)
+            except Exception as exc:
+                _record_handled_exception("picker_single_create", exc)
                 if was_visible:
-                    self.show()
+                    self._show_from_tray()
+                callback(None, None)
+                return
+
+            def _finish(steps: Optional[List[MacroStep]]) -> None:
+                if self._picker_overlay is overlay:
+                    self._picker_overlay = None
+                try:
+                    overlay.deleteLater()
+                except RuntimeError:
+                    pass
+                if was_visible:
+                    self._show_from_tray()
                 if steps:
                     callback(steps[0].x, steps[0].y)
                 else:
                     callback(None, None)
 
-            def _cancel() -> None:
-                self._picker_overlay = None
-                if was_visible:
-                    self.show()
-                callback(None, None)
-
-            overlay.completed.connect(_ok)
-            overlay.cancelled.connect(_cancel)
+            overlay.completed.connect(lambda steps: _finish(steps))
+            overlay.cancelled.connect(lambda: _finish(None))
             self._picker_overlay = overlay
-            overlay.start()
+            try:
+                overlay.start()
+            except Exception as exc:
+                _record_handled_exception("picker_single_start", exc)
+                _finish(None)
 
         def _run_multi_picker_callback(self, callback: Callable[[List[MacroStep]], None]) -> None:
             self._cleanup_recorders()
-            was_visible = self.isVisible()
+            was_visible = self.isVisible() and not self.isMinimized()
             if was_visible:
-                self.hide()
-            overlay = ManualPointPickerOverlay(self._automator.get_cursor_pos, lang=self._lang, single_point=False)
+                self.showMinimized()
+            try:
+                overlay = ManualPointPickerOverlay(self._automator.get_cursor_pos, lang=self._lang, single_point=False)
+            except Exception as exc:
+                _record_handled_exception("picker_multi_create", exc)
+                if was_visible:
+                    self._show_from_tray()
+                callback([])
+                return
 
-            def _ok(steps: List[MacroStep]) -> None:
-                self._picker_overlay = None
+            def _finish(steps: List[MacroStep]) -> None:
+                if self._picker_overlay is overlay:
+                    self._picker_overlay = None
+                try:
+                    overlay.deleteLater()
+                except RuntimeError:
+                    pass
                 if was_visible:
                     self._show_from_tray()
                 callback(steps)
 
-            def _cancel() -> None:
-                self._picker_overlay = None
-                if was_visible:
-                    self._show_from_tray()
-                callback([])
-
-            overlay.completed.connect(_ok)
-            overlay.cancelled.connect(_cancel)
+            overlay.completed.connect(lambda steps: _finish(steps))
+            overlay.cancelled.connect(lambda: _finish([]))
             self._picker_overlay = overlay
-            overlay.start()
+            try:
+                overlay.start()
+            except Exception as exc:
+                _record_handled_exception("picker_multi_start", exc)
+                _finish([])
 
         def _start_local_point_picker(self) -> None:
             def _on_done(steps: List[MacroStep]) -> None:
@@ -4180,6 +4414,10 @@ def run_gui() -> int:
             steps = runner.stop()
             if toolbar is not None:
                 toolbar.stop_timer()
+                try:
+                    toolbar.deleteLater()
+                except RuntimeError:
+                    pass
 
             if remote_req is not None:
                 if cancelled:
@@ -4771,11 +5009,45 @@ def run_gui() -> int:
 
     try:
         window = MainWindow(app)
-        _install_crash_hook(window._storage.data_dir)
         window.show()
+        if self_test:
+            sample_steps = [
+                MacroStep(type=t, x=120, y=240, text="hello", keys=["ctrl", "c"], delay_ms=500, scroll_dy=3)
+                for t in ("CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "DRAG", "WAIT", "COPY_SELECTION", "PASTE_TEXT", "TYPE_TEXT", "HOTKEY", "SCROLL")
+            ]
+            sample = CustomMacro(id="ci-smoke-1", name="CI Smoke Macro", mode="macro", steps=sample_steps)
+            window._macros = window._storage.upsert_macro(sample)
+            window._render_macros()
+            app.processEvents()
+            for lang_code in ("en", "ar"):
+                window._lang = lang_code
+                window._retranslate()
+                window._open_editor(window._macros[0])
+                app.processEvents()
+                dlg = window._editor_dialog
+                assert dlg is not None, f"Editor failed to open for {lang_code}"
+                window._open_editor(window._macros[0])
+                assert window._editor_dialog is dlg, "Duplicate editor dialog opened"
+                assert len(dlg._rows) == len(sample_steps)
+                dlg._duplicate_row(dlg._rows[0])
+                dlg._delete_row(dlg._rows[-1])
+                # Verify hide/restore during simulated point picking keeps dialog intact.
+                dlg._picking_active = True
+                dlg.hide()
+                dlg._restore_after_capture()
+                assert not dlg._closed, "Editor closed unexpectedly after hide/restore"
+                dlg.edit_name.setText(f"CI Smoke Edited {lang_code}")
+                dlg._save_macro()
+                app.processEvents()
+                assert window._editor_dialog is None, "Editor failed to close cleanly after save"
+                assert window._macros[0].name == f"CI Smoke Edited {lang_code}"
+            window._quit_app(fast_for_update=True)
+            app.processEvents()
+            return 0
         return app.exec()
     finally:
-        _release_single_instance_mutex()
+        if not self_test:
+            _release_single_instance_mutex()
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -4784,7 +5056,28 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--version-out", type=str, default="", help="Write version string to a file and exit")
     parser.add_argument("--check-imports", action="store_true", help="Verify bundled runtime imports and exit")
     parser.add_argument("--self-test-scanner", action="store_true", help="Verify live UIA/WinRT OCR scanner and exit")
+    parser.add_argument("--self-test-gui", action="store_true", help="Verify MainWindow & MacroEditorDialog offscreen and exit")
     args, _unknown = parser.parse_known_args(argv)
+
+    if args.self_test_gui:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        try:
+            rc = run_gui(self_test=True)
+            msg = f"GUI OK (rc={rc})\n"
+            if args.version_out:
+                Path(args.version_out).write_text(msg, encoding="utf-8")
+            if sys.stdout is not None:
+                sys.stdout.write(msg)
+                sys.stdout.flush()
+            os._exit(rc)
+        except Exception as exc:
+            err_msg = f"GUI ERROR: {type(exc).__name__}: {exc}\n{traceback.format_exc()}"
+            if args.version_out:
+                Path(args.version_out).write_text(err_msg, encoding="utf-8")
+            if sys.stderr is not None:
+                sys.stderr.write(err_msg)
+                sys.stderr.flush()
+            os._exit(1)
 
     if args.self_test_scanner:
         try:

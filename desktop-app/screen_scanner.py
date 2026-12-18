@@ -100,9 +100,10 @@ _UIA_EXECUTOR: Optional[ThreadPoolExecutor] = None
 _WORKER_TLS = threading.local()
 _REPORT_LOCK = threading.Lock()
 
-_OCR_COLD_TIMEOUT_S = 8.0
-_OCR_OP_TIMEOUT_S = 4.5
-_UIA_TIMEOUT_S = 1.8
+_OCR_COLD_TIMEOUT_S = 6.0
+_OCR_OP_TIMEOUT_S = 3.2
+_UIA_TIMEOUT_S = 1.6
+_SCAN_TOTAL_BUDGET_S = 6.0
 _OCR_EMPTY_RETRY_S = 15.0
 
 # Win32 constants
@@ -699,20 +700,123 @@ def rank_and_dedupe_candidates(
 # ---------------------------------------------------------------------------
 
 
+class _SingleSlotWorker:
+    """Single-threaded executor guard that never lets timed-out COM/WinRT calls pile up.
+
+    If a previous call is still running when a new one arrives:
+    - With ``skip_if_busy=True``, raises ``TimeoutError("worker_busy")`` immediately.
+    - When a running call times out and ``recycle_on_timeout=True``, the stuck executor is
+      detached (up to ``max_recycles`` times) and replaced so subsequent calls recover
+      instead of waiting behind a wedged browser UIA/OCR IPC call forever.
+    """
+
+    def __init__(self, prefix: str, *, max_recycles: int = 8) -> None:
+        self._prefix = prefix
+        self._max_recycles = max(0, int(max_recycles))
+        self._lock = threading.Lock()
+        self._executor: Optional[ThreadPoolExecutor] = None
+        self._active_future: Any = None
+        self._recycles = 0
+
+    def executor(self) -> ThreadPoolExecutor:
+        with self._lock:
+            if self._executor is None:
+                self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=self._prefix)
+            return self._executor
+
+    def is_busy(self) -> bool:
+        with self._lock:
+            fut = self._active_future
+            return bool(fut is not None and not fut.done())
+
+    def _recycle_locked(self) -> None:
+        old = self._executor
+        if old is None or self._recycles >= self._max_recycles:
+            return
+        self._recycles += 1
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"{self._prefix}-r{self._recycles}")
+        self._active_future = None
+        try:
+            old.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
+
+    def run(
+        self,
+        fn: Callable[..., Any],
+        *args: Any,
+        timeout_s: float,
+        skip_if_busy: bool = False,
+        recycle_on_timeout: bool = True,
+        **kwargs: Any,
+    ) -> Any:
+        wait_s = max(0.05, float(timeout_s))
+        with self._lock:
+            prev = self._active_future
+            if prev is not None and not prev.done():
+                if skip_if_busy:
+                    raise TimeoutError(f"{self._prefix}_busy")
+                if recycle_on_timeout and self._recycles < self._max_recycles:
+                    self._recycle_locked()
+            if self._executor is None:
+                self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=self._prefix)
+            ex = self._executor
+            fut = ex.submit(fn, *args, **kwargs)
+            self._active_future = fut
+
+        try:
+            return fut.result(timeout=wait_s)
+        except TimeoutError:
+            with self._lock:
+                if self._active_future is fut and not fut.done():
+                    fut.cancel()
+                    if recycle_on_timeout:
+                        self._recycle_locked()
+            raise TimeoutError(f"{self._prefix}_timeout_{wait_s:.2f}s")
+        finally:
+            with self._lock:
+                if self._active_future is fut and fut.done():
+                    self._active_future = None
+
+
+_OCR_WORKER = _SingleSlotWorker("zoltool-ocr", max_recycles=8)
+_UIA_WORKER = _SingleSlotWorker("zoltool-uia", max_recycles=8)
+
+
 def _get_ocr_executor() -> ThreadPoolExecutor:
     global _OCR_EXECUTOR
     with _OCR_EXECUTOR_LOCK:
-        if _OCR_EXECUTOR is None:
-            _OCR_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="zoltool-ocr")
+        _OCR_EXECUTOR = _OCR_WORKER.executor()
         return _OCR_EXECUTOR
 
 
 def _get_uia_executor() -> ThreadPoolExecutor:
     global _UIA_EXECUTOR
     with _UIA_EXECUTOR_LOCK:
-        if _UIA_EXECUTOR is None:
-            _UIA_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="zoltool-uia")
+        _UIA_EXECUTOR = _UIA_WORKER.executor()
         return _UIA_EXECUTOR
+
+
+def run_ocr_task(
+    fn: Callable[..., Any],
+    *args: Any,
+    timeout_s: float = _OCR_OP_TIMEOUT_S,
+    skip_if_busy: bool = False,
+    **kwargs: Any,
+) -> Any:
+    """Execute ``fn`` on the guarded WinRT OCR MTA worker without piling up timed-out jobs."""
+    return _OCR_WORKER.run(fn, *args, timeout_s=timeout_s, skip_if_busy=skip_if_busy, **kwargs)
+
+
+def run_uia_task(
+    fn: Callable[..., Any],
+    *args: Any,
+    timeout_s: float = _UIA_TIMEOUT_S,
+    skip_if_busy: bool = False,
+    **kwargs: Any,
+) -> Any:
+    """Execute ``fn`` on the guarded UI Automation MTA worker without piling up timed-out jobs."""
+    return _UIA_WORKER.run(fn, *args, timeout_s=timeout_s, skip_if_busy=skip_if_busy, **kwargs)
 
 
 def _ensure_winrt_mta() -> None:
@@ -935,7 +1039,7 @@ def ocr_available() -> bool:
         return bool(engines)
 
     try:
-        return bool(_get_ocr_executor().submit(_probe).result(timeout=_OCR_COLD_TIMEOUT_S))
+        return bool(run_ocr_task(_probe, timeout_s=_OCR_COLD_TIMEOUT_S))
     except Exception:
         return False
 
@@ -954,17 +1058,115 @@ def ocr_bgra_bytes(
     if sys.platform != "win32" or width <= 0 or height <= 0 or len(bgra) < width * height * 4:
         return []
     try:
-        found, _lines, _tags, _err = _get_ocr_executor().submit(
-            _ocr_bgra_on_worker,
-            bgra,
-            width,
-            height,
-            country_code=country_code,
-            origin_x=origin_x,
-            origin_y=origin_y,
-            scale=scale,
-        ).result(timeout=_OCR_COLD_TIMEOUT_S)
+        found, _lines, _tags, _err = run_ocr_task(
+            lambda: _ocr_bgra_on_worker(
+                bgra,
+                width,
+                height,
+                country_code=country_code,
+                origin_x=origin_x,
+                origin_y=origin_y,
+                scale=scale,
+            ),
+            timeout_s=_OCR_COLD_TIMEOUT_S,
+        )
         return list(found)
+    except Exception:
+        return []
+
+
+def _ocr_lines_on_worker(
+    bgra: bytes,
+    width: int,
+    height: int,
+    *,
+    origin_x: int = 0,
+    origin_y: int = 0,
+    scale: float = 1.0,
+    timeout_s: float = 2.0,
+) -> List[Tuple[str, Tuple[int, int, int, int]]]:
+    _ensure_winrt_mta()
+    engines, _max_dim, _tags, _err = _get_ocr_engines()
+    if not engines:
+        return []
+    bitmap = _create_software_bitmap(bgra, width, height)
+    inv_scale = 1.0 / max(0.05, float(scale))
+    out: List[Tuple[str, Tuple[int, int, int, int]]] = []
+    try:
+        _tag, engine = engines[0]
+        ocr_result = _await_winrt_op(engine.recognize_async(bitmap), timeout_s=max(0.2, float(timeout_s)))
+        for line in list(getattr(ocr_result, "lines", None) or []):
+            ltext = str(getattr(line, "text", "") or "").strip()
+            if not ltext:
+                continue
+            words = list(getattr(line, "words", None) or [])
+            if not words:
+                continue
+            xs0: List[float] = []
+            ys0: List[float] = []
+            xs1: List[float] = []
+            ys1: List[float] = []
+            for w in words:
+                r = w.bounding_rect
+                xs0.append(float(r.x))
+                ys0.append(float(r.y))
+                xs1.append(float(r.x) + float(r.width))
+                ys1.append(float(r.y) + float(r.height))
+            lx = int(round(origin_x + min(xs0) * inv_scale))
+            ly = int(round(origin_y + min(ys0) * inv_scale))
+            lw = max(1, int(round((max(xs1) - min(xs0)) * inv_scale)))
+            lh = max(1, int(round((max(ys1) - min(ys0)) * inv_scale)))
+            out.append((ltext, (lx, ly, lw, lh)))
+    except Exception:
+        return out
+    finally:
+        try:
+            bitmap.close()
+        except Exception:
+            pass
+    return out
+
+
+def ocr_rect_lines(
+    rect: Tuple[int, int, int, int],
+    *,
+    scale: float = 1.75,
+    timeout_s: float = 2.0,
+    invert: bool = False,
+    mask_rects: Sequence[Tuple[int, int, int, int]] = (),
+    max_dim: int = 2400,
+) -> List[Tuple[str, Tuple[int, int, int, int]]]:
+    """Capture ``rect`` ``(left, top, right, bottom)`` and return OCR ``(text, (x, y, w, h))`` lines."""
+    if sys.platform != "win32":
+        return []
+    left, top, right, bottom = (int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3]))
+    if right - left < 12 or bottom - top < 10:
+        return []
+    bgra, dw, dh, sc = _capture_rect_bgra(
+        (left, top, right, bottom),
+        mask_rects=mask_rects,
+        max_dim=max_dim,
+        scale_override=scale,
+        invert=invert,
+    )
+    if not bgra or dw <= 0 or dh <= 0:
+        return []
+    try:
+        inner_timeout = max(0.3, float(timeout_s) - 0.15)
+        return list(
+            run_ocr_task(
+                lambda: _ocr_lines_on_worker(
+                    bgra,
+                    dw,
+                    dh,
+                    origin_x=left,
+                    origin_y=top,
+                    scale=sc,
+                    timeout_s=inner_timeout,
+                ),
+                timeout_s=timeout_s,
+            )
+        )
     except Exception:
         return []
 
@@ -1011,6 +1213,15 @@ def _get_uia_client() -> Tuple[Any, Any, str]:
             "{ff48dba4-60ef-4201-aa87-54103eef594e}",
             interface=uia.IUIAutomation,
         )
+        try:
+            i2 = getattr(uia, "IUIAutomation2", None)
+            if i2 is not None:
+                auto2 = automation.QueryInterface(i2)
+                auto2.ConnectionTimeout = 1000
+                auto2.TransactionTimeout = 1400
+                automation = auto2
+        except Exception:
+            pass
         result = (uia, automation, "")
     except Exception as exc:
         result = (None, None, f"{type(exc).__name__}:{exc}")
@@ -1145,8 +1356,10 @@ def _scan_uia_on_worker(
             except Exception:
                 pass
 
-        # 3. Single batched subtree query per candidate window (topmost non-ZolTool window first).
-        text_types = (
+        # 3. Batched subtree query per candidate window: prioritize leaf text/interactive
+        #    controls first so thousands of empty browser wrapper <div>s (Group/Custom) do not
+        #    exhaust _MAX_UIA_ELEMENTS before reaching the visible caller ID number.
+        primary_types = (
             getattr(uia, "UIA_EditControlTypeId", 50004),
             getattr(uia, "UIA_TextControlTypeId", 50020),
             getattr(uia, "UIA_HyperlinkControlTypeId", 50005),
@@ -1157,43 +1370,56 @@ def _scan_uia_on_worker(
             getattr(uia, "UIA_TabItemControlTypeId", 50019),
             getattr(uia, "UIA_HeaderItemControlTypeId", 50035),
             getattr(uia, "UIA_TreeItemControlTypeId", 50024),
-            getattr(uia, "UIA_DocumentControlTypeId", 50030),
+        )
+        fallback_types = (
             getattr(uia, "UIA_CustomControlTypeId", 50025),
             getattr(uia, "UIA_GroupControlTypeId", 50026),
         )
-        conds = [automation.CreatePropertyCondition(_UIA_CONTROL_TYPE_PROP, ct) for ct in text_types]
-        cond = conds[0]
-        for extra in conds[1:]:
-            cond = automation.CreateOrCondition(cond, extra)
 
-        deadline = time.monotonic() + 1.35
+        def _or_types(cts: Sequence[int]) -> Any:
+            c = automation.CreatePropertyCondition(_UIA_CONTROL_TYPE_PROP, cts[0])
+            for extra_ct in cts[1:]:
+                c = automation.CreateOrCondition(c, automation.CreatePropertyCondition(_UIA_CONTROL_TYPE_PROP, extra_ct))
+            return c
+
+        primary_cond = _or_types(primary_types)
+        fallback_cond = _or_types(fallback_types)
+        subtree_scope = getattr(uia, "TreeScope_Subtree", 7)
+
+        deadline = time.monotonic() + 1.25
         for hwnd in hwnds:
             if time.monotonic() > deadline or nodes_inspected >= _MAX_UIA_ELEMENTS:
                 break
+            before_hits = len(found)
             try:
                 root = automation.ElementFromHandle(int(hwnd))
                 if root is None:
                     continue
-                arr = root.FindAllBuildCache(getattr(uia, "TreeScope_Subtree", 7), cond, cache_req)
-                if arr is None:
-                    continue
-                total = min(int(arr.Length or 0), _MAX_UIA_ELEMENTS - nodes_inspected)
-                for i in range(total):
-                    if (i & 63) == 63 and time.monotonic() > deadline:
+                for pass_idx, cond in enumerate((primary_cond, fallback_cond)):
+                    if pass_idx == 1 and (len(found) > before_hits or deadline - time.monotonic() < 0.35):
                         break
-                    elem = arr.GetElement(i)
-                    nodes_inspected += 1
-                    found.extend(
-                        _uia_extract_from_element(
-                            elem,
-                            country_code=country_code,
-                            own_pid=own_pid,
-                            bounds_rect=bounds_rect,
-                            allow_offscreen=False,
+                    arr = root.FindAllBuildCache(subtree_scope, cond, cache_req)
+                    if arr is None:
+                        continue
+                    total = min(int(arr.Length or 0), _MAX_UIA_ELEMENTS - nodes_inspected)
+                    for i in range(total):
+                        if (i & 63) == 63 and time.monotonic() > deadline:
+                            break
+                        elem = arr.GetElement(i)
+                        nodes_inspected += 1
+                        found.extend(
+                            _uia_extract_from_element(
+                                elem,
+                                country_code=country_code,
+                                own_pid=own_pid,
+                                bounds_rect=bounds_rect,
+                                allow_offscreen=False,
+                            )
                         )
-                    )
             except Exception as exc:
                 err = f"{type(exc).__name__}:{exc}"
+            if len(found) > before_hits:
+                break
         return found, nodes_inspected, err
     except Exception as exc:
         return found, nodes_inspected, f"{type(exc).__name__}:{exc}"
@@ -1263,6 +1489,10 @@ def _win32_libs() -> Tuple[Any, Any, Any]:
     user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.IsWindowVisible.restype = wintypes.BOOL
     user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextLengthW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
     user32.IsIconic.restype = wintypes.BOOL
     user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.GetWindowLongW.restype = ctypes.c_long
@@ -1443,6 +1673,63 @@ def _top_non_own_windows(
     cb = enum_proc_t(_cb)
     user32.EnumWindows(ctypes.cast(cb, ctypes.c_void_p), 0)
     return windows
+
+
+def _win32_read_window_title_fast(user32: Any, hwnd: int, *, max_chars: int = 256) -> str:
+    """Read a top-level window caption from the kernel cache without cross-process WM_GETTEXT."""
+    try:
+        length = int(user32.GetWindowTextLengthW(int(hwnd)) or 0)
+        if length <= 0:
+            return ""
+        n = min(length + 1, max(16, int(max_chars)))
+        buf = ctypes.create_unicode_buffer(n)
+        copied = int(user32.GetWindowTextW(int(hwnd), buf, n) or 0)
+        return buf.value[:copied] if copied > 0 else ""
+    except Exception:
+        return ""
+
+
+def get_process_basename(hwnd: int) -> str:
+    """Return lowercased executable basename (e.g. ``'chrome.exe'``) for ``hwnd``, or ``''``."""
+    if sys.platform != "win32" or not hwnd:
+        return ""
+    try:
+        from ctypes import wintypes
+
+        user32, _, _ = _win32_libs()
+        pid = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(int(hwnd), ctypes.byref(pid))
+        if not pid.value:
+            return ""
+        kernel32 = getattr(_WORKER_TLS, "kernel32_lib", None)
+        if kernel32 is None:
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            kernel32.QueryFullProcessImageNameW.argtypes = [
+                wintypes.HANDLE,
+                wintypes.DWORD,
+                wintypes.LPWSTR,
+                ctypes.POINTER(wintypes.DWORD),
+            ]
+            kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+            kernel32.CloseHandle.restype = wintypes.BOOL
+            _WORKER_TLS.kernel32_lib = kernel32
+        # PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = kernel32.OpenProcess(0x1000, False, int(pid.value))
+        if not handle:
+            return ""
+        try:
+            size = wintypes.DWORD(520)
+            buf = ctypes.create_unicode_buffer(size.value)
+            if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                return os.path.basename(buf.value[: int(size.value)]).lower()
+            return ""
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return ""
 
 
 def _win32_read_window_text(user32: Any, hwnd: int) -> str:
@@ -1673,6 +1960,7 @@ def _ocr_tiled_region(
     fallback_hwnd: int,
     cursor_pos: Optional[Tuple[int, int]],
     report: ScreenScanReport,
+    deadline: Optional[float] = None,
 ) -> List[ScreenPhoneCandidate]:
     """Capture ``rect`` once, then run overlapping upscaled tiled OCR (+ dark-mode rescue)."""
     from ctypes import wintypes
@@ -1743,23 +2031,33 @@ def _ocr_tiled_region(
         ) -> List[ScreenPhoneCandidate]:
             collected: List[ScreenPhoneCandidate] = []
             for tx, ty, tw, th, sc in batch:
+                if deadline is not None:
+                    rem = deadline - time.monotonic()
+                    if rem < 0.35:
+                        break
+                    tile_timeout = min(_OCR_OP_TIMEOUT_S, max(0.35, rem))
+                else:
+                    tile_timeout = _OCR_OP_TIMEOUT_S
                 bgra, dw, dh = _extract_scaled_bgra(gdi32, src_dc, screen_dc, tx, ty, tw, th, sc, invert=invert)
                 if not bgra:
                     continue
                 report.ocr_tiles += 1
                 try:
-                    cands, lines_n, tags, err = _get_ocr_executor().submit(
-                        _ocr_bgra_on_worker,
-                        bgra,
-                        dw,
-                        dh,
-                        country_code=country_code,
-                        origin_x=left + tx,
-                        origin_y=top + ty,
-                        scale=sc,
-                        max_engines=max_engines,
-                        timeout_s=_OCR_OP_TIMEOUT_S,
-                    ).result(timeout=_OCR_COLD_TIMEOUT_S)
+                    inner_t = max(0.25, tile_timeout - 0.15)
+                    cands, lines_n, tags, err = run_ocr_task(
+                        lambda b=bgra, w=dw, h=dh, ox=left + tx, oy=top + ty, s=sc, me=max_engines, it=inner_t: _ocr_bgra_on_worker(
+                            b,
+                            w,
+                            h,
+                            country_code=country_code,
+                            origin_x=ox,
+                            origin_y=oy,
+                            scale=s,
+                            max_engines=me,
+                            timeout_s=it,
+                        ),
+                        timeout_s=tile_timeout,
+                    )
                     if tags and not report.ocr_languages:
                         report.ocr_languages = tags
                     report.ocr_lines += lines_n
@@ -1774,12 +2072,12 @@ def _ocr_tiled_region(
         found = _run_tile_batch(tiles, invert=False, max_engines=2)
 
         # Pass B: Dark-mode automatic inversion across all tiles if Pass A found nothing.
-        if not found:
+        if not found and (deadline is None or deadline - time.monotonic() >= 0.45):
             report.ocr_inverted = True
             found = _run_tile_batch(tiles, invert=True, max_engines=1)
 
         # Pass C: Ultra-sharp 3.0x focused rescue on top bar (search/address bar) + cursor band.
-        if not found:
+        if not found and (deadline is None or deadline - time.monotonic() >= 0.45):
             rescue: List[Tuple[int, int, int, int, float]] = []
             safe_max = max(512, int(max_dim) - 32)
             bar_h = min(src_h, 170)
@@ -1796,7 +2094,7 @@ def _ocr_tiled_region(
                 rescue.append((cx0, cy0, cw, ch, 3.0))
             rescue = rescue[:4]
             found = _run_tile_batch(rescue, invert=False, max_engines=2)
-            if not found:
+            if not found and (deadline is None or deadline - time.monotonic() >= 0.40):
                 report.ocr_inverted = True
                 found = _run_tile_batch(rescue, invert=True, max_engines=1)
 
@@ -1886,9 +2184,11 @@ def _all_monitor_rects(user32: Any, fallback: Tuple[int, int, int, int]) -> List
 def scan_screen_detailed(
     country_code: str = "249",
     cursor_pos: Optional[Tuple[int, int]] = None,
+    max_total_s: float = _SCAN_TOTAL_BUDGET_S,
 ) -> ScreenScanReport:
-    """Run the full multi-tier screen scan and return candidates plus diagnostic stats."""
+    """Run the full multi-tier screen scan within ``max_total_s`` and return diagnostic stats."""
     t0 = time.monotonic()
+    deadline = t0 + max(1.5, float(max_total_s))
     report = ScreenScanReport()
     if sys.platform != "win32":
         _set_last_report(report)
@@ -1954,20 +2254,27 @@ def scan_screen_detailed(
             pass
 
     # Tier 2: Windows UI Automation (exact text for Chrome/Edge/Electron/WhatsApp/search bars).
-    uia_future = None
+    # Run via the guarded single-slot worker so a wedged browser IPC call can never accumulate.
+    uia_wait = min(_UIA_TIMEOUT_S, max(0.5, deadline - time.monotonic()))
     try:
-        uia_future = _get_uia_executor().submit(
+        uia_hits, uia_nodes, uia_err = run_uia_task(
             _scan_uia_on_worker,
             tuple(target_hwnds[:2]),
             country_code,
             own_pid,
             cursor_pos,
             mon_rect,
+            timeout_s=uia_wait,
         )
+        report.uia_nodes = uia_nodes
+        report.uia_hits = len(uia_hits)
+        if uia_err:
+            report.uia_error = uia_err
+        found.extend(uia_hits)
     except Exception as exc:
         report.uia_error = f"{type(exc).__name__}:{exc}"
 
-    # Probe OCR availability & max dimension while UIA runs in parallel.
+    # Probe OCR availability & max dimension within remaining budget.
     def _probe_ocr() -> Tuple[bool, int, List[str], str]:
         _ensure_winrt_mta()
         engines, md, tags, err = _get_ocr_engines()
@@ -1975,24 +2282,19 @@ def scan_screen_detailed(
 
     ocr_ready = False
     max_dim = 2600
-    try:
-        ocr_ready, max_dim, tags, err = _get_ocr_executor().submit(_probe_ocr).result(timeout=_OCR_COLD_TIMEOUT_S)
-        report.ocr_languages = tags
-        if err:
-            report.ocr_error = err
-    except Exception as exc:
-        report.ocr_error = f"{type(exc).__name__}:{exc}"
-
-    if uia_future is not None:
+    probe_rem = deadline - time.monotonic()
+    if probe_rem >= 0.45:
         try:
-            uia_hits, uia_nodes, uia_err = uia_future.result(timeout=_UIA_TIMEOUT_S)
-            report.uia_nodes = uia_nodes
-            report.uia_hits = len(uia_hits)
-            if uia_err:
-                report.uia_error = uia_err
-            found.extend(uia_hits)
+            ocr_ready, max_dim, tags, err = run_ocr_task(
+                _probe_ocr,
+                timeout_s=min(_OCR_COLD_TIMEOUT_S, probe_rem),
+                skip_if_busy=bool(found),
+            )
+            report.ocr_languages = tags
+            if err:
+                report.ocr_error = err
         except Exception as exc:
-            report.uia_error = f"{type(exc).__name__}:{exc}"
+            report.ocr_error = f"{type(exc).__name__}:{exc}"
 
     # Tier 3–5: WinRT OCR.
     # - When Tier 1+2 found 0 candidates: full overlapping 2.25x tiled OCR + dark-mode + 3x rescue.
@@ -2010,12 +2312,13 @@ def scan_screen_detailed(
                 fallback_hwnd=primary_hwnd,
                 cursor_pos=cursor_pos,
                 report=report,
+                deadline=deadline,
             )
             report.ocr_hits += len(o_hits)
             found.extend(o_hits)
 
             # If primary window was smaller than the full cursor monitor and nothing matched, scan full monitor.
-            if not found and primary_rect != mon_rect:
+            if not found and primary_rect != mon_rect and deadline - time.monotonic() >= 0.6:
                 o_hits2 = _ocr_tiled_region(
                     mon_rect,
                     mask_rects=own_rects,
@@ -2024,13 +2327,16 @@ def scan_screen_detailed(
                     fallback_hwnd=0,
                     cursor_pos=cursor_pos,
                     report=report,
+                    deadline=deadline,
                 )
                 report.ocr_hits += len(o_hits2)
                 found.extend(o_hits2)
 
             # Tier 6: Scan any additional connected monitors if still nothing found.
-            if not found:
+            if not found and deadline - time.monotonic() >= 0.6:
                 for extra_mon in _all_monitor_rects(user32, vrect):
+                    if deadline - time.monotonic() < 0.6:
+                        break
                     clamped = _clamp_rect(extra_mon, vrect)
                     if clamped is None or clamped in (primary_rect, mon_rect):
                         continue
@@ -2042,29 +2348,34 @@ def scan_screen_detailed(
                         fallback_hwnd=0,
                         cursor_pos=cursor_pos,
                         report=report,
+                        deadline=deadline,
                     )
                     report.ocr_hits += len(o_hits_m)
                     found.extend(o_hits_m)
                     if found:
                         break
-        else:
+        elif deadline - time.monotonic() >= 0.7 and not _OCR_WORKER.is_busy():
             bgra, dw, dh, sc = _capture_rect_bgra(mon_rect, mask_rects=own_rects, max_dim=max_dim, scale_override=1.0)
             if bgra:
                 report.capture_ok = True
                 report.ocr_tiles += 1
                 try:
-                    quick_hits, lines_n, tags, err = _get_ocr_executor().submit(
-                        _ocr_bgra_on_worker,
-                        bgra,
-                        dw,
-                        dh,
-                        country_code=country_code,
-                        origin_x=mon_rect[0],
-                        origin_y=mon_rect[1],
-                        scale=sc,
-                        max_engines=1,
-                        timeout_s=1.8,
-                    ).result(timeout=2.2)
+                    q_budget = min(1.5, max(0.5, deadline - time.monotonic()))
+                    quick_hits, lines_n, tags, err = run_ocr_task(
+                        lambda b=bgra, w=dw, h=dh, ox=mon_rect[0], oy=mon_rect[1], s=sc, it=max(0.3, q_budget - 0.15): _ocr_bgra_on_worker(
+                            b,
+                            w,
+                            h,
+                            country_code=country_code,
+                            origin_x=ox,
+                            origin_y=oy,
+                            scale=s,
+                            max_engines=1,
+                            timeout_s=it,
+                        ),
+                        timeout_s=q_budget,
+                        skip_if_busy=True,
+                    )
                     if tags and not report.ocr_languages:
                         report.ocr_languages = tags
                     report.ocr_lines += lines_n

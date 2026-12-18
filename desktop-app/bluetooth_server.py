@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import re
+import queue
 import socket
 import sys
 import threading
@@ -1043,6 +1044,8 @@ class BluetoothServer:
         self._active_session: Optional[BluetoothSession] = None
         self._port_cooldown_until: Dict[str, float] = {}
         self._status = ServerStatus(state="stopped")
+        self._send_queue: "queue.Queue[Optional[Tuple[BluetoothSession, Dict[str, Any]]]]" = queue.Queue(maxsize=64)
+        self._send_thread: Optional[threading.Thread] = None
 
     @property
     def status(self) -> ServerStatus:
@@ -1065,6 +1068,7 @@ class BluetoothServer:
             self._stop_event.clear()
             self._thread = threading.Thread(target=self._run_loop, name="zoltool-bt-server", daemon=True)
             self._thread.start()
+            self._ensure_send_thread_locked()
 
     def stop(self, timeout: float = 2.5) -> None:
         self._stop_event.set()
@@ -1092,6 +1096,18 @@ class BluetoothServer:
         if thread is not None and thread.is_alive() and thread is not threading.current_thread():
             thread.join(timeout=max(0.0, float(timeout)))
         self._thread = None
+        try:
+            self._send_queue.put_nowait(None)
+        except queue.Full:
+            try:
+                self._send_queue.get_nowait()
+                self._send_queue.put_nowait(None)
+            except Exception:
+                pass
+        st = self._send_thread
+        if st is not None and st.is_alive() and st is not threading.current_thread():
+            st.join(timeout=0.5)
+        self._send_thread = None
         self._set_status(ServerStatus(state="stopped"))
 
     def restart(self) -> None:
@@ -1101,11 +1117,46 @@ class BluetoothServer:
             self.stop()
             self.start()
 
+    def _ensure_send_thread_locked(self) -> None:
+        if self._send_thread is None or not self._send_thread.is_alive():
+            self._send_thread = threading.Thread(target=self._send_loop, name="zoltool-bt-writer", daemon=True)
+            self._send_thread.start()
+
+    def _send_loop(self) -> None:
+        while not self._stop_event.is_set():
+            try:
+                item = self._send_queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if item is None:
+                continue
+            session, payload = item
+            if session is not self._active_session or session._closed or not session.authenticated:
+                continue
+            try:
+                session.send_json(payload)
+            except Exception:
+                pass
+
     def send(self, payload: Dict[str, Any]) -> bool:
+        """Queue a JSON frame for asynchronous transmission so the Qt UI thread never blocks on BT I/O."""
         session = self._active_session
-        if session is None or not session.authenticated:
+        if session is None or session._closed or not session.authenticated or self._stop_event.is_set():
             return False
-        return session.send_json(payload)
+        with self._lock:
+            self._ensure_send_thread_locked()
+        item = (session, payload)
+        try:
+            self._send_queue.put_nowait(item)
+            return True
+        except queue.Full:
+            # Drop the oldest queued frame (typically a superseded status/state tick) to stay live.
+            try:
+                self._send_queue.get_nowait()
+                self._send_queue.put_nowait(item)
+                return True
+            except Exception:
+                return False
 
     def _set_status(self, status: ServerStatus) -> None:
         self._status = status

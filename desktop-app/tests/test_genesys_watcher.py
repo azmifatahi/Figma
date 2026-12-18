@@ -337,3 +337,178 @@ def test_zoltools_branding_and_android_tab_switch_buttons() -> None:
     assert 'BluetoothBridgeClient.sendHotkey(listOf("ctrl", "tab"))' in overlay_kt
 
 
+def test_browser_first_window_selection_and_legacy_filter_upgrade() -> None:
+    cfg = gw.GenesysConfig.from_dict({"windowFilter": "Genesys, PureCloud, Workspace"})
+    assert "Pure.Cloud" in cfg.window_filter
+    assert "MyPureCloud" in cfg.window_filter
+    custom = gw.GenesysConfig.from_dict({"windowFilter": "My Custom Portal"})
+    assert custom.window_filter == "My Custom Portal"
+
+    assert gw.window_title_matches("apps.mypurecloud.ie - Google Chrome", gw.DEFAULT_WINDOW_FILTER)
+    assert gw.window_title_matches("apps.euw2.pure.cloud - Microsoft Edge", gw.DEFAULT_WINDOW_FILTER)
+    assert not gw.window_title_matches("YouTube - Google Chrome", gw.DEFAULT_WINDOW_FILTER)
+
+    cands = [
+        (1, (0, 0, 1920, 1080), False, "Genesys Cloud", "GenesysCloud.exe"),
+        (2, (0, 0, 1920, 1080), False, "Genesys Cloud - Google Chrome", "chrome.exe"),
+    ]
+    chosen = gw.select_best_genesys_window_candidate(cands, gw.DEFAULT_WINDOW_FILTER)
+    assert chosen is not None and chosen[0] == 2 and chosen[4] is True
+
+    # Foreground standalone app wins over background browser when matching.
+    cands_fg_app = [
+        (1, (0, 0, 1920, 1080), True, "Genesys Cloud", "GenesysCloud.exe"),
+        (2, (0, 0, 1920, 1080), False, "Genesys Cloud - Google Chrome", "chrome.exe"),
+    ]
+    chosen_fg = gw.select_best_genesys_window_candidate(cands_fg_app, gw.DEFAULT_WINDOW_FILTER)
+    assert chosen_fg is not None and chosen_fg[0] == 1
+
+    # Non-matching browser is ignored for auto-wrap, but accepted for explicit manual fallback.
+    cands_other = [
+        (3, (0, 0, 1920, 1080), True, "CRM Portal - Microsoft Edge", "msedge.exe"),
+    ]
+    assert gw.select_best_genesys_window_candidate(cands_other, gw.DEFAULT_WINDOW_FILTER, allow_browser_fallback=False) is None
+    fb = gw.select_best_genesys_window_candidate(cands_other, gw.DEFAULT_WINDOW_FILTER, allow_browser_fallback=True)
+    assert fb is not None and fb[0] == 3
+
+
+def test_state_machine_ignores_uia_timeout_and_truncated_suggestions_match() -> None:
+    now = [0.0]
+    cfg = gw.GenesysConfig(enabled=True, min_drop_seconds=1.0, max_drop_seconds=14.0, grace_delay_seconds=1.0)
+    sm = gw.GenesysStateMachine(cfg, monotonic_fn=lambda: now[0])
+    sm.step(gw.GenesysObservation(window_visible=True, window_foreground=True, has_disconnect=False))
+    sm.step(gw.GenesysObservation(window_visible=True, window_foreground=True, has_disconnect=True))
+    now[0] = 0.5
+    sm.step(gw.GenesysObservation(window_visible=True, window_foreground=True, has_disconnect=True))
+    assert sm.state == gw.STATE_ARMED
+
+    # Multiple timed-out UIA polls must NOT drop ARMED into GRACE_WAIT.
+    for t in (2.0, 3.0, 4.0, 5.0):
+        now[0] = t
+        action, _ = sm.step(gw.GenesysObservation(window_visible=True, window_foreground=True, uia_timed_out=True))
+        assert action == gw.ACTION_NONE
+        assert sm.state == gw.STATE_ARMED
+
+    # Ellipsis-truncated narrow right-drawer option should match exact target code.
+    nodes = [
+        gw.UiNode(label="Find wrap-up code", control_type="edit", rect=(1400, 300, 260, 34)),
+        gw.UiNode(label="Call Center Service-Disconnect...", control_type="item", rect=(1400, 344, 260, 32)),
+        gw.UiNode(label="Disconnect", control_type="button", rect=(800, 120, 44, 44)),
+        gw.UiNode(label="", control_type="edit", rect=(1400, 410, 220, 32)),
+        # Giant container mislabeled "hold" must not pollute forbidden call controls.
+        gw.UiNode(label="Hold", control_type="button", rect=(0, 0, 1600, 900)),
+    ]
+    hit = gw.find_best_matching_suggestion(
+        nodes,
+        gw.DEFAULT_DISCONNECTED_CODE,
+        search_rect=(1400, 300, 260, 34),
+        window_rect=(0, 0, 1920, 1080),
+    )
+    assert hit is not None and hit.label.endswith("...")
+    info = gw._classify_genesys_nodes(nodes)
+    assert len(info["unlabeled_edits"]) == 1
+    assert all(n.rect[2] <= 340 for n in info["call_controls"])
+
+
+def test_single_slot_worker_recycles_on_timeout_and_skips_when_busy() -> None:
+    import threading
+    import time
+    import screen_scanner as ss
+
+    worker = ss._SingleSlotWorker("test-worker", max_recycles=2)
+    gate = threading.Event()
+    started = threading.Event()
+
+    def _slow() -> str:
+        started.set()
+        gate.wait(timeout=3.0)
+        return "slow"
+
+    # Use a fresh instance to verify skip_if_busy cleanly.
+    worker2 = ss._SingleSlotWorker("test-busy", max_recycles=2)
+    err_box = []
+
+    def _holder() -> None:
+        try:
+            worker2.run(_slow, timeout_s=2.0, recycle_on_timeout=False)
+        except Exception as exc:
+            err_box.append(exc)
+
+    th = threading.Thread(target=_holder, daemon=True)
+    th.start()
+    assert started.wait(timeout=1.0)
+    try:
+        try:
+            worker2.run(lambda: "fast", timeout_s=0.5, skip_if_busy=True)
+            assert False, "Expected TimeoutError when worker is busy"
+        except TimeoutError as exc:
+            assert "busy" in str(exc)
+    finally:
+        gate.set()
+        th.join(timeout=2.0)
+
+    # Verify timeout triggers recycling so next fast task runs immediately.
+    gate2 = threading.Event()
+    try:
+        try:
+            worker.run(lambda: gate2.wait(timeout=3.0), timeout_s=0.1, recycle_on_timeout=True)
+            assert False, "Expected TimeoutError"
+        except TimeoutError:
+            pass
+        t0 = time.monotonic()
+        assert worker.run(lambda: "recovered", timeout_s=1.0) == "recovered"
+        assert time.monotonic() - t0 < 0.8
+    finally:
+        gate2.set()
+
+
+def test_v283_stability_contracts_desktop_and_android() -> None:
+    import time
+    from bluetooth_server import BluetoothServer, BluetoothSession
+
+    repo = Path(__file__).resolve().parents[2]
+    main_src = (repo / "desktop-app" / "main.py").read_text(encoding="utf-8")
+    assert "faulthandler.enable(" in main_src
+    assert "self._editor_dialog" in main_src
+    assert "Qt.WindowModality.NonModal" in main_src
+    assert "zoltool-copy-worker" in main_src
+    assert "dlg.exec()" not in main_src.split("def _open_editor", 1)[1].split("def _move_macro", 1)[0]
+
+    bt_kt = (repo / "android-app" / "app" / "src" / "main" / "java" / "com" / "zoltool" / "app" / "BluetoothBridgeClient.kt").read_text(encoding="utf-8")
+    wlb = bt_kt.split("private fun writeLineBlocking", 1)[1].split("private fun enqueueWrite", 1)[0]
+    assert "synchronized(output)" in wlb
+    assert "synchronized(socketLock)" not in wlb
+    assert "expectedOutput: OutputStream? = null" in bt_kt
+
+    # BluetoothServer.send must return immediately even while the underlying transport blocks.
+    import threading
+    sent = []
+    release = threading.Event()
+
+    class _FakeSession:
+        authenticated = True
+        _closed = False
+
+        def send_json(self, payload):
+            release.wait(timeout=2.0)
+            sent.append(payload)
+            return True
+
+        def close(self):
+            self._closed = True
+
+    srv = BluetoothServer(pin_provider=lambda: "1234", on_message=lambda _m, _s: None)
+    srv._active_session = _FakeSession()  # type: ignore[assignment]
+    t0 = time.monotonic()
+    assert srv.send({"type": "PING"}) is True
+    assert time.monotonic() - t0 < 0.2
+    release.set()
+    for _ in range(40):
+        if sent:
+            break
+        time.sleep(0.02)
+    srv.stop()
+    assert sent == [{"type": "PING"}]
+
+
+
