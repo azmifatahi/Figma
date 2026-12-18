@@ -143,6 +143,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var activeTabMacros: Boolean = false
     private var pendingAutoWrapFeedback: Boolean = false
     private var pendingSilentHotkeyCount: Int = 0
+    private var copyInFlight: Boolean = false
+    private val resetCopyInFlightRunnable = Runnable { copyInFlight = false }
 
     // Touchpad pacing & sub-pixel accumulation state (~100 Hz, paired with BT writer coalescing)
     private var pendingMoveX = 0f
@@ -522,9 +524,16 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         btnCopy.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             clearPhoneCandidates()
+            if (copyInFlight) {
+                showFeedback(overlayContext.getString(R.string.overlay_copy_scanning))
+                return@setOnClickListener
+            }
             sendOrWarn {
                 val ok = BluetoothBridgeClient.sendCopySelection(autoDetect = true)
                 if (ok) {
+                    copyInFlight = true
+                    mainHandler.removeCallbacks(resetCopyInFlightRunnable)
+                    mainHandler.postDelayed(resetCopyInFlightRunnable, 8_500L)
                     showFeedback(overlayContext.getString(R.string.overlay_copy_scanning))
                 }
                 ok
@@ -705,7 +714,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         )
         tv.visibility = View.VISIBLE
         mainHandler.removeCallbacks(hideFeedbackRunnable)
-        mainHandler.postDelayed(hideFeedbackRunnable, if (isError) 3400L else 2400L)
+        mainHandler.postDelayed(hideFeedbackRunnable, if (isError) 4800L else 2400L)
     }
 
     private fun populateCustomButtons() {
@@ -1354,6 +1363,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             clearPhoneCandidates()
             pendingAutoWrapFeedback = false
             pendingSilentHotkeyCount = 0
+            copyInFlight = false
+            mainHandler.removeCallbacks(resetCopyInFlightRunnable)
         }
         renderConnectionStatus(snapshot)
         renderAutoWrapState(BluetoothBridgeClient.lastAutoWrapEnabled)
@@ -1374,6 +1385,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     override fun onSelectionCopied(text: String, normalized: Boolean) {
+        copyInFlight = false
+        mainHandler.removeCallbacks(resetCopyInFlightRunnable)
         runCatching {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             val existing = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
@@ -1425,8 +1438,12 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     override fun onCommandResult(command: String, ok: Boolean, message: String?) {
-        if (!ok && command == "COPY_SELECTION") {
-            clearPhoneCandidates()
+        if (command == "COPY_SELECTION") {
+            copyInFlight = false
+            mainHandler.removeCallbacks(resetCopyInFlightRunnable)
+            if (!ok) {
+                clearPhoneCandidates()
+            }
         }
         if (!ok && command == "SET_AUTO_WRAP") {
             pendingAutoWrapFeedback = false

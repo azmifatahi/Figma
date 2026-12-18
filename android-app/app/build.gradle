@@ -3,8 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-def appVersionCode = (project.findProperty("versionCode") ?: System.getenv("ZOLTOOL_VERSION_CODE") ?: "33").toInteger()
-def appVersionName = (project.findProperty("versionName") ?: System.getenv("ZOLTOOL_VERSION_NAME") ?: "2.8.2").toString()
+def appVersionCode = (project.findProperty("versionCode") ?: System.getenv("ZOLTOOL_VERSION_CODE") ?: "35").toInteger()
+def appVersionName = (project.findProperty("versionName") ?: System.getenv("ZOLTOOL_VERSION_NAME") ?: "2.8.3").toString()
 
 def releaseStorePath = System.getenv("ZOLTOOL_KEYSTORE_PATH") ?: (project.findProperty("zoltoolKeystorePath") ?: "")
 def releaseStorePassword = System.getenv("ZOLTOOL_KEYSTORE_PASSWORD") ?: (project.findProperty("zoltoolKeystorePassword") ?: "")

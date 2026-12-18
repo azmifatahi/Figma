@@ -942,7 +942,7 @@ class ScreenAutomator:
         # clipboard during the target app's copy. When auto_detect is enabled, run a single
         # brisk Ctrl+C probe so an empty selection falls through immediately to screen scan.
         attempts = 1 if (prev_seq is None or can_scan) else 2
-        effective_wait = min(wait_timeout_s, 0.25) if can_scan else wait_timeout_s
+        effective_wait = min(wait_timeout_s, 0.38) if can_scan else wait_timeout_s
         for attempt in range(attempts):
             self.backend.hotkey(["ctrl", "c"])
             attempt_wait = max(0.0, effective_wait) if attempt == 0 else min(0.35, max(0.0, effective_wait))
