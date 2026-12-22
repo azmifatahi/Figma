@@ -374,6 +374,30 @@ class LiveRecordingSession:
             self._last_event_at = now
             return last
 
+    def record_scroll(
+        self, x: int, y: int, dx: int = 0, dy: int = 0,
+        timestamp: Optional[float] = None,
+    ) -> Optional[MacroStep]:
+        """Capture raw wheel units using the same signs as ScreenAutomator.scroll.
+
+        Keep each event, including its timing, so direction changes and intervening
+        clicks/typing replay in order without rounding away high-resolution input.
+        """
+        px, py, sx, sy = int(x), int(y), int(dx), int(dy)
+        if (sx == 0 and sy == 0) or self._is_ignored_point(px, py):
+            return None
+        with self._lock:
+            if not self.active:
+                return None
+            now = self._monotonic() if timestamp is None else float(timestamp)
+            step = MacroStep(id=str(uuid.uuid4()), type="SCROLL", x=px, y=py,
+                             scroll_dx=sx, scroll_dy=sy,
+                             delay_ms=self._elapsed_ms_locked(now))
+            self._steps.append(step)
+            self._mouse_down_pos = None
+            self._last_event_at = now
+            return step
+
     def record_text(
         self,
         text: str,
@@ -625,6 +649,16 @@ class _Win32KeyTranslator:
         return ""
 
 
+def _win32_wheel_delta(msg: int, mouse_data: int) -> Tuple[int, int]:
+    """Decode Win32's signed high-word delta into the app's scroll signs."""
+    delta = ctypes.c_int16((int(mouse_data) >> 16) & 0xffff).value
+    if msg == 0x020A:
+        return 0, -delta
+    if msg == 0x020E:
+        return delta, 0
+    return 0, 0
+
+
 class GlobalInputRecorder:
     """Hooks global mouse clicks/drags and exact keyboard typing/shortcuts using pynput."""
 
@@ -681,7 +715,21 @@ class GlobalInputRecorder:
             else:
                 self.session.record_mouse_release(px, py, button=btn_name)
 
-        self._mouse_listener = mouse.Listener(on_click=_on_click)
+        if sys.platform == "win32":
+            def _mouse_filter(msg: int, data: Any) -> bool:
+                # pynput's on_scroll divides by 120, losing small precision-wheel
+                # deltas. Capture the signed high word before that conversion.
+                if msg in (0x020A, 0x020E):  # WM_MOUSEWHEEL / WM_MOUSEHWHEEL
+                    dx, dy = _win32_wheel_delta(msg, data.mouseData)
+                    self.session.record_scroll(data.pt.x, data.pt.y, dx=dx, dy=dy)
+                    self._emit_count_if_changed()
+                return True  # Observe only; never suppress the actual input.
+            self._mouse_listener = mouse.Listener(on_click=_on_click, win32_event_filter=_mouse_filter)
+        else:
+            def _on_scroll(x: float, y: float, dx: float, dy: float) -> None:
+                self.session.record_scroll(round(x), round(y), round(dx * 120), round(-dy * 120))
+                self._emit_count_if_changed()
+            self._mouse_listener = mouse.Listener(on_click=_on_click, on_scroll=_on_scroll)
         self._mouse_listener.daemon = True
 
         if sys.platform == "win32":

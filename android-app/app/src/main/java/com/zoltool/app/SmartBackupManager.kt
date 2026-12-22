@@ -129,6 +129,7 @@ object SmartBackupManager {
             put("sensitivity", ZolToolPrefs.getSensitivity(context).toDouble())
             put("overlayShowTouchpad", ZolToolPrefs.isOverlayTouchpadVisible(context))
             put("overlayMinimized", ZolToolPrefs.isOverlayMinimized(context))
+            put("keyboardShortcuts", KeyboardShortcuts.toJson(KeyboardShortcuts.load(context)))
         }
         val settingsObj = JSONObject().apply {
             put("android", androidSettings)
@@ -152,7 +153,7 @@ object SmartBackupManager {
         val hasUserData = desktopMacros.isNotEmpty() ||
             phoneMacros.isNotEmpty() ||
             voiceCommands.isNotEmpty() ||
-            tasks.isNotEmpty()
+            tasks.isNotEmpty() || KeyboardShortcuts.load(context).isNotEmpty()
         return data to hasUserData
     }
 
@@ -585,6 +586,13 @@ object SmartBackupManager {
         }
         val androidSettings = settings?.optJSONObject("android")
         if (applySettings && androidSettings != null && androidSettings.length() > 0) {
+            // Old backups have no shortcuts field: leave the current shortcuts untouched.
+            androidSettings.optJSONArray("keyboardShortcuts")?.let { array ->
+                val incoming = KeyboardShortcuts.fromJson(array)
+                val result = if (mode == ImportMode.MERGE)
+                    KeyboardShortcuts.merge(KeyboardShortcuts.load(appCtx), incoming) else incoming
+                KeyboardShortcuts.save(appCtx, result)
+            }
             if (androidSettings.has("language")) {
                 ThemeAndLocaleHelper.setLanguage(appCtx, androidSettings.optString("language", "en"))
             }
