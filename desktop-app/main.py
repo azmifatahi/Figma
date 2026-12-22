@@ -2537,6 +2537,10 @@ def run_gui(*, self_test: bool = False) -> int:
             self.lbl_genesys_guide.setObjectName("Muted")
             self.lbl_genesys_guide.setWordWrap(True)
             gen_lay.addWidget(self.lbl_genesys_guide)
+            self.lbl_genesys_monitor = QLabel()
+            self.lbl_genesys_monitor.setObjectName("Muted")
+            self.lbl_genesys_monitor.setWordWrap(True)
+            gen_lay.addWidget(self.lbl_genesys_monitor)
 
             self.btn_genesys_silent = QPushButton()
             self.btn_genesys_silent.setObjectName("SmallBtn")
@@ -3809,6 +3813,8 @@ def run_gui(*, self_test: bool = False) -> int:
             except Exception:
                 badge_text = state
             self.lbl_genesys_state.setText(badge_text)
+            monitor = str(data.get("monitorStatus", "waiting")) if enabled else "off"
+            self.lbl_genesys_monitor.setText(tr("genesys_monitor_" + monitor, lang))
             if state in (STATE_ARMED, STATE_GRACE_WAIT, STATE_WRAPPING_UP):
                 badge_key = "amber"
             elif state == STATE_AGENT_OWNED:

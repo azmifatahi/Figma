@@ -126,8 +126,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var containerCustomButtons: LinearLayout? = null
     private var layoutTabMain: View? = null
     private var layoutTabMacros: View? = null
+    private var layoutTabInput: View? = null
     private var tabOverlayMain: TextView? = null
     private var tabOverlayMacros: TextView? = null
+    private var tabOverlayInput: TextView? = null
     private var tvMacrosEmpty: TextView? = null
     private var btnCoreAutoWrap: TextView? = null
     private var layoutPhoneCandidates: View? = null
@@ -145,7 +147,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var isTouchpadVisible: Boolean = true
     private var keyboardMode: Boolean = false
     private var preKeyboardY: Int? = null
-    private var activeTabMacros: Boolean = false
+    // 0 = main, 1 = macros, 2 = mouse/keyboard.
+    private var activeTab: Int = 0
     private var pendingAutoWrapFeedback: Boolean = false
     private var pendingSilentHotkeyCount: Int = 0
     private var copyInFlight: Boolean = false
@@ -408,8 +411,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         containerCustomButtons = view.findViewById(R.id.containerCustomButtons)
         layoutTabMain = view.findViewById(R.id.scrollOverlayMain)
         layoutTabMacros = view.findViewById(R.id.layoutTabMacros)
+        layoutTabInput = view.findViewById(R.id.scrollOverlayInput)
         tabOverlayMain = view.findViewById(R.id.tabOverlayMain)
         tabOverlayMacros = view.findViewById(R.id.tabOverlayMacros)
+        tabOverlayInput = view.findViewById(R.id.tabOverlayInput)
         tvMacrosEmpty = view.findViewById(R.id.tvMacrosEmpty)
         btnCoreAutoWrap = view.findViewById(R.id.btnCoreAutoWrap)
         val btnCoreSilentCall = view.findViewById<View>(R.id.btnCoreSilentCall)
@@ -488,41 +493,39 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
         updateTouchpadToggleVisual()
 
-        tabOverlayMain?.setOnClickListener {
-            if (activeTabMacros) {
-                it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                activeTabMacros = false
-                applyActiveTab()
-            }
-        }
-        tabOverlayMacros?.setOnClickListener {
-            if (!activeTabMacros) {
-                it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                if (keyboardMode) view.findViewById<View>(R.id.btnInputMouse).performClick()
-                activeTabMacros = true
-                setKeyboardFocusable(false)
-                applyActiveTab()
-            }
-        }
-
-        btnToggleTouchpad.setOnClickListener {
+        fun selectSection(section: Int) {
+            if (activeTab == section) return
             if (keyboardMode) view.findViewById<View>(R.id.btnInputMouse).performClick()
-            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            if (activeTabMacros) {
-                activeTabMacros = false
+            if (section == 2 && !isTouchpadVisible) {
                 isTouchpadVisible = true
                 ZolToolPrefs.setOverlayTouchpadVisible(this, true)
                 layoutTouchpadContainer?.visibility = View.VISIBLE
-                applyActiveTab()
                 updateTouchpadToggleVisual()
-                return@setOnClickListener
             }
-            isTouchpadVisible = !isTouchpadVisible
-            ZolToolPrefs.setOverlayTouchpadVisible(this, isTouchpadVisible)
-            layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
+            activeTab = section
+            setKeyboardFocusable(false)
+            applyActiveTab()
+        }
+        tabOverlayMain?.setOnClickListener { selectSection(0) }
+        tabOverlayMacros?.setOnClickListener { selectSection(1) }
+        tabOverlayInput?.setOnClickListener { selectSection(2) }
+
+        btnToggleTouchpad.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (activeTab != 2) {
+                isTouchpadVisible = true
+                ZolToolPrefs.setOverlayTouchpadVisible(this, true)
+                layoutTouchpadContainer?.visibility = View.VISIBLE
+                selectSection(2)
+            } else if (keyboardMode) {
+                view.findViewById<View>(R.id.btnInputMouse).performClick()
+            } else {
+                isTouchpadVisible = !isTouchpadVisible
+                ZolToolPrefs.setOverlayTouchpadVisible(this, isTouchpadVisible)
+                layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
+                clampAndUpdatePosition()
+            }
             updateTouchpadToggleVisual()
-            clampAndUpdatePosition()
-            rootView?.post { clampAndUpdatePosition() }
         }
 
         btnTheme.setOnClickListener {
@@ -646,29 +649,14 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     private fun applyActiveTab(reclamp: Boolean = true) {
-        layoutTabMain?.visibility = if (activeTabMacros) View.GONE else View.VISIBLE
-        layoutTabMacros?.visibility = if (activeTabMacros) View.VISIBLE else View.GONE
-
+        layoutTabMain?.visibility = if (activeTab == 0) View.VISIBLE else View.GONE
+        layoutTabMacros?.visibility = if (activeTab == 1) View.VISIBLE else View.GONE
+        layoutTabInput?.visibility = if (activeTab == 2) View.VISIBLE else View.GONE
         val onAccent = ContextCompat.getColor(overlayContext, R.color.overlay_btn_on_accent)
         val muted = ContextCompat.getColor(overlayContext, R.color.overlay_text_muted)
-
-        tabOverlayMain?.apply {
-            if (!activeTabMacros) {
-                setBackgroundResource(R.drawable.bg_overlay_tab_active)
-                setTextColor(onAccent)
-            } else {
-                setBackgroundColor(Color.TRANSPARENT)
-                setTextColor(muted)
-            }
-        }
-        tabOverlayMacros?.apply {
-            if (activeTabMacros) {
-                setBackgroundResource(R.drawable.bg_overlay_tab_active)
-                setTextColor(onAccent)
-            } else {
-                setBackgroundColor(Color.TRANSPARENT)
-                setTextColor(muted)
-            }
+        listOf(tabOverlayMain, tabOverlayMacros, tabOverlayInput).forEachIndexed { index, tab ->
+            tab?.setBackgroundResource(if (activeTab == index) R.drawable.bg_overlay_tab_active else android.R.color.transparent)
+            tab?.setTextColor(if (activeTab == index) onAccent else muted)
         }
         if (reclamp) {
             clampAndUpdatePosition()
@@ -739,7 +727,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         val text = view.findViewById<EditText>(R.id.editRemoteText)
         val label = view.findViewById<EditText>(R.id.editShortcutLabel)
         val container = view.findViewById<LinearLayout>(R.id.containerKeyboardShortcuts)
-        val scroller = view.findViewById<ScrollView>(R.id.scrollOverlayMain)
+        val scroller = view.findViewById<ScrollView>(R.id.scrollOverlayInput)
 
         fun updateMode() {
             panel.visibility = if (keyboardMode) View.VISIBLE else View.GONE
@@ -1612,7 +1600,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
     override fun onMacrosSyncedFromDesktop(count: Int) {
         populateCustomButtons()
-        if (activeTabMacros) {
+        if (activeTab == 1) {
             rootView?.post { clampAndUpdatePosition() }
         }
         showFeedback(overlayContext.getString(R.string.toast_macros_synced_count, count))

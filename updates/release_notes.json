@@ -1,5 +1,5 @@
 {
-  "version": "2.8.7",
-  "en": "A tidier floating phone controller with compact buttons and mouse/keyboard modes. Use your phone's keyboard to send text and save local text shortcuts; Enter and Backspace control the laptop. On desktop, select a saved backup and save a separate copy for sharing, with a privacy reminder. Existing automatic call classification and backup schedules remain unchanged.",
-  "ar": "تنسيق وتصغير أزرار لوحة الهاتف العائمة مع وضعي الماوس والكيبورد. اكتب بلوحة هاتفك وأرسل النص للابتوب، واحفظ اختصارات نصية على الهاتف، مع زري الإدخال والحذف للابتوب. في اللابتوب اختر نسخة احتياطية محفوظة واحفظ منها نسخة للمشاركة مع تنبيه للخصوصية. لم تتغير مراقبة تصنيف المكالمات أو مواعيد النسخ التلقائي."
+  "version": "2.8.8",
+  "en": "The phone overlay now has three compact sections: Main, Macros, and Mouse/Keyboard. Browser-tab controls and the scroll strip stay visible in all three. Desktop improves disconnect-control recognition, re-arms sooner for the next call, and shows why monitoring may be unavailable. Keep Genesys in front and verify actual call handling; automatic detection depends on browser accessibility and your calibrated points.",
+  "ar": "تقسيم نافذة الهاتف العائمة إلى الرئيسية والماكرو والماوس/الكيبورد، مع تثبيت أزرار التنقل بين التبويبات وشريط التمرير في الأقسام الثلاثة. تحسين تعرف اللابتوب على زر المكالمة وإعادة استعداد المراقبة للمكالمة التالية مع توضيح سبب توقفها. أبقِ Genesys في المقدمة واختبر التصنيف الفعلي؛ يعتمد التعرف التلقائي على إتاحة المتصفح والنقاط المحددة."
 }

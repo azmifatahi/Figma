@@ -805,3 +805,110 @@ def test_in_place_ui_config_toggle_updates_owned_watcher_snapshot() -> None:
     svc.update_config(cfg)
     assert not svc.enabled and svc.state_name == gw.STATE_DISABLED
     assert svc._config_generation == 2
+
+
+def test_disconnect_control_identification_handles_accessibility_labels():
+    for text in ('Disconnect', 'Call: Disconnect', 'disconnectButton', 'End Call', 'Hang Up'):
+        assert gw.is_disconnect_control_label(text)
+        info = gw._classify_genesys_nodes([gw.UiNode(text, 'button', (200, 100, 80, 40))])
+        assert len(info['disconnect']) == 1
+    for text in ('Disconnected Call', 'Call Center Service-Disconnected Call', 'Wrap-up Codes', 'Reconnect'):
+        assert not gw.is_disconnect_control_label(text)
+
+
+def test_watcher_can_rearm_quickly_for_next_call():
+    clock = _FakeClock()
+    cfg = gw.GenesysConfig(enabled=True, manual_points=True)
+    sm = gw.GenesysStateMachine(cfg, monotonic_fn=clock)
+    sm.step(_obs())
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(.2)
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(3)
+    sm.step(_obs())
+    clock.advance(.2)
+    sm.step(_obs())
+    clock.advance(.4)
+    assert sm.step(_obs())[0] == gw.ACTION_TRIGGER_DISCONNECTED
+    sm.finish_wrap_up()
+    clock.advance(.2)
+    assert sm.step(_obs())[1] == 'cooldown_done'
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(.2)
+    assert sm.step(_obs(has_disconnect=True))[1] == 'call_entered_armed'
+
+
+def test_cancellation_requires_clear_before_rearming():
+    clock = _FakeClock()
+    sm = gw.GenesysStateMachine(gw.GenesysConfig(enabled=True, manual_points=True), monotonic_fn=clock)
+    sm.step(_obs())
+    sm.step(_obs(has_disconnect=True))
+    sm.step(_obs(has_disconnect=True))
+    clock.advance(2)
+    sm.step(_obs())
+    sm.step(_obs())
+    assert sm.state == gw.STATE_GRACE_WAIT
+    assert sm.step(_obs(esc_pressed=True))[1] == 'grace_cancelled_esc'
+    assert sm.step(_obs(has_disconnect=True))[0] == gw.ACTION_NONE
+    assert sm.state == gw.STATE_COOLDOWN
+    sm.step(_obs())
+    assert sm.state == gw.STATE_COOLDOWN
+    sm.step(_obs())
+    assert sm.state == gw.STATE_IDLE
+
+
+def test_poll_reads_accessible_id_and_never_treats_truncation_as_disconnect(monkeypatch):
+    import types
+    import screen_scanner as ss
+
+    class Element:
+        CachedBoundingRectangle = types.SimpleNamespace(left=10, top=10, right=90, bottom=50)
+        CachedControlType = 50000
+        CachedIsOffscreen = False
+        CachedIsEnabled = True
+        CachedName = 'Call'
+        CachedHelpText = ''
+        def __init__(self, code=''): self.code = code
+        def GetCachedPropertyValue(self, prop): return self.code if prop == 30092 else ''
+    class Array:
+        def __init__(self, items): self.items, self.Length = items, len(items)
+        def GetElement(self, index): return self.items[index]
+    class Cache:
+        def AddProperty(self, _): pass
+    class Root:
+        def __init__(self, items): self.items = items
+        def FindAllBuildCache(self, *args): return Array(self.items)
+    class Automation:
+        def __init__(self, items): self.items = items
+        def CreateCacheRequest(self): return Cache()
+        def ElementFromHandle(self, hwnd): return Root(self.items)
+        def CreatePropertyCondition(self, *args): return None
+    class Worker:
+        def run(self, fn, **kwargs): return fn()
+    monkeypatch.setattr(gw.sys, 'platform', 'win32')
+    monkeypatch.setattr(gw, '_get_poll_worker', lambda: Worker())
+    uia = types.SimpleNamespace(UIA_ButtonControlTypeId=50000, TreeScope_Subtree=7)
+    monkeypatch.setattr(ss, '_get_uia_client', lambda: (uia, Automation([Element('disconnectButton')]), ''))
+    nodes, unknown = gw._query_window_ui_nodes_ex(12, mode='poll', use_poll_worker=True)
+    assert not unknown and len(gw._classify_genesys_nodes(nodes)['disconnect']) == 1
+    monkeypatch.setattr(ss, '_get_uia_client', lambda: (uia, Automation([Element()] * 1201), ''))
+    _, unknown = gw._query_window_ui_nodes_ex(12, mode='poll', use_poll_worker=True)
+    assert unknown
+
+
+def test_overlay_shared_controls_outside_three_sections():
+    import xml.etree.ElementTree as ET
+    root = ET.parse(Path(__file__).resolve().parents[2] / 'android-app/app/src/main/res/layout/overlay_control_pad.xml').getroot()
+    aid = '{http://schemas.android.com/apk/res/android}id'
+    def find(name):
+        matches = [e for e in root.iter() if e.get(aid) == '@+id/' + name]
+        assert len(matches) == 1, name
+        return matches[0]
+    sections = [find('scrollOverlayMain'), find('layoutTabMacros'), find('scrollOverlayInput')]
+    for name in ('viewScrollStrip', 'btnCoreTabPrev', 'btnCoreTabNext'):
+        item = find(name)
+        assert all(item not in list(section.iter()) for section in sections)
+    assert find('layoutKeyboard') in list(sections[2].iter())
+    assert find('layoutTouchpadContainer') in list(sections[2].iter())
+    for name in ('tabOverlayMain', 'tabOverlayMacros', 'tabOverlayInput'):
+        find(name)

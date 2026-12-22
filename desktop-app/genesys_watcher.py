@@ -288,6 +288,16 @@ def is_forbidden_call_control(label: str | None) -> bool:
     return False
 
 
+def is_disconnect_control_label(label: str | None) -> bool:
+    """Recognize call-control labels/automation IDs, never wrap-up code text."""
+    raw = re.sub(r"([a-z])([A-Z])", r"\1 \2", str(label or ""))
+    norm = normalize_label(_NON_ALNUM_RE.sub(" ", raw))
+    if not norm or any(word in norm.split() for word in ("service", "wrap", "disconnected")):
+        return False
+    padded = f" {norm} "
+    return any(f" {lbl} " in padded for lbl in _DISCONNECT_LABELS)
+
+
 def is_point_near_forbidden(
     pt: Tuple[int, int],
     forbidden_rects: Sequence[Tuple[int, int, int, int]],
@@ -482,6 +492,8 @@ class GenesysStateMachine:
             self._cooldown_until = now + self._cfg.cooldown_seconds
         self._call_seen_count = 0
         self._missing_count = 0
+        # The completed operation already followed a confirmed disappearance.
+        self._idle_clear_count = 1
 
     def recommended_poll_ms(self) -> int:
         if self.state == STATE_DISABLED:
@@ -493,7 +505,7 @@ class GenesysStateMachine:
         if self.state == STATE_AGENT_OWNED:
             return 1200
         if self.state == STATE_COOLDOWN:
-            return 600
+            return 200
         return 200
 
     def step(self, obs: GenesysObservation) -> Tuple[str, str]:
@@ -576,14 +588,17 @@ class GenesysStateMachine:
         if self.state == STATE_GRACE_WAIT:
             if obs.esc_pressed:
                 self.state = STATE_COOLDOWN
+                self._idle_clear_count = 0
                 self._cooldown_until = now + self._cfg.cooldown_seconds
                 return ACTION_NONE, "grace_cancelled_esc"
             if obs.user_interacted:
                 self.state = STATE_COOLDOWN
+                self._idle_clear_count = 0
                 self._cooldown_until = now + self._cfg.cooldown_seconds
                 return ACTION_NONE, "grace_cancelled_user"
             if not obs.window_visible or not obs.window_foreground:
                 self.state = STATE_COOLDOWN
+                self._idle_clear_count = 0
                 self._cooldown_until = now + self._cfg.cooldown_seconds
                 return ACTION_NONE, "grace_cancelled_focus"
             if obs.has_disconnect:
@@ -611,10 +626,15 @@ class GenesysStateMachine:
             return ACTION_NONE, ""
 
         if self.state == STATE_COOLDOWN:
-            if now >= self._cooldown_until and not obs.has_disconnect:
-                self.state = STATE_IDLE
-                self._call_seen_count = 0
-                return ACTION_NONE, "cooldown_done"
+            if obs.window_visible and obs.window_foreground and not obs.has_disconnect:
+                self._idle_clear_count += 1
+                if obs.on_queue or self._idle_clear_count >= 2 or now >= self._cooldown_until:
+                    self.state = STATE_IDLE
+                    self._call_seen_count = 0
+                    self._idle_clear_count = 0
+                    return ACTION_NONE, "cooldown_done"
+            elif obs.has_disconnect:
+                self._idle_clear_count = 0
             return ACTION_NONE, ""
 
         return ACTION_NONE, ""
@@ -772,7 +792,7 @@ def _query_window_ui_nodes_ex(
     import screen_scanner as ss
 
     is_poll = mode == "poll"
-    max_nodes = 400 if is_poll else 3000
+    max_nodes = 1200 if is_poll else 3000
 
     def _worker() -> List[UiNode]:
         uia, automation, _err = ss._get_uia_client()
@@ -817,11 +837,14 @@ def _query_window_ui_nodes_ex(
                 if is_poll:
                     raise RuntimeError("UI Automation query unavailable")
                 return []
-            total = min(int(arr.Length or 0), max_nodes)
+            available = int(arr.Length or 0)
+            total = min(available, max_nodes)
+            incomplete = available > max_nodes
             deadline = time.monotonic() + max(0.2, timeout_s - 0.05)
             out: List[UiNode] = []
             for i in range(total):
                 if (i & 63) == 63 and time.monotonic() > deadline:
+                    incomplete = True
                     break
                 el = arr.GetElement(i)
                 try:
@@ -886,13 +909,17 @@ def _query_window_ui_nodes_ex(
                             sv = val.strip()
                             if sv and sv not in parts:
                                 parts.append(sv)
-                                if is_poll or len(parts) >= 2:
+                                if len(parts) >= 3:
                                     break
                     except Exception:
                         pass
-                label = " ".join(parts)
+                # Preserve a control's accessible label/ID even if another property
+                # contains a generic name first (e.g. "Call" + "disconnectButton").
+                label = next((p for p in parts if is_disconnect_control_label(p)), " ".join(parts))
                 if label or (not is_poll and kind == "edit" and w >= 60 and 18 <= h <= 72):
                     out.append(UiNode(label=label, control_type=kind, rect=rect, enabled=enabled))
+            if is_poll and incomplete and not any(is_disconnect_control_label(n.label) for n in out):
+                raise RuntimeError("Incomplete UI Automation poll")
             return out
         except Exception:
             if is_poll:
@@ -944,9 +971,7 @@ def _classify_genesys_nodes(nodes: Sequence[UiNode]) -> Dict[str, Any]:
             continue
         if any(lbl == norm or norm.startswith(lbl + " ") for lbl in _ON_QUEUE_LABELS):
             on_queue = True
-        if n.control_type in ("button", "other") and is_button_sized and any(
-            norm == lbl or norm.startswith(lbl + " ") for lbl in _DISCONNECT_LABELS
-        ):
+        if n.enabled and n.control_type in ("button", "other") and is_button_sized and is_disconnect_control_label(n.label):
             disconnect_nodes.append(n)
             call_control_nodes.append(n)
             continue
@@ -1467,7 +1492,9 @@ class GenesysWatcherService:
         self._last_emitted_state: str = ""
         self._last_emitted_enabled: Optional[bool] = None
         self._last_emitted_sec: int = -1
+        self._last_emitted_monitor_status: str = ""
         self._last_window_title: Optional[str] = None
+        self._monitor_status: str = "waiting"
 
     @property
     def state_name(self) -> str:
@@ -1481,7 +1508,9 @@ class GenesysWatcherService:
 
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
-            return self._sm.snapshot()
+            snap = self._sm.snapshot()
+            snap["monitorStatus"] = self._monitor_status
+            return snap
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -1552,11 +1581,13 @@ class GenesysWatcherService:
             and snap["state"] == self._last_emitted_state
             and snap["enabled"] == self._last_emitted_enabled
             and sec == self._last_emitted_sec
+            and snap["monitorStatus"] == self._last_emitted_monitor_status
         ):
             return
         self._last_emitted_state = snap["state"]
         self._last_emitted_enabled = bool(snap["enabled"])
         self._last_emitted_sec = sec
+        self._last_emitted_monitor_status = snap["monitorStatus"]
         if self._on_state_changed is not None:
             try:
                 self._on_state_changed(snap)
@@ -1616,7 +1647,7 @@ class GenesysWatcherService:
             hwnd,
             mode="poll",
             include_text=False,
-            timeout_s=0.25,
+            timeout_s=0.65,
             window_rect=wrect,
             use_poll_worker=True,
             skip_if_busy=True,
@@ -1654,6 +1685,9 @@ class GenesysWatcherService:
 
                 obs = self._observe(cfg, in_grace=(state == STATE_GRACE_WAIT))
                 with self._lock:
+                    self._monitor_status = ("window_missing" if not obs.window_visible else
+                                            "background" if not obs.window_foreground else
+                                            "uia_busy" if obs.uia_timed_out else "watching")
                     action, note = self._sm.step(obs)
                     poll_ms = self._sm.recommended_poll_ms()
                     generation = self._config_generation
