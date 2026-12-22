@@ -273,3 +273,23 @@ def test_backup_export_omits_and_import_preserves_machine_device_id(tmp_path: Pa
 
     mgr_b.import_from_file(forged_path, mode="replace", apply_settings=True, timestamp_ms=BASE_TS + 2000)
     assert storage_b.load_config().device_id == id_b
+
+
+def test_copy_saved_backup_for_sharing_preserves_original_and_validation(tmp_path: Path):
+    storage, mgr, _, backup_dir = _make_env(tmp_path)
+    storage.save_config(DesktopConfig())
+    original = mgr.create_backup(reason=REASON_MANUAL)
+    before = original.read_bytes()
+    dest = tmp_path / "share" / "copy.json"
+    assert mgr.copy_saved_backup(original, dest) == dest
+    assert dest.read_bytes() == before == original.read_bytes()
+    assert len(mgr.list_backups()) == 1
+    with pytest.raises(BackupValidationError):
+        mgr.copy_saved_backup(original, original)
+    with pytest.raises(BackupValidationError):
+        mgr.copy_saved_backup(dest, tmp_path / "other.json")
+    broken = backup_dir / "zoltool-backup-broken.json"
+    broken.write_text("not json", encoding="utf-8")
+    with pytest.raises(BackupValidationError):
+        mgr.copy_saved_backup(broken, tmp_path / "bad.json")
+    assert not (tmp_path / "bad.json").exists()

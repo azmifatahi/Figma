@@ -2703,6 +2703,11 @@ def run_gui(*, self_test: bool = False) -> int:
             bkp_row.addWidget(self.btn_export_json, 1)
             bkp_lay.addLayout(bkp_row)
 
+            self.lbl_backup_guide = QLabel()
+            self.lbl_backup_guide.setObjectName("Muted")
+            self.lbl_backup_guide.setWordWrap(True)
+            bkp_lay.addWidget(self.lbl_backup_guide)
+
             self.btn_restore_import = QPushButton()
             self.btn_restore_import.setFixedHeight(34)
             self.btn_restore_import.setCursor(hand)
@@ -3073,6 +3078,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self.lbl_sec_backup.setText(tr("section_backup", lang))
             self.btn_backup_now.setText(tr("btn_backup_now", lang))
             self.btn_export_json.setText(tr("btn_export_json", lang))
+            self.lbl_backup_guide.setText(tr("backup_share_guide", lang))
             self.btn_restore_import.setText(tr("btn_restore_import", lang))
             self.lbl_backup_status.setToolTip(tr("backup_folder_tip", lang, path=str(self._backup_mgr.backup_dir)))
             self._refresh_backup_status()
@@ -4693,6 +4699,11 @@ def run_gui(*, self_test: bool = False) -> int:
             btn_import.setObjectName("SmallBtn")
             btn_import.setFixedHeight(34)
 
+            btn_share = QPushButton(tr("btn_share_backup", lang))
+            btn_share.setObjectName("SmallBtn")
+            btn_share.setFixedHeight(34)
+            btn_share.setEnabled(False)
+
             btn_restore = QPushButton(tr("btn_restore_selected", lang))
             btn_restore.setObjectName("PrimaryBtn")
             btn_restore.setFixedHeight(34)
@@ -4703,6 +4714,27 @@ def run_gui(*, self_test: bool = False) -> int:
             btn_close.clicked.connect(dlg.reject)
 
             lst.currentRowChanged.connect(lambda row: btn_restore.setEnabled(row >= 0))
+            lst.currentRowChanged.connect(lambda row: btn_share.setEnabled(row >= 0))
+
+            def _share_selected() -> None:
+                cur = lst.currentItem()
+                if cur is None:
+                    return
+                src = Path(str(cur.data(Qt.ItemDataRole.UserRole)))
+                if QMessageBox.question(dlg, tr("btn_share_backup", lang), tr("backup_share_warning", lang),
+                                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                        QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                    return
+                chosen, _ = QFileDialog.getSaveFileName(dlg, tr("btn_share_backup", lang),
+                                                       str(Path.home() / src.name), tr("file_filter_json", lang))
+                if not chosen:
+                    return
+                try:
+                    dest = self._backup_mgr.copy_saved_backup(src, chosen)
+                    self._append_log(tr("backup_share_saved", lang, path=str(dest)))
+                    QMessageBox.information(dlg, tr("btn_share_backup", lang), tr("backup_share_saved", lang, path=str(dest)))
+                except Exception as exc:
+                    QMessageBox.warning(dlg, tr("section_backup", lang), tr("err_backup_failed", lang, error=str(exc)))
 
             def _do_restore_selected() -> None:
                 cur = lst.currentItem()
@@ -4725,12 +4757,14 @@ def run_gui(*, self_test: bool = False) -> int:
             btn_restore.clicked.connect(_do_restore_selected)
             lst.itemDoubleClicked.connect(lambda _item: _do_restore_selected())
             btn_import.clicked.connect(_do_pick_file)
+            btn_share.clicked.connect(_share_selected)
 
             btn_row.addWidget(btn_folder)
             btn_row.addWidget(btn_import)
             btn_row.addStretch(1)
             btn_row.addWidget(btn_restore)
             btn_row.addWidget(btn_close)
+            lay.addWidget(btn_share)
             lay.addLayout(btn_row)
             dlg.exec()
 

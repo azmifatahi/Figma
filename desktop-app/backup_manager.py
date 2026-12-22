@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import threading
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -598,6 +599,33 @@ class BackupManager:
         except OSError as exc:
             raise BackupValidationError(f"Could not read file: {exc}") from exc
         return parse_and_validate_backup(raw_text)
+
+    def copy_saved_backup(self, source: Path | str, destination: Path | str) -> Path:
+        """Copy a selected, validated managed backup to a user-chosen sharing location.
+
+        Does not transmit data or change the source backup/retention metadata.
+        """
+        src, dest = Path(source), Path(destination)
+        with self._lock:
+            if src.parent.resolve() != self.backup_dir.resolve() or src.is_symlink() or not self._is_managed_backup_file(src):
+                raise BackupValidationError("Select a saved backup from the backup manager.")
+            if dest.resolve() == src.resolve() or dest.parent.resolve() == self.backup_dir.resolve():
+                raise BackupValidationError("Choose a location outside the backup folder.")
+            raw = src.read_bytes()
+            parse_and_validate_backup(raw.decode("utf-8"))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            temp_name = None
+            try:
+                with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=".zoltool-share-", delete=False) as temp:
+                    temp_name = temp.name
+                    temp.write(raw)
+                    temp.flush()
+                    os.fsync(temp.fileno())
+                os.replace(temp_name, dest)
+            finally:
+                if temp_name and os.path.exists(temp_name):
+                    os.unlink(temp_name)
+            return dest
 
     def import_from_file(
         self,
