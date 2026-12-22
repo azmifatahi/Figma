@@ -475,4 +475,6 @@
     <string name="overlay_key_backspace">⌫ حذف</string>
     <string name="overlay_key_enter">↵ إدخال</string>
     <string name="overlay_tab_input">ماوس / كيبورد</string>
+    <string name="overlay_show_mouse">إظهار الماوس</string>
+    <string name="overlay_hide_mouse">إخفاء الماوس</string>
 </resources>

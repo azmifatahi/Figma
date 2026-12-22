@@ -475,4 +475,6 @@
     <string name="overlay_key_backspace">⌫ Backspace</string>
     <string name="overlay_key_enter">↵ Enter</string>
     <string name="overlay_tab_input">Mouse / Keys</string>
+    <string name="overlay_show_mouse">Show mouse</string>
+    <string name="overlay_hide_mouse">Hide mouse</string>
 </resources>

@@ -223,78 +223,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-            <!-- Browser Tab Switcher (fixed LTR so left chevron always sits on the left) -->
-            <LinearLayout
-                android:id="@+id/layoutTabSwitchRow"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:layoutDirection="ltr"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/btnCoreTabPrev"
-                    android:layout_width="0dp"
-                    android:layout_height="32dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_overlay_button"
-                    android:clickable="true"
-                    android:contentDescription="@string/cd_tab_prev"
-                    android:drawablePadding="4dp"
-                    android:drawableStart="@drawable/ic_tab_prev"
-                    android:drawableTint="@color/overlay_text"
-                    android:ellipsize="end"
-                    android:focusable="false"
-                    android:gravity="center"
-                    android:layoutDirection="ltr"
-                    android:maxLines="1"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/action_tab_prev"
-                    android:textColor="@color/overlay_text"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/viewScrollStrip"
-                    android:layout_width="52dp"
-                    android:layout_height="32dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_overlay_button"
-                    android:clickable="true"
-                    android:focusable="false"
-                    android:gravity="center"
-                    android:contentDescription="@string/touchpad_scroll_strip"
-                    android:text="↕"
-                    android:textColor="@color/overlay_text"
-                    android:textSize="22sp" />
-
-                <TextView
-                    android:id="@+id/btnCoreTabNext"
-                    android:layout_width="0dp"
-                    android:layout_height="32dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_overlay_button"
-                    android:clickable="true"
-                    android:contentDescription="@string/cd_tab_next"
-                    android:drawableEnd="@drawable/ic_tab_next"
-                    android:drawablePadding="4dp"
-                    android:drawableTint="@color/overlay_text"
-                    android:ellipsize="end"
-                    android:focusable="false"
-                    android:gravity="center"
-                    android:layoutDirection="ltr"
-                    android:maxLines="1"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/action_tab_next"
-                    android:textColor="@color/overlay_text"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-
         <!-- Main controls scroll when the keyboard is open or on small screens. -->
         <ScrollView
             android:id="@+id/scrollOverlayMain"
@@ -599,13 +527,71 @@
                     android:textColor="@color/overlay_text_muted" android:textSize="10sp" />
             </LinearLayout>
 
+        </LinearLayout>
+
+        </ScrollView>
+
+        <!-- Tab 2: Custom Macro Buttons Only (vertical scrollable 2-column grid) -->
+        <LinearLayout
+            android:id="@+id/layoutTabMacros"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <ScrollView
+                android:id="@+id/scrollCustomButtons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fadeScrollbars="true"
+                android:overScrollMode="ifContentScrolls"
+                android:scrollbars="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/containerCustomButtons"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
+
+            <TextView
+                android:id="@+id/tvMacrosEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_overlay_strip"
+                android:gravity="center"
+                android:lineSpacingExtra="2dp"
+                android:padding="16dp"
+                android:text="@string/overlay_macros_empty"
+                android:textColor="@color/overlay_text_muted"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- One shared mouse can be opened without leaving Main or Macros. -->
+        <TextView
+            android:id="@+id/btnInlineMouse"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_overlay_button"
+            android:clickable="true"
+            android:focusable="false"
+            android:gravity="center"
+            android:text="@string/overlay_show_mouse"
+            android:textColor="@color/overlay_text"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
             <!-- Compact Mini Virtual Touchpad + Dedicated L/R Buttons -->
             <LinearLayout
                 android:id="@+id/layoutTouchpadContainer"
                 android:layout_width="match_parent"
-                android:layout_height="116dp"
-                android:layout_marginTop="9dp"
-                android:orientation="horizontal">
+                android:layout_height="100dp"
+                android:layout_marginTop="5dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
 
                 <FrameLayout
                     android:id="@+id/viewTouchpad"
@@ -671,47 +657,6 @@
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
-
-        </ScrollView>
-
-        <!-- Tab 2: Custom Macro Buttons Only (vertical scrollable 2-column grid) -->
-        <LinearLayout
-            android:id="@+id/layoutTabMacros"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <ScrollView
-                android:id="@+id/scrollCustomButtons"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fadeScrollbars="true"
-                android:overScrollMode="ifContentScrolls"
-                android:scrollbars="vertical"
-                android:visibility="gone">
-
-                <LinearLayout
-                    android:id="@+id/containerCustomButtons"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-            </ScrollView>
-
-            <TextView
-                android:id="@+id/tvMacrosEmpty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_overlay_strip"
-                android:gravity="center"
-                android:lineSpacingExtra="2dp"
-                android:padding="16dp"
-                android:text="@string/overlay_macros_empty"
-                android:textColor="@color/overlay_text_muted"
-                android:textSize="11sp"
-                android:visibility="gone" />
-        </LinearLayout>
 
         <!-- Running Macro Progress, Countdown & Stop Bar (always visible across tabs) -->
         <LinearLayout
@@ -782,6 +727,82 @@
             android:textSize="10.5sp"
             android:textStyle="bold"
             android:visibility="gone" />
+
+            <!-- Shared bottom bar: tab navigation and scroll, outside every section. -->
+            <LinearLayout
+                android:id="@+id/layoutTabSwitchRow"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_overlay_strip"
+                android:gravity="center_vertical"
+                android:padding="4dp"
+                android:layoutDirection="ltr"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnCoreTabPrev"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_overlay_button"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_tab_prev"
+                    android:drawablePadding="4dp"
+                    android:drawableStart="@drawable/ic_tab_prev"
+                    android:drawableTint="@color/overlay_text"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:gravity="center"
+                    android:layoutDirection="ltr"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/action_tab_prev"
+                    android:textColor="@color/overlay_text"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/viewScrollStrip"
+                    android:layout_width="52dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_overlay_button"
+                    android:clickable="true"
+                    android:focusable="false"
+                    android:gravity="center"
+                    android:contentDescription="@string/touchpad_scroll_strip"
+                    android:text="↕"
+                    android:textColor="@color/overlay_text"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:id="@+id/btnCoreTabNext"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_overlay_button"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_tab_next"
+                    android:drawableEnd="@drawable/ic_tab_next"
+                    android:drawablePadding="4dp"
+                    android:drawableTint="@color/overlay_text"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:gravity="center"
+                    android:layoutDirection="ltr"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/action_tab_next"
+                    android:textColor="@color/overlay_text"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+
 
     </LinearLayout>
 
