@@ -88,7 +88,7 @@
     <string name="action_tab_next">Tab Right</string>
     <string name="cd_tab_prev">Switch to browser tab on the left (Ctrl+Shift+Tab)</string>
     <string name="cd_tab_next">Switch to browser tab on the right (Ctrl+Tab)</string>
-    <string name="overlay_tab_main">Main &amp; Mouse</string>
+    <string name="overlay_tab_main">Main</string>
     <string name="overlay_tab_macros">Macros</string>
     <string name="overlay_tab_macros_count">Macros (%1$d)</string>
     <string name="overlay_macros_empty">No overlay macros yet. Add or enable one from the desktop app.</string>
@@ -474,4 +474,5 @@
     <string name="overlay_shortcut_limit">Maximum 12 shortcuts</string>
     <string name="overlay_key_backspace">⌫ Backspace</string>
     <string name="overlay_key_enter">↵ Enter</string>
+    <string name="overlay_tab_input">Mouse / Keys</string>
 </resources>

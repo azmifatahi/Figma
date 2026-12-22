@@ -88,7 +88,7 @@
     <string name="action_tab_next">تبويب يمين</string>
     <string name="cd_tab_prev">الانتقال إلى التبويب على اليسار (Ctrl+Shift+Tab)</string>
     <string name="cd_tab_next">الانتقال إلى التبويب على اليمين (Ctrl+Tab)</string>
-    <string name="overlay_tab_main">الرئيسية والماوس</string>
+    <string name="overlay_tab_main">الرئيسية</string>
     <string name="overlay_tab_macros">الأزرار</string>
     <string name="overlay_tab_macros_count">الأزرار (%1$d)</string>
     <string name="overlay_macros_empty">لا توجد أزرار مخصصة حالياً. أضف أو فعّل ماكرو من تطبيق الكمبيوتر.</string>
@@ -474,4 +474,5 @@
     <string name="overlay_shortcut_limit">الحد الأقصى ١٢ اختصاراً</string>
     <string name="overlay_key_backspace">⌫ حذف</string>
     <string name="overlay_key_enter">↵ إدخال</string>
+    <string name="overlay_tab_input">ماوس / كيبورد</string>
 </resources>
