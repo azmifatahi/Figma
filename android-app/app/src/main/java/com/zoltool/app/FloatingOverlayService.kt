@@ -149,6 +149,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var preKeyboardY: Int? = null
     // 0 = main, 1 = macros, 2 = mouse/keyboard.
     private var activeTab: Int = 0
+    private var mainMouseVisible = false
+    private var macrosMouseVisible = false
     private var pendingAutoWrapFeedback: Boolean = false
     private var pendingSilentHotkeyCount: Int = 0
     private var copyInFlight: Boolean = false
@@ -480,31 +482,17 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             stopSelf()
         }
 
-        val updateTouchpadToggleVisual = {
-            btnToggleTouchpad.setBackgroundResource(
-                if (isTouchpadVisible) R.drawable.bg_overlay_icon_btn_active else R.drawable.bg_overlay_icon_btn,
-            )
-            btnToggleTouchpad.imageTintList = ColorStateList.valueOf(
-                ContextCompat.getColor(
-                    overlayContext,
-                    if (isTouchpadVisible) R.color.color_primary else R.color.overlay_text_muted,
-                ),
-            )
-        }
-        updateTouchpadToggleVisual()
-
         fun selectSection(section: Int) {
             if (activeTab == section) return
             if (keyboardMode) view.findViewById<View>(R.id.btnInputMouse).performClick()
             if (section == 2 && !isTouchpadVisible) {
                 isTouchpadVisible = true
                 ZolToolPrefs.setOverlayTouchpadVisible(this, true)
-                layoutTouchpadContainer?.visibility = View.VISIBLE
-                updateTouchpadToggleVisual()
             }
             activeTab = section
             setKeyboardFocusable(false)
             applyActiveTab()
+            if (activeTab == 1) populateCustomButtons()
         }
         tabOverlayMain?.setOnClickListener { selectSection(0) }
         tabOverlayMacros?.setOnClickListener { selectSection(1) }
@@ -512,20 +500,25 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         btnToggleTouchpad.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            if (activeTab != 2) {
-                isTouchpadVisible = true
-                ZolToolPrefs.setOverlayTouchpadVisible(this, true)
-                layoutTouchpadContainer?.visibility = View.VISIBLE
-                selectSection(2)
-            } else if (keyboardMode) {
-                view.findViewById<View>(R.id.btnInputMouse).performClick()
-            } else {
-                isTouchpadVisible = !isTouchpadVisible
-                ZolToolPrefs.setOverlayTouchpadVisible(this, isTouchpadVisible)
-                layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
-                clampAndUpdatePosition()
+            when (activeTab) {
+                0 -> mainMouseVisible = !mainMouseVisible
+                1 -> macrosMouseVisible = !macrosMouseVisible
+                else -> {
+                    if (keyboardMode) {
+                        view.findViewById<View>(R.id.btnInputMouse).performClick()
+                    } else {
+                        isTouchpadVisible = !isTouchpadVisible
+                        ZolToolPrefs.setOverlayTouchpadVisible(this, isTouchpadVisible)
+                    }
+                }
             }
-            updateTouchpadToggleVisual()
+            renderSharedMouse()
+            if (activeTab == 1) populateCustomButtons()
+            clampAndUpdatePosition()
+            rootView?.post { clampAndUpdatePosition() }
+        }
+        view.findViewById<View>(R.id.btnInlineMouse).setOnClickListener {
+            btnToggleTouchpad.performClick()
         }
 
         btnTheme.setOnClickListener {
@@ -639,7 +632,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             return
         }
 
-        layoutTouchpadContainer?.visibility = if (isTouchpadVisible) View.VISIBLE else View.GONE
         applyActiveTab(reclamp = false)
         applyExpandedState()
         renderConnectionStatus(BluetoothBridgeClient.lastStatus)
@@ -652,6 +644,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         layoutTabMain?.visibility = if (activeTab == 0) View.VISIBLE else View.GONE
         layoutTabMacros?.visibility = if (activeTab == 1) View.VISIBLE else View.GONE
         layoutTabInput?.visibility = if (activeTab == 2) View.VISIBLE else View.GONE
+        renderSharedMouse()
         val onAccent = ContextCompat.getColor(overlayContext, R.color.overlay_btn_on_accent)
         val muted = ContextCompat.getColor(overlayContext, R.color.overlay_text_muted)
         listOf(tabOverlayMain, tabOverlayMacros, tabOverlayInput).forEachIndexed { index, tab ->
@@ -661,6 +654,37 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         if (reclamp) {
             clampAndUpdatePosition()
             rootView?.post { clampAndUpdatePosition() }
+        }
+    }
+
+    private fun sharedMouseVisible(): Boolean = when (activeTab) {
+        0 -> mainMouseVisible
+        1 -> macrosMouseVisible
+        else -> !keyboardMode && isTouchpadVisible
+    }
+
+    private fun renderSharedMouse() {
+        val view = rootView ?: return
+        val visible = sharedMouseVisible()
+        layoutTouchpadContainer?.visibility = if (visible) View.VISIBLE else View.GONE
+        view.findViewById<TextView>(R.id.btnInlineMouse).apply {
+            visibility = if (activeTab == 2) View.GONE else View.VISIBLE
+            setText(if (visible) R.string.overlay_hide_mouse else R.string.overlay_show_mouse)
+        }
+        view.findViewById<ImageButton>(R.id.btnOverlayToggleTouchpad).apply {
+            setBackgroundResource(if (visible) R.drawable.bg_overlay_icon_btn_active else R.drawable.bg_overlay_icon_btn)
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(
+                overlayContext, if (visible) R.color.color_primary else R.color.overlay_text_muted,
+            ))
+        }
+        // Leave room for the shared mouse and bottom bar on smaller displays.
+        val mainScroll = view.findViewById<ScrollView>(R.id.scrollOverlayMain)
+        val density = resources.displayMetrics.density
+        val available = (getSafeScreenBounds().height() - (300 * density).roundToInt())
+            .coerceAtLeast((72 * density).roundToInt())
+        mainScroll.layoutParams = mainScroll.layoutParams.apply {
+            height = if (activeTab == 0 && visible) min((200 * density).roundToInt(), available)
+                     else ViewGroup.LayoutParams.WRAP_CONTENT
         }
     }
 
@@ -731,7 +755,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         fun updateMode() {
             panel.visibility = if (keyboardMode) View.VISIBLE else View.GONE
-            layoutTouchpadContainer?.visibility = if (!keyboardMode && isTouchpadVisible) View.VISIBLE else View.GONE
+            renderSharedMouse()
             mouse.setBackgroundResource(if (!keyboardMode) R.drawable.bg_overlay_tab_active else R.drawable.bg_overlay_button)
             keyboard.setBackgroundResource(if (keyboardMode) R.drawable.bg_overlay_tab_active else R.drawable.bg_overlay_button)
             mouse.setTextColor(ContextCompat.getColor(overlayContext, if (!keyboardMode) R.color.overlay_btn_on_accent else R.color.overlay_text))
@@ -971,7 +995,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             currentRowWidth += (if (isFirstInRow) 0 else gapH) + chipW
         }
 
-        val maxScrollPx = (220 * density).roundToInt()
+        val available = (getSafeScreenBounds().height() - (300 * density).roundToInt())
+            .coerceAtLeast((72 * density).roundToInt())
+        val maxScrollPx = min((if (activeTab == 1 && macrosMouseVisible) 110 else 220) * density, available.toFloat()).roundToInt()
         val estimatedPx = rowCount * heightPx + (rowCount - 1).coerceAtLeast(0) * gapV
         scroller.layoutParams = scroller.layoutParams.apply {
             height = if (estimatedPx > maxScrollPx) maxScrollPx else ViewGroup.LayoutParams.WRAP_CONTENT
