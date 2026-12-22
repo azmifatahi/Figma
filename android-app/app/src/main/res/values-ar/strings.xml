@@ -461,4 +461,17 @@
     <string name="overlay_auto_result_failed">تعذر التصنيف التلقائي</string>
     <string name="overlay_auto_result_dry_run">تجربة التصنيف التلقائي فقط</string>
     <string name="overlay_auto_result_sent">أُرسل التصنيف التلقائي؛ تحقق في Genesys</string>
+    <string name="overlay_mode_mouse">الماوس</string>
+    <string name="overlay_mode_keyboard">الكيبورد</string>
+    <string name="overlay_keyboard_hint">اكتب النص لإرساله للابتوب</string>
+    <string name="overlay_shortcut_label">اسم الاختصار</string>
+    <string name="overlay_shortcut_save">حفظ</string>
+    <string name="overlay_keyboard_send">إرسال</string>
+    <string name="overlay_shortcut_hint">اكتب النص واسماً قصيراً ثم احفظ. اضغط للإرسال أو مطولاً للحذف.</string>
+    <string name="overlay_shortcut_deleted">تم حذف الاختصار</string>
+    <string name="overlay_shortcut_saved">تم حفظ الاختصار في الهاتف</string>
+    <string name="overlay_shortcut_invalid">اكتب اسم الاختصار والنص أولاً</string>
+    <string name="overlay_shortcut_limit">الحد الأقصى ١٢ اختصاراً</string>
+    <string name="overlay_key_backspace">⌫ حذف</string>
+    <string name="overlay_key_enter">↵ إدخال</string>
 </resources>

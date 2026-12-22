@@ -181,3 +181,19 @@ The **Auto Disconnected** switch is the existing automatic watcher, not the manu
 ### مراقبة المكالمة المنقطعة تلقائياً
 
 مفتاح **المنقطعة تلقائياً** يشغّل المراقبة الموجودة؛ ليس هو زر التصنيف اليدوي. شغّله قبل ورود المكالمة. المكالمة التي يراقبها التطبيق وتنقطع بين الحد الأدنى المحدد (افتراضياً ثانية) والحد الأقصى (افتراضياً ١٤ ثانية) تُرسل لتصنيف المنقطعة تلقائياً؛ الصامتة تعمل بزرها فقط. في وضع النقاط اليدوية حدد البحث والاقتراح، وفعّل وحدد Done إن أردت الحفظ به. يجب أن تظل نافذة Genesys ظاهرة وفي المقدمة؛ تتأكد المراقبة من اختفاء زر المكالمة، ولا تُصنّف مكالمة كانت جارية عند تشغيل المراقبة. لتقليل التأخير مهلة الإلغاء في وضع النقاط اليدوية لا تزيد عن ٠٫٣ ثانية؛ يبقى التأخير المحدد للوضع الذكي. قد تتوقف العملية للأمان عند انشغال UIA، أو نقص النقاط، أو فقدان التركيز، أو إيقاف المفتاح. يظهر الهاتف نتيجة المحاولة، لكن إرسال النقرات لا يؤكد قبول Genesys للتصنيف. لا يمكن ضمان إتمامها خلال أربع ثوانٍ مع كل متصفح واتصال. أعد المعايرة عند تغيير موضع النافذة أو حجمها، واختبر بالتجربة ثم بمكالمات فعلية.
+
+### Floating keyboard and text shortcuts
+
+On the phone overlay, choose **Keyboard**, tap the text box to use your phone's installed keyboard (including its language and prediction features), then tap **Send** to type the text on the connected computer. Enter and Backspace buttons send those keys to the computer. To save a shortcut, enter the full text and a short label, then tap **Save**. Tap a shortcut to send its full text; hold it to delete it. Up to 12 shortcuts are stored locally on the phone as plain text; do not store passwords or sensitive information. They are not included in desktop backups. Choose **Mouse** to restore the touchpad and close keyboard focus. Sending requires the phone and laptop to be connected, with the intended input field focused on the laptop.
+
+### Sharing an existing backup
+
+On Desktop use **Backup Now** for an on-demand snapshot, then **Manage / share / restore backups**, select a saved entry and choose **Save copy to share**. Pick a location outside the backup folder, then attach the copied JSON in your preferred sharing app. The program does not send the file automatically. Backups may contain private settings or macros; share only with trusted recipients. Automatic backup scheduling and the existing export/restore actions are unchanged.
+
+### الكيبورد والاختصارات في النافذة العائمة
+
+اختر **الكيبورد**، ثم اضغط حقل النص لاستخدام لوحة الهاتف المثبتة وميزاتها مثل اللغة والتنبؤ، واضغط **إرسال** لكتابة النص على اللابتوب المتصل. زرا الإدخال والحذف ينفذان المفتاح على اللابتوب. لحفظ اختصار، اكتب النص الكامل واسماً قصيراً ثم اضغط **حفظ**؛ اضغط الاختصار لإرسال النص كاملاً أو اضغط مطولاً لحذفه. تُحفظ حتى ١٢ اختصاراً كنص عادي على الهاتف فقط، ولا تدخل في نسخة اللابتوب؛ لا تحفظ كلمات مرور أو معلومات حساسة فيها. اختر **الماوس** للعودة للوحة اللمس. يجب اتصال الجهازين وتحديد حقل الكتابة المقصود على اللابتوب.
+
+### مشاركة نسخة محفوظة
+
+على اللابتوب اختر **نسخ احتياطي الآن** لإنشاء نسخة وقتما تريد، ثم **إدارة / مشاركة / استعادة النسخ**، وحدد النسخة واضغط **حفظ نسخة للمشاركة**. اختر مكاناً خارج مجلد النسخ، ثم أرفق ملف JSON في تطبيق الإرسال الذي تفضله؛ التطبيق لا يرسل الملف تلقائياً. قد يحتوي الملف على بيانات خاصة، فشاركه مع من تثق به فقط. النسخ التلقائي والتصدير والاستعادة لا تتغير.
