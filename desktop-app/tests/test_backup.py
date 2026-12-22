@@ -293,3 +293,20 @@ def test_copy_saved_backup_for_sharing_preserves_original_and_validation(tmp_pat
     with pytest.raises(BackupValidationError):
         mgr.copy_saved_backup(broken, tmp_path / "bad.json")
     assert not (tmp_path / "bad.json").exists()
+
+
+def test_phone_shortcuts_round_trip_and_older_backup(tmp_path: Path):
+    _, mgr, _, _ = _make_env(tmp_path)
+    path = tmp_path / 'phone.json'
+    def import_android(settings, mode='merge'):
+        path.write_text(json.dumps({'schemaVersion': 1, 'format': BACKUP_FORMAT,
+            'data': {'settings': {'android': settings}}}), encoding='utf-8')
+        mgr.import_from_file(path, mode=mode, timestamp_ms=BASE_TS)
+    import_android({'keyboardShortcuts': [{'label': 'A', 'text': 'one'}, {'label': 'B', 'text': 'two'}]})
+    import_android({'keyboardShortcuts': [{'label': 'A', 'text': 'changed'}, {'label': 'C', 'text': 'three'}]})
+    data, has_data = mgr.build_backup_data()
+    assert has_data
+    assert data['settings']['android']['keyboardShortcuts'] == [
+        {'label': 'A', 'text': 'changed'}, {'label': 'B', 'text': 'two'}, {'label': 'C', 'text': 'three'}]
+    import_android({'theme': 'light'}, 'replace')
+    assert mgr.build_backup_data()[0]['settings']['android']['keyboardShortcuts'] == data['settings']['android']['keyboardShortcuts']

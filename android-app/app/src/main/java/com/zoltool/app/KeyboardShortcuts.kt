@@ -4,11 +4,11 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Local-only text snippets. A tap sends the full text to the connected computer. */
+/** Text snippets stored on the phone and optionally included in backups. */
 data class KeyboardShortcut(val label: String, val text: String)
 
 object KeyboardShortcuts {
-    private const val KEY = "overlay_keyboard_shortcuts_v1"
+    const val KEY = "overlay_keyboard_shortcuts_v1"
     const val MAX_ITEMS = 12
     const val MAX_LABEL = 16
     const val MAX_TEXT = 500
@@ -19,22 +19,34 @@ object KeyboardShortcuts {
 
     fun load(context: Context): List<KeyboardShortcut> {
         val raw = ZolToolPrefs.prefs(context).getString(KEY, "[]") ?: "[]"
-        return try {
-            val array = JSONArray(raw)
-            (0 until minOf(array.length(), MAX_ITEMS)).mapNotNull { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNull null
-                val label = item.optString("label", "").trim()
-                val text = item.optString("text", "")
-                if (valid(label, text)) KeyboardShortcut(label, text) else null
-            }
-        } catch (_: Exception) { emptyList() }
+        return try { fromJson(JSONArray(raw)) } catch (_: Exception) { emptyList() }
+    }
+
+    fun fromJson(array: JSONArray): List<KeyboardShortcut> =
+        (0 until minOf(array.length(), MAX_ITEMS)).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val label = item.optString("label", "").trim()
+            val text = item.optString("text", "")
+            if (valid(label, text)) KeyboardShortcut(label, text) else null
+        }
+
+    fun toJson(items: List<KeyboardShortcut>): JSONArray = JSONArray().apply {
+        items.take(MAX_ITEMS).filter { valid(it.label, it.text) }.forEach {
+            put(JSONObject().put("label", it.label.trim()).put("text", it.text))
+        }
+    }
+
+    // Merge by label; incoming definitions update matching buttons, up to the UI limit.
+    fun merge(existing: List<KeyboardShortcut>, incoming: List<KeyboardShortcut>): List<KeyboardShortcut> {
+        val merged = existing.filter { valid(it.label, it.text) }.associateBy { it.label.trim() }.toMutableMap()
+        incoming.filter { valid(it.label, it.text) }.forEach { item ->
+            val label = item.label.trim()
+            if (merged.containsKey(label) || merged.size < MAX_ITEMS) merged[label] = item.copy(label = label)
+        }
+        return merged.values.take(MAX_ITEMS)
     }
 
     fun save(context: Context, items: List<KeyboardShortcut>) {
-        val array = JSONArray()
-        items.take(MAX_ITEMS).filter { valid(it.label, it.text) }.forEach {
-            array.put(JSONObject().put("label", it.label.trim()).put("text", it.text))
-        }
-        ZolToolPrefs.prefs(context).edit().putString(KEY, array.toString()).apply()
+        ZolToolPrefs.prefs(context).edit().putString(KEY, toJson(items).toString()).apply()
     }
 }

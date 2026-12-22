@@ -427,7 +427,8 @@ class BackupManager:
         if voice_scroll is not None:
             data["voiceScrollConfig"] = voice_scroll
 
-        has_user_data = bool(macros or phone_macros or voice_commands or scheduled_tasks)
+        has_user_data = bool(macros or phone_macros or voice_commands or scheduled_tasks or
+                             (android_settings and android_settings.get("keyboardShortcuts")))
         return data, has_user_data
 
     def build_envelope(self, reason: str = REASON_MANUAL, timestamp_ms: Optional[int] = None) -> Tuple[Dict[str, Any], str]:
@@ -700,8 +701,34 @@ class BackupManager:
                 new_vault[section] = inc_list
         if isinstance(data.get("voiceScrollConfig"), dict):
             new_vault["voiceScrollConfig"] = copy.deepcopy(data["voiceScrollConfig"])
+        if isinstance(vault.get("androidSettings"), dict):
+            # A desktop-only or older backup cannot remove phone-only settings.
+            new_vault["androidSettings"] = copy.deepcopy(vault["androidSettings"])
         if isinstance(settings_block, dict) and isinstance(settings_block.get("android"), dict):
-            new_vault["androidSettings"] = copy.deepcopy(settings_block["android"])
+            incoming_android = copy.deepcopy(settings_block["android"])
+            old_android = vault.get("androidSettings", {})
+            if isinstance(old_android, dict):
+                if normalized_mode == "merge":
+                    merged_android = copy.deepcopy(old_android)
+                    merged_android.update(incoming_android)
+                    old_shortcuts = old_android.get("keyboardShortcuts")
+                    new_shortcuts = incoming_android.get("keyboardShortcuts")
+                    if isinstance(old_shortcuts, list) and isinstance(new_shortcuts, list):
+                        by_label = {item["label"].strip(): copy.deepcopy(item)
+                                    for item in old_shortcuts if isinstance(item, dict)
+                                    and isinstance(item.get("label"), str) and item["label"].strip()}
+                        for item in new_shortcuts:
+                            if not isinstance(item, dict) or not isinstance(item.get("label"), str):
+                                continue
+                            label = item["label"].strip()
+                            if label and (label in by_label or len(by_label) < 12):
+                                by_label[label] = copy.deepcopy(item)
+                        merged_android["keyboardShortcuts"] = list(by_label.values())[:12]
+                    incoming_android = merged_android
+                elif "keyboardShortcuts" not in incoming_android and "keyboardShortcuts" in old_android:
+                    # Backups predating shortcuts must not silently erase them.
+                    incoming_android["keyboardShortcuts"] = copy.deepcopy(old_android["keyboardShortcuts"])
+            new_vault["androidSettings"] = incoming_android
         if new_vault:
             self.save_pro_vault(new_vault)
 

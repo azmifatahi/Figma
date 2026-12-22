@@ -223,3 +223,61 @@ def test_win32_packet_surrogate_decoder() -> None:
     assert tr.decode_packet(ord("م")) == "م"
     assert tr.decode_packet(0xD83D) == ""
     assert tr.decode_packet(0xDE0A) == "😊"
+
+
+def test_record_scroll_order_sign_precision_and_replay():
+    from macro_recorder import _win32_wheel_delta
+    assert _win32_wheel_delta(0x020A, (0xffe2 << 16)) == (0, 30)
+    assert _win32_wheel_delta(0x020A, 30 << 16) == (0, -30)
+    assert _win32_wheel_delta(0x020E, 25 << 16) == (25, 0)
+    assert _win32_wheel_delta(0x020E, 0xffe7 << 16) == (-25, 0)
+    clock = _FakeClock(10)
+    rec = LiveRecordingSession(monotonic_fn=clock.monotonic, ignore_point_fn=lambda x, y: x == 999)
+    rec.start()
+    rec.record_click(100, 200)
+    clock.now += .1
+    rec.record_scroll(110, 210, dy=30)
+    clock.now += .05
+    rec.record_scroll(110, 210, dx=-25)
+    assert rec.record_scroll(999, 0, dy=100) is None
+    clock.now += .2
+    rec.record_text('hello')
+    clock.now += .1
+    rec.record_click(300, 400)
+    steps = rec.stop()
+    assert [s.type for s in steps] == ['CLICK', 'SCROLL', 'SCROLL', 'TYPE_TEXT', 'CLICK']
+    assert [s.delay_ms for s in steps] == [0, 100, 50, 200, 100]
+    assert [(s.scroll_dx, s.scroll_dy) for s in steps[1:3]] == [(0, 30), (-25, 0)]
+    backend = NullInputBackend()
+    auto = ScreenAutomator(backend=backend, sleep_fn=lambda _: None)
+    for step in steps:
+        auto.execute_step(MacroStep.from_dict(step.to_dict()))
+    assert [e for e in backend.events if e[0] in ('click', 'scroll', 'type_text')] == [
+        ('click', 'left', False), ('scroll', 0, 30), ('scroll', -25, 0),
+        ('type_text', 'hello'), ('click', 'left', False)]
+    assert rec.record_scroll(1, 2, dy=10) is None
+
+
+def test_windows_mouse_hook_observes_raw_injected_scroll(monkeypatch):
+    import types
+    import macro_recorder as mr
+    listeners = []
+    class Listener:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            listeners.append(self)
+        def start(self): pass
+        def stop(self): pass
+    mouse = types.SimpleNamespace(Listener=Listener, Button=types.SimpleNamespace(left=1, right=2))
+    keyboard = types.SimpleNamespace(Listener=Listener)
+    monkeypatch.setitem(sys.modules, 'pynput', types.SimpleNamespace(mouse=mouse, keyboard=keyboard))
+    monkeypatch.setattr(mr.sys, 'platform', 'win32')
+    monkeypatch.setattr(mr, '_Win32KeyTranslator', lambda: types.SimpleNamespace(is_async_down=lambda _: False))
+    rec = mr.GlobalInputRecorder(mr.LiveRecordingSession())
+    rec.start()
+    hook = listeners[0].kwargs['win32_event_filter']
+    data = types.SimpleNamespace(pt=types.SimpleNamespace(x=120, y=250), mouseData=0xffe2 << 16, flags=1)
+    assert hook(0x020A, data) is True
+    result = rec.stop()
+    assert len(result) == 1
+    assert (result[0].type, result[0].x, result[0].y, result[0].scroll_dy) == ('SCROLL', 120, 250, 30)

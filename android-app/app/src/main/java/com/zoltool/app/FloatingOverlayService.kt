@@ -194,6 +194,11 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
     }
 
+    private var refreshKeyboardShortcuts: (() -> Unit)? = null
+    private val shortcutsPreferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == KeyboardShortcuts.KEY) mainHandler.post { refreshKeyboardShortcuts?.invoke() }
+    }
+
     private val macroStorageListener: () -> Unit = {
         mainHandler.post { populateCustomButtons() }
     }
@@ -218,6 +223,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         BluetoothBridgeClient.addListener(this)
         MacroStorage.addListener(macroStorageListener)
+        ZolToolPrefs.prefs(this).registerOnSharedPreferenceChangeListener(shortcutsPreferenceListener)
         notifyRunningState(true)
 
         if (!Settings.canDrawOverlays(this)) {
@@ -269,6 +275,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         mainHandler.removeCallbacksAndMessages(null)
         BluetoothBridgeClient.removeListener(this)
         MacroStorage.removeListener(macroStorageListener)
+        ZolToolPrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(shortcutsPreferenceListener)
         removeOverlayView()
         notifyRunningState(false)
         super.onDestroy()
@@ -377,6 +384,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             }
         }
         rootView = null
+        refreshKeyboardShortcuts = null
         layoutPhoneCandidates = null
         containerPhoneCandidates = null
     }
@@ -807,6 +815,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 container.addView(button, params)
             }
         }
+        refreshKeyboardShortcuts = renderShortcuts
         mouse.setOnClickListener {
             keyboardMode = false
             isTouchpadVisible = true
@@ -1467,7 +1476,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 return (activeChild.measuredWidth + padX) to (activeChild.measuredHeight + padY)
             }
         }
-        val fallbackW = ((if (isMinimized) 52 else 292) * density).roundToInt() + padX
+        val fallbackW = ((if (isMinimized) 52 else 276) * density).roundToInt() + padX
         val fallbackH = ((if (isMinimized) 52 else 236) * density).roundToInt() + padY
         return fallbackW to fallbackH
     }

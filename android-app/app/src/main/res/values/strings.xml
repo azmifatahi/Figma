@@ -167,7 +167,7 @@
     <string name="hint_delay_seconds">Seconds</string>
     <string name="picking_banner">Click any point on your laptop screen for Step %1$d…</string>
     <string name="picking_multi_banner">Picking points on laptop • %1$d placed</string>
-    <string name="recording_banner">Recording on laptop (clicks &amp; typing) • %1$d step(s)</string>
+    <string name="recording_banner">Recording on laptop (clicks, typing &amp; scrolling) • %1$d step(s)</string>
     <string name="toast_coord_picked">Captured (%1$d, %2$d) for Step %3$d</string>
     <string name="toast_picker_cancelled">Coordinate picking cancelled</string>
     <string name="toast_recording_cancelled">Recording cancelled</string>

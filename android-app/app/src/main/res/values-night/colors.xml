@@ -23,8 +23,8 @@
     <color name="status_disconnected">#64748B</color>
 
     <color name="overlay_surface">#EB0F172A</color>
-    <color name="overlay_panel_top">#F2131D35</color>
-    <color name="overlay_panel_bottom">#F5090E1A</color>
+    <color name="overlay_panel_top">#CC131D35</color>
+    <color name="overlay_panel_bottom">#CC090E1A</color>
     <color name="overlay_stroke">#4794A3B8</color>
     <color name="overlay_handle">#4D94A3B8</color>
     <color name="overlay_divider">#2494A3B8</color>

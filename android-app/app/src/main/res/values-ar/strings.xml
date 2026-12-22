@@ -167,7 +167,7 @@
     <string name="hint_delay_seconds">الثواني</string>
     <string name="picking_banner">انقر على أي نقطة على شاشة اللابتوب للخطوة %1$d…</string>
     <string name="picking_multi_banner">جارٍ تحديد النقاط على اللابتوب • %1$d نقطة</string>
-    <string name="recording_banner">جارٍ التسجيل على اللابتوب (ضغطات وكتابة) • %1$d خطوة</string>
+    <string name="recording_banner">جارٍ التسجيل على اللابتوب (ضغطات وكتابة وتمرير) • %1$d خطوة</string>
     <string name="toast_coord_picked">تم التقاط (%1$d, %2$d) للخطوة %3$d</string>
     <string name="toast_picker_cancelled">تم إلغاء التقاط الإحداثيات</string>
     <string name="toast_recording_cancelled">تم إلغاء التسجيل</string>
