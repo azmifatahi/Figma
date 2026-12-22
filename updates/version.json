@@ -1,28 +1,28 @@
 {
-  "version": "2.8.10",
-  "version_code": 53,
-  "released_at": "2026-12-22T19:30:47Z",
+  "version": "2.8.11",
+  "version_code": 55,
+  "released_at": "2026-12-22T20:07:57Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.10/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.10",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.11/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.11",
   "changelog": {
-    "en": "Live macro recording now captures two-finger touchpad and wheel scrolling in both directions, in sequence with clicks and typing. The phone overlay is smaller with a translucent background. Keyboard shortcuts are included in phone backups and can be preserved in desktop backups after importing the phone backup.",
-    "ar": "تسجيل تمرير الماوس بالإصبعين أفقياً ورأسياً ضمن الماكرو بالترتيب مع النقرات والكتابة. تصغير النافذة العائمة وجعل خلفيتها شبه شفافة. حفظ اختصارات الكيبورد في نسخة الهاتف، مع إمكانية الاحتفاظ بها في نسخة اللابتوب بعد استيراد نسخة الهاتف."
+    "en": "Phone two-finger scrolling is now recorded directly from Bluetooth commands, rather than depending on Windows to echo injected wheel events. Input batches preserve their order around clicks and recording controls, and Main buttons are slightly smaller.",
+    "ar": "تسجيل تمرير الماوس بالإصبعين مباشرة من أوامر الهاتف بدلاً من الاعتماد على إعادة إرسال Windows للحركة، مع الحفاظ على ترتيب التمرير والنقرات وأوامر التسجيل. تصغير أزرار الرئيسية قليلاً."
   },
   "desktop": {
-    "version": "2.8.10",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.10/ZolTools-Desktop.exe",
-    "sha256": "0f9fb69a0d9f4c67aa43578ee43e2983c49fdc514f2a7a0e426bae72512979c1",
-    "changelog_en": "Live macro recording now captures two-finger touchpad and wheel scrolling in both directions, in sequence with clicks and typing. The phone overlay is smaller with a translucent background. Keyboard shortcuts are included in phone backups and can be preserved in desktop backups after importing the phone backup.",
-    "changelog_ar": "تسجيل تمرير الماوس بالإصبعين أفقياً ورأسياً ضمن الماكرو بالترتيب مع النقرات والكتابة. تصغير النافذة العائمة وجعل خلفيتها شبه شفافة. حفظ اختصارات الكيبورد في نسخة الهاتف، مع إمكانية الاحتفاظ بها في نسخة اللابتوب بعد استيراد نسخة الهاتف."
+    "version": "2.8.11",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.11/ZolTools-Desktop.exe",
+    "sha256": "8fa3737deac76e52f83ace38be5ed19cce9b9c9b121c430fc004c6bd1d662634",
+    "changelog_en": "Phone two-finger scrolling is now recorded directly from Bluetooth commands, rather than depending on Windows to echo injected wheel events. Input batches preserve their order around clicks and recording controls, and Main buttons are slightly smaller.",
+    "changelog_ar": "تسجيل تمرير الماوس بالإصبعين مباشرة من أوامر الهاتف بدلاً من الاعتماد على إعادة إرسال Windows للحركة، مع الحفاظ على ترتيب التمرير والنقرات وأوامر التسجيل. تصغير أزرار الرئيسية قليلاً."
   },
   "android": {
-    "version": "2.8.10",
-    "version_code": 53,
+    "version": "2.8.11",
+    "version_code": 55,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.10/zoltools.apk",
-    "sha256": "1c562da5c55c2f71faad545ded799cc08587f4834369a88f69cef9f4d0886e62",
-    "changelog_en": "Live macro recording now captures two-finger touchpad and wheel scrolling in both directions, in sequence with clicks and typing. The phone overlay is smaller with a translucent background. Keyboard shortcuts are included in phone backups and can be preserved in desktop backups after importing the phone backup.",
-    "changelog_ar": "تسجيل تمرير الماوس بالإصبعين أفقياً ورأسياً ضمن الماكرو بالترتيب مع النقرات والكتابة. تصغير النافذة العائمة وجعل خلفيتها شبه شفافة. حفظ اختصارات الكيبورد في نسخة الهاتف، مع إمكانية الاحتفاظ بها في نسخة اللابتوب بعد استيراد نسخة الهاتف."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.11/zoltools.apk",
+    "sha256": "d7882c4979ba4e90e1f88991a8b7520b593df03bb0bd2712345745222bd62a17",
+    "changelog_en": "Phone two-finger scrolling is now recorded directly from Bluetooth commands, rather than depending on Windows to echo injected wheel events. Input batches preserve their order around clicks and recording controls, and Main buttons are slightly smaller.",
+    "changelog_ar": "تسجيل تمرير الماوس بالإصبعين مباشرة من أوامر الهاتف بدلاً من الاعتماد على إعادة إرسال Windows للحركة، مع الحفاظ على ترتيب التمرير والنقرات وأوامر التسجيل. تصغير أزرار الرئيسية قليلاً."
   }
 }
