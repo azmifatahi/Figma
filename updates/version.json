@@ -1,28 +1,28 @@
 {
-  "version": "2.8.6",
-  "version_code": 44,
-  "released_at": "2026-12-18T21:46:06Z",
+  "version": "2.8.7",
+  "version_code": 46,
+  "released_at": "2026-12-22T05:31:50Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.6/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.6",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.7/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.7",
   "changelog": {
-    "en": "Fixed the automatic Disconnected switch sometimes failing to start its watcher, and made short-call detection and saved-point execution faster. The switch controls Disconnected calls only; Silent remains manual. Added phone feedback for automatic attempts and clearer controls on both apps. Keep Genesys in the foreground and verify the code; timing depends on the browser and connection.",
-    "ar": "إصلاح عدم بدء مراقبة تصنيف المنقطعة أحياناً عند تشغيل المفتاح، وتسريع اكتشاف الانقطاع وتنفيذ نقاط البحث والاقتراح والحفظ المحددة. المفتاح للمكالمات المنقطعة فقط، والصامتة تبقى بزر يدوي. إضافة إشعار بنتيجة المحاولة على الهاتف وتوضيح الواجهة في التطبيقين. أبقِ Genesys في المقدمة وتحقق من التصنيف؛ السرعة تعتمد على المتصفح والاتصال."
+    "en": "A tidier floating phone controller with compact buttons and mouse/keyboard modes. Use your phone's keyboard to send text and save local text shortcuts; Enter and Backspace control the laptop. On desktop, select a saved backup and save a separate copy for sharing, with a privacy reminder. Existing automatic call classification and backup schedules remain unchanged.",
+    "ar": "تنسيق وتصغير أزرار لوحة الهاتف العائمة مع وضعي الماوس والكيبورد. اكتب بلوحة هاتفك وأرسل النص للابتوب، واحفظ اختصارات نصية على الهاتف، مع زري الإدخال والحذف للابتوب. في اللابتوب اختر نسخة احتياطية محفوظة واحفظ منها نسخة للمشاركة مع تنبيه للخصوصية. لم تتغير مراقبة تصنيف المكالمات أو مواعيد النسخ التلقائي."
   },
   "desktop": {
-    "version": "2.8.6",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.6/ZolTools-Desktop.exe",
-    "sha256": "9a789dff0a33e9758de32e30fa6d257304485e049b9442aa43288c48ba7244f5",
-    "changelog_en": "Fixed the automatic Disconnected switch sometimes failing to start its watcher, and made short-call detection and saved-point execution faster. The switch controls Disconnected calls only; Silent remains manual. Added phone feedback for automatic attempts and clearer controls on both apps. Keep Genesys in the foreground and verify the code; timing depends on the browser and connection.",
-    "changelog_ar": "إصلاح عدم بدء مراقبة تصنيف المنقطعة أحياناً عند تشغيل المفتاح، وتسريع اكتشاف الانقطاع وتنفيذ نقاط البحث والاقتراح والحفظ المحددة. المفتاح للمكالمات المنقطعة فقط، والصامتة تبقى بزر يدوي. إضافة إشعار بنتيجة المحاولة على الهاتف وتوضيح الواجهة في التطبيقين. أبقِ Genesys في المقدمة وتحقق من التصنيف؛ السرعة تعتمد على المتصفح والاتصال."
+    "version": "2.8.7",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.7/ZolTools-Desktop.exe",
+    "sha256": "4a27bf07c4462fe31d2936c41dc49c9f8f151a46ed319a356a60994fb7f16fa4",
+    "changelog_en": "A tidier floating phone controller with compact buttons and mouse/keyboard modes. Use your phone's keyboard to send text and save local text shortcuts; Enter and Backspace control the laptop. On desktop, select a saved backup and save a separate copy for sharing, with a privacy reminder. Existing automatic call classification and backup schedules remain unchanged.",
+    "changelog_ar": "تنسيق وتصغير أزرار لوحة الهاتف العائمة مع وضعي الماوس والكيبورد. اكتب بلوحة هاتفك وأرسل النص للابتوب، واحفظ اختصارات نصية على الهاتف، مع زري الإدخال والحذف للابتوب. في اللابتوب اختر نسخة احتياطية محفوظة واحفظ منها نسخة للمشاركة مع تنبيه للخصوصية. لم تتغير مراقبة تصنيف المكالمات أو مواعيد النسخ التلقائي."
   },
   "android": {
-    "version": "2.8.6",
-    "version_code": 44,
+    "version": "2.8.7",
+    "version_code": 46,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.6/zoltools.apk",
-    "sha256": "90ed4081b8c3f11dc729aeebb102197920557cdcb365937b87c483b814d73326",
-    "changelog_en": "Fixed the automatic Disconnected switch sometimes failing to start its watcher, and made short-call detection and saved-point execution faster. The switch controls Disconnected calls only; Silent remains manual. Added phone feedback for automatic attempts and clearer controls on both apps. Keep Genesys in the foreground and verify the code; timing depends on the browser and connection.",
-    "changelog_ar": "إصلاح عدم بدء مراقبة تصنيف المنقطعة أحياناً عند تشغيل المفتاح، وتسريع اكتشاف الانقطاع وتنفيذ نقاط البحث والاقتراح والحفظ المحددة. المفتاح للمكالمات المنقطعة فقط، والصامتة تبقى بزر يدوي. إضافة إشعار بنتيجة المحاولة على الهاتف وتوضيح الواجهة في التطبيقين. أبقِ Genesys في المقدمة وتحقق من التصنيف؛ السرعة تعتمد على المتصفح والاتصال."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.7/zoltools.apk",
+    "sha256": "40909f0387833f1f3f7cc3aeb91ec41908e8cf5f80d69afb816ac45ad108b200",
+    "changelog_en": "A tidier floating phone controller with compact buttons and mouse/keyboard modes. Use your phone's keyboard to send text and save local text shortcuts; Enter and Backspace control the laptop. On desktop, select a saved backup and save a separate copy for sharing, with a privacy reminder. Existing automatic call classification and backup schedules remain unchanged.",
+    "changelog_ar": "تنسيق وتصغير أزرار لوحة الهاتف العائمة مع وضعي الماوس والكيبورد. اكتب بلوحة هاتفك وأرسل النص للابتوب، واحفظ اختصارات نصية على الهاتف، مع زري الإدخال والحذف للابتوب. في اللابتوب اختر نسخة احتياطية محفوظة واحفظ منها نسخة للمشاركة مع تنبيه للخصوصية. لم تتغير مراقبة تصنيف المكالمات أو مواعيد النسخ التلقائي."
   }
 }
