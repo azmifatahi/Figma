@@ -29,7 +29,6 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
 import kotlin.math.pow
@@ -116,39 +115,31 @@ object BluetoothBridgeClient {
     private val sessionGeneration = AtomicInteger(0)
     private val pendingWriteCount = AtomicInteger(0)
 
-    // Lock-free coalescing for high-frequency pointer/scroll events so Bluetooth RFCOMM jitter
-    // never builds up a laggy backlog while preserving exact FIFO ordering with clicks/commands.
-    private val pendingMoveDx = AtomicInteger(0)
-    private val pendingMoveDy = AtomicInteger(0)
-    private val moveDrainScheduled = AtomicBoolean(false)
-    private val pendingScrollDx = AtomicInteger(0)
-    private val pendingScrollDy = AtomicInteger(0)
-    private val scrollDrainScheduled = AtomicBoolean(false)
+    // Batch only adjacent events of the same type/direction. Command boundaries
+    // seal the batch so a later gesture can never leapfrog a click or recording stop.
+    private val inputQueueLock = Any()
+    private val inputBatches = OrderedInputBatches<OutputStream>()
 
-    private val drainMoveRunnable = Runnable {
-        moveDrainScheduled.set(false)
-        val dx = pendingMoveDx.getAndSet(0)
-        val dy = pendingMoveDy.getAndSet(0)
-        if (dx == 0 && dy == 0) return@Runnable
-        val output = synchronized(socketLock) { activeOutput } ?: return@Runnable
-        try {
-            writeLineBlocking(output, "{\"type\":\"MOUSE_MOVE\",\"dx\":$dx,\"dy\":$dy}")
-        } catch (_: Exception) {
-            closeActiveSocket(expectedOutput = output)
+    private fun enqueueInput(type: String, dx: Int, dy: Int): Boolean {
+        if (dx == 0 && dy == 0) return true
+        if (!lastStatus.isConnected) return false
+        val output = synchronized(socketLock) { activeOutput } ?: return false
+        synchronized(inputQueueLock) {
+            val (next, isNew) = inputBatches.append(output, type, dx, dy)
+            if (!isNew) return true
+            writeExecutor.execute {
+                val (bx, by) = synchronized(inputQueueLock) {
+                    inputBatches.take(next)
+                }
+                if (synchronized(socketLock) { activeOutput !== output }) return@execute
+                try {
+                    writeLineBlocking(output, "{\"type\":\"$type\",\"dx\":$bx,\"dy\":$by}")
+                } catch (_: Exception) {
+                    closeActiveSocket(expectedOutput = output)
+                }
+            }
         }
-    }
-
-    private val drainScrollRunnable = Runnable {
-        scrollDrainScheduled.set(false)
-        val dx = pendingScrollDx.getAndSet(0)
-        val dy = pendingScrollDy.getAndSet(0)
-        if (dx == 0 && dy == 0) return@Runnable
-        val output = synchronized(socketLock) { activeOutput } ?: return@Runnable
-        try {
-            writeLineBlocking(output, "{\"type\":\"SCROLL\",\"dx\":$dx,\"dy\":$dy}")
-        } catch (_: Exception) {
-            closeActiveSocket(expectedOutput = output)
-        }
+        return true
     }
 
     @Volatile
@@ -349,12 +340,6 @@ object BluetoothBridgeClient {
             if (expectedOutput != null && activeOutput !== expectedOutput) {
                 return@synchronized null
             }
-            pendingMoveDx.set(0)
-            pendingMoveDy.set(0)
-            pendingScrollDx.set(0)
-            pendingScrollDy.set(0)
-            moveDrainScheduled.set(false)
-            scrollDrainScheduled.set(false)
             val prev = activeSocket
             activeSocket = null
             activeOutput = null
@@ -768,16 +753,19 @@ object BluetoothBridgeClient {
             return false
         }
         val encoded = payload.toString()
-        writeExecutor.execute {
-            try {
-                if (synchronized(socketLock) { activeOutput !== output }) {
-                    return@execute
+        synchronized(inputQueueLock) {
+            inputBatches.seal()
+            writeExecutor.execute {
+                try {
+                    if (synchronized(socketLock) { activeOutput !== output }) {
+                        return@execute
+                    }
+                    writeLineBlocking(output, encoded)
+                } catch (_: Exception) {
+                    closeActiveSocket(expectedOutput = output)
+                } finally {
+                    pendingWriteCount.decrementAndGet()
                 }
-                writeLineBlocking(output, encoded)
-            } catch (_: Exception) {
-                closeActiveSocket(expectedOutput = output)
-            } finally {
-                pendingWriteCount.decrementAndGet()
             }
         }
         return true
@@ -878,31 +866,13 @@ object BluetoothBridgeClient {
         },
     )
 
-    fun sendMouseMove(dx: Int, dy: Int): Boolean {
-        if (dx == 0 && dy == 0) return true
-        if (!lastStatus.isConnected) return false
-        pendingMoveDx.addAndGet(dx)
-        pendingMoveDy.addAndGet(dy)
-        if (moveDrainScheduled.compareAndSet(false, true)) {
-            writeExecutor.execute(drainMoveRunnable)
-        }
-        return true
-    }
+    fun sendMouseMove(dx: Int, dy: Int): Boolean = enqueueInput("MOUSE_MOVE", dx, dy)
 
     fun sendMouseClick(button: String = "left", doubleClick: Boolean = false): Boolean = send(
         JSONObject().put("type", "MOUSE_CLICK").put("button", button).put("doubleClick", doubleClick),
     )
 
-    fun sendScroll(dx: Int, dy: Int): Boolean {
-        if (dx == 0 && dy == 0) return true
-        if (!lastStatus.isConnected) return false
-        pendingScrollDx.addAndGet(dx)
-        pendingScrollDy.addAndGet(dy)
-        if (scrollDrainScheduled.compareAndSet(false, true)) {
-            writeExecutor.execute(drainScrollRunnable)
-        }
-        return true
-    }
+    fun sendScroll(dx: Int, dy: Int): Boolean = enqueueInput("SCROLL", dx, dy)
 
     fun sendRunMacro(macro: CustomMacro): Boolean = send(
         JSONObject().apply {

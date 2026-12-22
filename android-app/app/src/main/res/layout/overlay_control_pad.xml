@@ -37,7 +37,7 @@
     <!-- Expanded Floating Control Pad -->
     <LinearLayout
         android:id="@+id/overlayPanel"
-        android:layout_width="276dp"
+        android:layout_width="270dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_overlay_panel"
         android:elevation="14dp"
@@ -245,7 +245,7 @@
                 <TextView
                     android:id="@+id/btnCoreCopy"
                     android:layout_width="0dp"
-                    android:layout_height="34dp"
+                    android:layout_height="32dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_overlay_btn_primary"
@@ -270,7 +270,7 @@
                 <TextView
                     android:id="@+id/btnCorePaste"
                     android:layout_width="0dp"
-                    android:layout_height="34dp"
+                    android:layout_height="32dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_overlay_btn_paste"
@@ -295,7 +295,7 @@
                 <TextView
                     android:id="@+id/btnCoreSwitchWindow"
                     android:layout_width="0dp"
-                    android:layout_height="34dp"
+                    android:layout_height="32dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_overlay_button"
                     android:clickable="true"
@@ -326,7 +326,7 @@
                 <TextView
                     android:id="@+id/btnCoreAutoWrap"
                     android:layout_width="match_parent"
-                    android:layout_height="34dp"
+                    android:layout_height="32dp"
                     android:background="@drawable/bg_overlay_btn_wrap_off"
                     android:clickable="true"
                     android:drawablePadding="5dp"
@@ -351,7 +351,7 @@
                 <TextView
                     android:id="@+id/btnCoreDisconnectedCall"
                     android:layout_width="0dp"
-                    android:layout_height="34dp"
+                    android:layout_height="32dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_overlay_btn_silent"
@@ -370,7 +370,7 @@
                 <TextView
                     android:id="@+id/btnCoreSilentCall"
                     android:layout_width="0dp"
-                    android:layout_height="34dp"
+                    android:layout_height="32dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_overlay_btn_silent"
                     android:clickable="true"
@@ -573,7 +573,7 @@
         <TextView
             android:id="@+id/btnInlineMouse"
             android:layout_width="match_parent"
-            android:layout_height="32dp"
+            android:layout_height="30dp"
             android:layout_marginTop="6dp"
             android:background="@drawable/bg_overlay_button"
             android:clickable="true"

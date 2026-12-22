@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from macro_storage import CustomMacro, MacroStep
+from input_tags import PHONE_SCROLL_EXTRA_INFO
 from screen_scanner import extract_screen_phone_candidates
 
 # Matches phone-like strings with ASCII, Arabic-Indic, or Extended Arabic-Indic digits.
@@ -619,7 +620,8 @@ class WindowsSendInputBackend(InputBackend):
             events.append(
                 _INPUT(
                     type=self.INPUT_MOUSE,
-                    mi=_MOUSEINPUT(mouseData=ctypes.c_uint32(delta_y).value, dwFlags=self.MOUSEEVENTF_WHEEL),
+                    mi=_MOUSEINPUT(mouseData=ctypes.c_uint32(delta_y).value, dwFlags=self.MOUSEEVENTF_WHEEL,
+                                   dwExtraInfo=PHONE_SCROLL_EXTRA_INFO),
                 )
             )
         if dx != 0:
@@ -629,7 +631,8 @@ class WindowsSendInputBackend(InputBackend):
             events.append(
                 _INPUT(
                     type=self.INPUT_MOUSE,
-                    mi=_MOUSEINPUT(mouseData=ctypes.c_uint32(delta_x).value, dwFlags=self.MOUSEEVENTF_HWHEEL),
+                    mi=_MOUSEINPUT(mouseData=ctypes.c_uint32(delta_x).value, dwFlags=self.MOUSEEVENTF_HWHEEL,
+                                   dwExtraInfo=PHONE_SCROLL_EXTRA_INFO),
                 )
             )
         self._send_inputs(events)

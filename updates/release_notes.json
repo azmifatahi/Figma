@@ -1,5 +1,5 @@
 {
-  "version": "2.8.10",
-  "en": "Live macro recording now captures two-finger touchpad and wheel scrolling in both directions, in sequence with clicks and typing. The phone overlay is smaller with a translucent background. Keyboard shortcuts are included in phone backups and can be preserved in desktop backups after importing the phone backup.",
-  "ar": "تسجيل تمرير الماوس بالإصبعين أفقياً ورأسياً ضمن الماكرو بالترتيب مع النقرات والكتابة. تصغير النافذة العائمة وجعل خلفيتها شبه شفافة. حفظ اختصارات الكيبورد في نسخة الهاتف، مع إمكانية الاحتفاظ بها في نسخة اللابتوب بعد استيراد نسخة الهاتف."
+  "version": "2.8.11",
+  "en": "Phone two-finger scrolling is now recorded directly from Bluetooth commands, rather than depending on Windows to echo injected wheel events. Input batches preserve their order around clicks and recording controls, and Main buttons are slightly smaller.",
+  "ar": "تسجيل تمرير الماوس بالإصبعين مباشرة من أوامر الهاتف بدلاً من الاعتماد على إعادة إرسال Windows للحركة، مع الحفاظ على ترتيب التمرير والنقرات وأوامر التسجيل. تصغير أزرار الرئيسية قليلاً."
 }
