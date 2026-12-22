@@ -281,3 +281,53 @@ def test_windows_mouse_hook_observes_raw_injected_scroll(monkeypatch):
     result = rec.stop()
     assert len(result) == 1
     assert (result[0].type, result[0].x, result[0].y, result[0].scroll_dy) == ('SCROLL', 120, 250, 30)
+
+
+def test_phone_scroll_records_directly_once_with_exact_order_and_playback(monkeypatch):
+    import types
+    import macro_recorder as mr
+    from input_tags import PHONE_SCROLL_EXTRA_INFO
+    listeners = []
+    class Listener:
+        def __init__(self, **kwargs): self.kwargs = kwargs; listeners.append(self)
+        def start(self): pass
+        def stop(self): pass
+    mouse = types.SimpleNamespace(Listener=Listener, Button=types.SimpleNamespace(left=1, right=2))
+    keyboard = types.SimpleNamespace(Listener=Listener)
+    monkeypatch.setitem(sys.modules, 'pynput', types.SimpleNamespace(mouse=mouse, keyboard=keyboard))
+    monkeypatch.setattr(mr.sys, 'platform', 'win32')
+    monkeypatch.setattr(mr, '_Win32KeyTranslator', lambda: types.SimpleNamespace(is_async_down=lambda _: False))
+    clock = _FakeClock(1)
+    session = mr.LiveRecordingSession(monotonic_fn=clock.monotonic, ignore_point_fn=lambda x, y: True)
+    # Phone wheel commands must be recorded even if their cursor is over the toolbar.
+    counts = []
+    rec = mr.GlobalInputRecorder(session, on_step_recorded=counts.append)
+    rec.start()
+    backend = NullInputBackend()
+    backend.cursor_x, backend.cursor_y = 150, 220
+    auto = ScreenAutomator(backend=backend, sleep_fn=lambda _: None)
+    hook = listeners[0].kwargs['win32_event_filter']
+    session.record_text('before')
+    for dx, dy in [(0, 35), (0, -25), (40, 0), (-10, 0)]:
+        clock.now += .1
+        mr.dispatch_phone_scroll(auto, rec, dx, dy)
+        # Even if Windows echoes the app's own wheel injection, it is not duplicated.
+        delta = dx if dx else -dy
+        data = types.SimpleNamespace(pt=types.SimpleNamespace(x=150, y=220),
+            mouseData=(delta & 0xffff) << 16, flags=1, dwExtraInfo=PHONE_SCROLL_EXTRA_INFO)
+        assert hook(0x020E if dx else 0x020A, data) is True
+    clock.now += .1
+    session.record_text('after')
+    steps = rec.stop()
+    assert [s.type for s in steps] == ['TYPE_TEXT', 'SCROLL', 'SCROLL', 'SCROLL', 'SCROLL', 'TYPE_TEXT']
+    assert [(s.scroll_dx, s.scroll_dy) for s in steps[1:-1]] == [(0, 35), (0, -25), (40, 0), (-10, 0)]
+    assert all((s.x, s.y) == (150, 220) for s in steps[1:-1])
+    assert counts == [2, 3, 4, 5]
+    playback = NullInputBackend()
+    replay = ScreenAutomator(backend=playback, sleep_fn=lambda _: None)
+    for step in steps: replay.execute_step(MacroStep.from_dict(step.to_dict()))
+    assert [e for e in playback.events if e[0] in ('scroll', 'type_text')] == [
+        ('type_text', 'before'), ('scroll', 0, 35), ('scroll', 0, -25),
+        ('scroll', 40, 0), ('scroll', -10, 0), ('type_text', 'after')]
+    mr.dispatch_phone_scroll(auto, None, 0, 20)
+    assert backend.events[-1] == ('scroll', 0, 20)

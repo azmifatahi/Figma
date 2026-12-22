@@ -1476,7 +1476,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 return (activeChild.measuredWidth + padX) to (activeChild.measuredHeight + padY)
             }
         }
-        val fallbackW = ((if (isMinimized) 52 else 276) * density).roundToInt() + padX
+        val fallbackW = ((if (isMinimized) 52 else 270) * density).roundToInt() + padX
         val fallbackH = ((if (isMinimized) 52 else 236) * density).roundToInt() + padY
         return fallbackW to fallbackH
     }

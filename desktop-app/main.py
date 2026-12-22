@@ -147,6 +147,7 @@ from i18n import combine_delay_ms, format_duration, is_rtl, split_delay_ms, tr
 from macro_recorder import (
     GlobalInputRecorder,
     LiveRecordingSession,
+    dispatch_phone_scroll,
     MacroHudController,
     build_qt_recorder_classes,
 )
@@ -3463,7 +3464,8 @@ def run_gui(*, self_test: bool = False) -> int:
                 return
 
             if mtype == "SCROLL":
-                self._automator.scroll(dx=_safe_int(msg.get("dx")), dy=_safe_int(msg.get("dy")))
+                dispatch_phone_scroll(self._automator, self._rec_runner,
+                                      _safe_int(msg.get("dx")), _safe_int(msg.get("dy")))
                 return
 
             if mtype == "STOP_MACRO":

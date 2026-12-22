@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from i18n import combine_delay_ms, tr
 from macro_storage import MacroStep
+from input_tags import PHONE_SCROLL_EXTRA_INFO
 
 
 class MacroHudController:
@@ -377,6 +378,7 @@ class LiveRecordingSession:
     def record_scroll(
         self, x: int, y: int, dx: int = 0, dy: int = 0,
         timestamp: Optional[float] = None,
+        ignore_toolbar: bool = True,
     ) -> Optional[MacroStep]:
         """Capture raw wheel units using the same signs as ScreenAutomator.scroll.
 
@@ -384,7 +386,7 @@ class LiveRecordingSession:
         clicks/typing replay in order without rounding away high-resolution input.
         """
         px, py, sx, sy = int(x), int(y), int(dx), int(dy)
-        if (sx == 0 and sy == 0) or self._is_ignored_point(px, py):
+        if (sx == 0 and sy == 0) or (ignore_toolbar and self._is_ignored_point(px, py)):
             return None
         with self._lock:
             if not self.active:
@@ -649,6 +651,22 @@ class _Win32KeyTranslator:
         return ""
 
 
+def dispatch_phone_scroll(automator: Any, runner: Optional["GlobalInputRecorder"], dx: int, dy: int) -> None:
+    """Record the actual Bluetooth command, not a possibly missing injected OS hook."""
+    # Match the Windows backend's per-axis limits, so playback equals the original.
+    dx = max(-1200, min(1200, int(dx)))
+    dy = max(-1200, min(1200, int(dy)))
+    if runner is not None and (dx or dy):
+        try:
+            x, y = automator.get_cursor_pos()
+            runner.session.record_scroll(x, y, dx, dy, ignore_toolbar=False)
+            runner._emit_count_if_changed()
+        except Exception:
+            # Failure to record must never interrupt ordinary remote scrolling.
+            pass
+    automator.scroll(dx=dx, dy=dy)
+
+
 def _win32_wheel_delta(msg: int, mouse_data: int) -> Tuple[int, int]:
     """Decode Win32's signed high-word delta into the app's scroll signs."""
     delta = ctypes.c_int16((int(mouse_data) >> 16) & 0xffff).value
@@ -719,7 +737,8 @@ class GlobalInputRecorder:
             def _mouse_filter(msg: int, data: Any) -> bool:
                 # pynput's on_scroll divides by 120, losing small precision-wheel
                 # deltas. Capture the signed high word before that conversion.
-                if msg in (0x020A, 0x020E):  # WM_MOUSEWHEEL / WM_MOUSEHWHEEL
+                if (msg in (0x020A, 0x020E) and
+                        int(getattr(data, "dwExtraInfo", 0) or 0) != PHONE_SCROLL_EXTRA_INFO):
                     dx, dy = _win32_wheel_delta(msg, data.mouseData)
                     self.session.record_scroll(data.pt.x, data.pt.y, dx=dx, dy=dy)
                     self._emit_count_if_changed()
