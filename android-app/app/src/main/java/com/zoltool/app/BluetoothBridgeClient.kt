@@ -838,6 +838,10 @@ object BluetoothBridgeClient {
         },
     )
 
+    fun sendLiveTextEdit(backspaces: Int, text: String): Boolean = send(
+        JSONObject().put("type", "LIVE_TEXT_EDIT").put("backspaces", backspaces).put("text", text),
+    )
+
     fun sendTypeText(text: String): Boolean = send(
         JSONObject().put("type", "TYPE_TEXT").put("requestId", newRequestId()).put("text", text),
     )

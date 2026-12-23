@@ -305,6 +305,10 @@ class InputBackend(ABC):
     def hotkey(self, keys: Sequence[str]) -> None:
         ...
 
+    def delete_backwards(self, count: int) -> None:
+        for _ in range(max(0, min(500, int(count)))):
+            self.hotkey(["backspace"])
+
     @abstractmethod
     def type_text(self, text: str) -> None:
         ...
@@ -691,6 +695,20 @@ class WindowsSendInputBackend(InputBackend):
         finally:
             if mods:
                 self._send_inputs([_make_key(vk, True) for vk in reversed(mods)])
+
+    def delete_backwards(self, count: int) -> None:
+        count = max(0, min(500, int(count)))
+        if not count:
+            return
+        self._release_modifiers()
+        scan = self._vk_to_scan(0x08)
+        events: List[_INPUT] = []
+        for _ in range(count):
+            events.extend([
+                _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x08, wScan=scan)),
+                _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(wVk=0x08, wScan=scan, dwFlags=self.KEYEVENTF_KEYUP)),
+            ])
+        self._send_inputs(events)
 
     def type_text(self, text: str) -> None:
         if not text:
@@ -1081,6 +1099,12 @@ class ScreenAutomator:
     def type_text(self, text: str) -> None:
         if text:
             self.backend.type_text(str(text))
+
+    def live_text_edit(self, backspaces: int, text: str) -> None:
+        """Apply a single ordered live-keyboard edit without touching the clipboard."""
+        self.backend.delete_backwards(max(0, min(500, int(backspaces))))
+        if text:
+            self.backend.type_text(str(text)[:500])
 
     def hotkey(self, keys: str | Sequence[str]) -> List[str]:
         parsed = parse_hotkey(keys)

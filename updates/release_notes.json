@@ -1,5 +1,5 @@
 {
-  "version": "2.8.11",
-  "en": "Phone two-finger scrolling is now recorded directly from Bluetooth commands, rather than depending on Windows to echo injected wheel events. Input batches preserve their order around clicks and recording controls, and Main buttons are slightly smaller.",
-  "ar": "تسجيل تمرير الماوس بالإصبعين مباشرة من أوامر الهاتف بدلاً من الاعتماد على إعادة إرسال Windows للحركة، مع الحفاظ على ترتيب التمرير والنقرات وأوامر التسجيل. تصغير أزرار الرئيسية قليلاً."
+  "version": "2.8.12",
+  "en": "Type directly to the laptop from the floating keyboard without a Send button, and use a separate text field for saved shortcuts. Genesys monitoring recognizes the standard accessibility AutomationId and avoids treating a background window as the end of an agent-handled call.",
+  "ar": "الكتابة مباشرة إلى اللابتوب من الكيبورد العائم دون زر إرسال، مع خانة مستقلة لنص الاختصار. تحسين تعرّف Genesys على معرّف زر المكالمة وتجنب اعتبار النافذة في الخلفية انتهاءً لمكالمة يتعامل معها الموظف."
 }

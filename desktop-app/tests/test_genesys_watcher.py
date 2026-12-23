@@ -861,6 +861,7 @@ def test_poll_reads_accessible_id_and_never_treats_truncation_as_disconnect(monk
     import types
     import screen_scanner as ss
 
+    requested = set()
     class Element:
         CachedBoundingRectangle = types.SimpleNamespace(left=10, top=10, right=90, bottom=50)
         CachedControlType = 50000
@@ -869,12 +870,13 @@ def test_poll_reads_accessible_id_and_never_treats_truncation_as_disconnect(monk
         CachedName = 'Call'
         CachedHelpText = ''
         def __init__(self, code=''): self.code = code
-        def GetCachedPropertyValue(self, prop): return self.code if prop == 30092 else ''
+        def GetCachedPropertyValue(self, prop): return self.code if prop == 30011 else ''
     class Array:
         def __init__(self, items): self.items, self.Length = items, len(items)
         def GetElement(self, index): return self.items[index]
     class Cache:
-        def AddProperty(self, _): pass
+        def AddProperty(self, prop):
+            requested.add(prop)
     class Root:
         def __init__(self, items): self.items = items
         def FindAllBuildCache(self, *args): return Array(self.items)
@@ -891,6 +893,7 @@ def test_poll_reads_accessible_id_and_never_treats_truncation_as_disconnect(monk
     monkeypatch.setattr(ss, '_get_uia_client', lambda: (uia, Automation([Element('disconnectButton')]), ''))
     nodes, unknown = gw._query_window_ui_nodes_ex(12, mode='poll', use_poll_worker=True)
     assert not unknown and len(gw._classify_genesys_nodes(nodes)['disconnect']) == 1
+    assert 30011 in requested
     monkeypatch.setattr(ss, '_get_uia_client', lambda: (uia, Automation([Element()] * 1201), ''))
     _, unknown = gw._query_window_ui_nodes_ex(12, mode='poll', use_poll_worker=True)
     assert unknown
@@ -918,3 +921,26 @@ def test_overlay_shared_controls_outside_three_sections():
     assert find('btnInlineMouse') in children
     for name in ('tabOverlayMain', 'tabOverlayMacros', 'tabOverlayInput'):
         find(name)
+
+
+def test_agent_owned_call_stays_owned_while_backgrounded():
+    clock = _FakeClock()
+    sm = gw.GenesysStateMachine(gw.GenesysConfig(enabled=True), monotonic_fn=clock)
+    assert sm.step(_obs(has_disconnect=True))[1] == 'enabled_mid_call'
+    for _ in range(6):
+        sm.step(_obs(window_foreground=False, has_disconnect=False))
+    assert sm.state == gw.STATE_AGENT_OWNED
+    sm.step(_obs(has_disconnect=True))
+    assert sm.state == gw.STATE_AGENT_OWNED
+    sm.step(_obs(on_queue=True, has_disconnect=False))
+    assert sm.state == gw.STATE_IDLE
+
+
+def test_overlay_keyboard_uses_separate_live_and_shortcut_fields():
+    import xml.etree.ElementTree as ET
+    root = ET.parse(Path(__file__).resolve().parents[2] / 'android-app/app/src/main/res/layout/overlay_control_pad.xml').getroot()
+    aid = '{http://schemas.android.com/apk/res/android}id'
+    ids = {node.get(aid): node for node in root.iter() if node.get(aid)}
+    assert ids['@+id/editRemoteText'].tag.endswith('LiveRemoteEditText')
+    assert ids['@+id/editShortcutText'].tag == 'EditText'
+    assert '@+id/btnSendRemoteText' not in ids

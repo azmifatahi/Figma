@@ -614,7 +614,12 @@ class GenesysStateMachine:
             return ACTION_NONE, ""
 
         if self.state == STATE_AGENT_OWNED:
-            if obs.window_visible and not obs.has_disconnect:
+            # Background observations do not inspect call controls and cannot prove
+            # that a manually handled call has ended.
+            if not obs.window_visible or not obs.window_foreground:
+                self._idle_clear_count = 0
+                return ACTION_NONE, ""
+            if not obs.has_disconnect:
                 self._idle_clear_count += 1
                 if obs.on_queue or self._idle_clear_count >= 3:
                     self.state = STATE_IDLE
@@ -800,7 +805,7 @@ def _query_window_ui_nodes_ex(
             raise RuntimeError("UI Automation unavailable")
         try:
             cache_req = automation.CreateCacheRequest()
-            prop_ids = [30001, 30003, 30005, 30010, 30013, 30022, 30092]
+            prop_ids = [30001, 30003, 30005, 30010, 30011, 30013, 30022, 30092]
             if not is_poll:
                 prop_ids.extend([30026, 30045, 30094, 30159])
             for prop_id in prop_ids:
@@ -890,6 +895,8 @@ def _query_window_ui_nodes_ex(
                 parts: List[str] = []
                 getters = [
                     lambda e: getattr(e, "CachedName", ""),
+                    lambda e: getattr(e, "CachedAutomationId", ""),
+                    lambda e: e.GetCachedPropertyValue(30011),
                     lambda e: e.GetCachedPropertyValue(30092),
                     lambda e: getattr(e, "CachedHelpText", ""),
                 ]
@@ -909,7 +916,7 @@ def _query_window_ui_nodes_ex(
                             sv = val.strip()
                             if sv and sv not in parts:
                                 parts.append(sv)
-                                if len(parts) >= 3:
+                                if len(parts) >= 6:
                                     break
                     except Exception:
                         pass

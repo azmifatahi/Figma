@@ -195,6 +195,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     private var refreshKeyboardShortcuts: (() -> Unit)? = null
+    private var resetLiveText: (() -> Unit)? = null
     private val shortcutsPreferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == KeyboardShortcuts.KEY) mainHandler.post { refreshKeyboardShortcuts?.invoke() }
     }
@@ -385,6 +386,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
         rootView = null
         refreshKeyboardShortcuts = null
+        resetLiveText = null
         layoutPhoneCandidates = null
         containerPhoneCandidates = null
     }
@@ -756,10 +758,48 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         val panel = view.findViewById<View>(R.id.layoutKeyboard)
         val mouse = view.findViewById<TextView>(R.id.btnInputMouse)
         val keyboard = view.findViewById<TextView>(R.id.btnInputKeyboard)
-        val text = view.findViewById<EditText>(R.id.editRemoteText)
+        val text = view.findViewById<LiveRemoteEditText>(R.id.editRemoteText)
+        val shortcutText = view.findViewById<EditText>(R.id.editShortcutText)
         val label = view.findViewById<EditText>(R.id.editShortcutLabel)
         val container = view.findViewById<LinearLayout>(R.id.containerKeyboardShortcuts)
         val scroller = view.findViewById<ScrollView>(R.id.scrollOverlayInput)
+
+        var previousText = ""
+        var suppressLiveText = false
+        val resetBuffer = {
+            suppressLiveText = true
+            text.text?.clear()
+            previousText = ""
+            suppressLiveText = false
+        }
+        resetLiveText = resetBuffer
+        text.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (suppressLiveText) return
+                val current = s?.toString().orEmpty()
+                if (current == previousText) return
+                val edit = LiveTextDiff.compute(previousText, current)
+                if (BluetoothBridgeClient.sendLiveTextEdit(edit.backspaces, edit.text)) {
+                    previousText = current
+                    // Bound the local IME mirror without resending or deleting laptop text.
+                    if (current.length >= 450) text.post {
+                        if (previousText == current && text.text?.toString() == current) resetBuffer()
+                    }
+                } else {
+                    resetBuffer()
+                    showFeedback(overlayContext.getString(R.string.err_not_connected), isError = true)
+                }
+            }
+        })
+        text.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) resetBuffer() }
+        text.onEmptyBackspace = { sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("backspace")) } }
+        text.setOnEditorActionListener { _, _, _ ->
+            sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("enter")) }
+            resetBuffer()
+            true
+        }
 
         fun updateMode() {
             panel.visibility = if (keyboardMode) View.VISIBLE else View.GONE
@@ -782,7 +822,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             setKeyboardFocusable(keyboardMode)
             rootView?.post {
                 clampAndUpdatePosition()
-                if (keyboardMode) scroller.fullScroll(View.FOCUS_DOWN)
+                if (keyboardMode) scroller.fullScroll(View.FOCUS_UP)
             }
         }
         lateinit var renderShortcuts: () -> Unit
@@ -797,7 +837,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     setPadding(16, 6, 16, 6)
                     setBackgroundResource(R.drawable.bg_overlay_button)
                     contentDescription = item.label
-                    setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendTypeText(item.text) } }
+                    setOnClickListener {
+                        resetBuffer()
+                        sendOrWarn { BluetoothBridgeClient.sendTypeText(item.text) }
+                    }
                     setOnLongClickListener {
                         val entries = KeyboardShortcuts.load(this@FloatingOverlayService).toMutableList()
                         if (index < entries.size && entries[index] == item) {
@@ -826,22 +869,17 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             keyboardMode = true
             updateMode()
         }
-        view.findViewById<View>(R.id.btnSendRemoteText).setOnClickListener {
-            val value = text.text.toString()
-            if (value.isNotBlank()) sendOrWarn {
-                val sent = BluetoothBridgeClient.sendTypeText(value)
-                sent
-            }
-        }
         view.findViewById<View>(R.id.btnKeyboardBackspace).setOnClickListener {
+            resetBuffer()
             sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("backspace")) }
         }
         view.findViewById<View>(R.id.btnKeyboardEnter).setOnClickListener {
+            resetBuffer()
             sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("enter")) }
         }
         view.findViewById<View>(R.id.btnSaveShortcut).setOnClickListener {
             val key = label.text.toString().trim()
-            val value = text.text.toString()
+            val value = shortcutText.text.toString()
             val entries = KeyboardShortcuts.load(this).toMutableList()
             if (!KeyboardShortcuts.valid(key, value)) {
                 showFeedback(overlayContext.getString(R.string.overlay_shortcut_invalid), isError = true)
@@ -851,6 +889,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 entries.add(KeyboardShortcut(key, value))
                 KeyboardShortcuts.save(this, entries)
                 label.text.clear()
+                shortcutText.text.clear()
                 renderShortcuts()
                 showFeedback(overlayContext.getString(R.string.overlay_shortcut_saved))
             }
@@ -1576,6 +1615,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     // BluetoothBridgeClient.Listener
     override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         if (!snapshot.isConnected) {
+            resetLiveText?.invoke()
             clearPhoneCandidates()
             pendingAutoWrapFeedback = false
             pendingSilentHotkeyCount = 0

@@ -331,3 +331,16 @@ def test_phone_scroll_records_directly_once_with_exact_order_and_playback(monkey
         ('scroll', 40, 0), ('scroll', -10, 0), ('type_text', 'after')]
     mr.dispatch_phone_scroll(auto, None, 0, 20)
     assert backend.events[-1] == ('scroll', 0, 20)
+
+
+def test_live_text_edits_apply_in_order_without_clipboard():
+    backend = NullInputBackend()
+    backend.clipboard = 'unchanged'
+    auto = ScreenAutomator(backend=backend, sleep_fn=lambda _: None)
+    auto.live_text_edit(0, 'teh')
+    auto.live_text_edit(2, 'he')
+    auto.live_text_edit(1, '')
+    assert backend.events == [
+        ('type_text', 'teh'), ('hotkey', ['backspace']), ('hotkey', ['backspace']),
+        ('type_text', 'he'), ('hotkey', ['backspace'])]
+    assert backend.clipboard == 'unchanged'
