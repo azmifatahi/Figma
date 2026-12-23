@@ -1,28 +1,28 @@
 {
-  "version": "2.8.11",
-  "version_code": 55,
-  "released_at": "2026-12-22T20:07:57Z",
+  "version": "2.8.12",
+  "version_code": 57,
+  "released_at": "2026-12-23T05:45:19Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.11/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.11",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.12/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.12",
   "changelog": {
-    "en": "Phone two-finger scrolling is now recorded directly from Bluetooth commands, rather than depending on Windows to echo injected wheel events. Input batches preserve their order around clicks and recording controls, and Main buttons are slightly smaller.",
-    "ar": "تسجيل تمرير الماوس بالإصبعين مباشرة من أوامر الهاتف بدلاً من الاعتماد على إعادة إرسال Windows للحركة، مع الحفاظ على ترتيب التمرير والنقرات وأوامر التسجيل. تصغير أزرار الرئيسية قليلاً."
+    "en": "Type directly to the laptop from the floating keyboard without a Send button, and use a separate text field for saved shortcuts. Genesys monitoring recognizes the standard accessibility AutomationId and avoids treating a background window as the end of an agent-handled call.",
+    "ar": "الكتابة مباشرة إلى اللابتوب من الكيبورد العائم دون زر إرسال، مع خانة مستقلة لنص الاختصار. تحسين تعرّف Genesys على معرّف زر المكالمة وتجنب اعتبار النافذة في الخلفية انتهاءً لمكالمة يتعامل معها الموظف."
   },
   "desktop": {
-    "version": "2.8.11",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.11/ZolTools-Desktop.exe",
-    "sha256": "8fa3737deac76e52f83ace38be5ed19cce9b9c9b121c430fc004c6bd1d662634",
-    "changelog_en": "Phone two-finger scrolling is now recorded directly from Bluetooth commands, rather than depending on Windows to echo injected wheel events. Input batches preserve their order around clicks and recording controls, and Main buttons are slightly smaller.",
-    "changelog_ar": "تسجيل تمرير الماوس بالإصبعين مباشرة من أوامر الهاتف بدلاً من الاعتماد على إعادة إرسال Windows للحركة، مع الحفاظ على ترتيب التمرير والنقرات وأوامر التسجيل. تصغير أزرار الرئيسية قليلاً."
+    "version": "2.8.12",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.12/ZolTools-Desktop.exe",
+    "sha256": "088eccdc334e2fad6bc9f327e4aaad13b8019fc0994b46a22efce85e40fb92d9",
+    "changelog_en": "Type directly to the laptop from the floating keyboard without a Send button, and use a separate text field for saved shortcuts. Genesys monitoring recognizes the standard accessibility AutomationId and avoids treating a background window as the end of an agent-handled call.",
+    "changelog_ar": "الكتابة مباشرة إلى اللابتوب من الكيبورد العائم دون زر إرسال، مع خانة مستقلة لنص الاختصار. تحسين تعرّف Genesys على معرّف زر المكالمة وتجنب اعتبار النافذة في الخلفية انتهاءً لمكالمة يتعامل معها الموظف."
   },
   "android": {
-    "version": "2.8.11",
-    "version_code": 55,
+    "version": "2.8.12",
+    "version_code": 57,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.11/zoltools.apk",
-    "sha256": "d7882c4979ba4e90e1f88991a8b7520b593df03bb0bd2712345745222bd62a17",
-    "changelog_en": "Phone two-finger scrolling is now recorded directly from Bluetooth commands, rather than depending on Windows to echo injected wheel events. Input batches preserve their order around clicks and recording controls, and Main buttons are slightly smaller.",
-    "changelog_ar": "تسجيل تمرير الماوس بالإصبعين مباشرة من أوامر الهاتف بدلاً من الاعتماد على إعادة إرسال Windows للحركة، مع الحفاظ على ترتيب التمرير والنقرات وأوامر التسجيل. تصغير أزرار الرئيسية قليلاً."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.12/zoltools.apk",
+    "sha256": "1739de3eec18619b72c25e3abf019f65dde61b168cad6efe58c087a480a2b55e",
+    "changelog_en": "Type directly to the laptop from the floating keyboard without a Send button, and use a separate text field for saved shortcuts. Genesys monitoring recognizes the standard accessibility AutomationId and avoids treating a background window as the end of an agent-handled call.",
+    "changelog_ar": "الكتابة مباشرة إلى اللابتوب من الكيبورد العائم دون زر إرسال، مع خانة مستقلة لنص الاختصار. تحسين تعرّف Genesys على معرّف زر المكالمة وتجنب اعتبار النافذة في الخلفية انتهاءً لمكالمة يتعامل معها الموظف."
   }
 }
