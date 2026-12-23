@@ -467,7 +467,7 @@
     <string name="overlay_shortcut_label">Shortcut name</string>
     <string name="overlay_shortcut_save">Save</string>
     <string name="overlay_keyboard_send">Send</string>
-    <string name="overlay_shortcut_hint">Write shortcut text and a name, then Save. Tap to send; hold to delete.</string>
+    <string name="overlay_shortcut_hint">Save uses the first words as its name; hold Save to name it. Tap a shortcut to send, hold to delete.</string>
     <string name="overlay_shortcut_deleted">Shortcut deleted</string>
     <string name="overlay_shortcut_saved">Shortcut saved on phone</string>
     <string name="overlay_shortcut_invalid">Enter a shortcut name and text first</string>

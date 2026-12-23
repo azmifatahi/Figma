@@ -467,7 +467,7 @@
     <string name="overlay_shortcut_label">اسم الاختصار</string>
     <string name="overlay_shortcut_save">حفظ</string>
     <string name="overlay_keyboard_send">إرسال</string>
-    <string name="overlay_shortcut_hint">اكتب نص الاختصار واسمه ثم احفظ. اضغط للإرسال أو مطولاً للحذف.</string>
+    <string name="overlay_shortcut_hint">الحفظ يستخدم بداية النص اسماً؛ اضغط مطولاً على حفظ لتغيير الاسم. اضغط الاختصار للإرسال أو مطولاً للحذف.</string>
     <string name="overlay_shortcut_deleted">تم حذف الاختصار</string>
     <string name="overlay_shortcut_saved">تم حفظ الاختصار في الهاتف</string>
     <string name="overlay_shortcut_invalid">اكتب اسم الاختصار والنص أولاً</string>

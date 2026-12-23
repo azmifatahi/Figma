@@ -8,6 +8,16 @@ SUPPORTED_LANGUAGES = ("en", "ar")
 
 TRANSLATIONS: Dict[str, Dict[str, str]] = {
     "en": {
+        "shortcut_mode_label": "Macro text shortcuts",
+        "shortcut_off": "Off",
+        "shortcut_f8": "F8, then shortcut (3 seconds)",
+        "shortcut_outside": "Type outside text fields",
+        "shortcut_anywhere": "Type in all non-password fields",
+        "shortcut_hint": "Opt-in: typed shortcuts are not removed from the active app. Plain typing can trigger macros unexpectedly. Unknown/password focus is blocked.",
+        "shortcut_label": "Laptop macro shortcut (optional)",
+        "shortcut_placeholder": "Example: m1 or take",
+        "shortcut_conflict": "This shortcut conflicts with another shortcut or its prefix.",
+        "shortcut_failed": "Shortcut listener could not start; shortcuts are disabled.",
         "app_title": "ZolTools Desktop",
         "app_subtitle": "Offline Bluetooth Macro & Control Hub",
         "enterprise_badge": "Bluetooth SPP • Offline",
@@ -312,6 +322,16 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "file_filter_json": "JSON Files (*.json)",
     },
     "ar": {
+        "shortcut_mode_label": "اختصارات الماكرو النصية",
+        "shortcut_off": "متوقفة",
+        "shortcut_f8": "F8 ثم الاختصار (خلال ٣ ثوانٍ)",
+        "shortcut_outside": "كتابة الاختصار خارج حقول النص",
+        "shortcut_anywhere": "كتابة الاختصار حتى في حقول النص غير المحمية",
+        "shortcut_hint": "اختياري: يبقى الاختصار مكتوباً في التطبيق النشط. الكتابة العادية قد تشغل الماكرو بالخطأ. يتوقف عند تعذّر فحص الحقل أو في حقول كلمة المرور.",
+        "shortcut_label": "اختصار الماكرو على اللابتوب (اختياري)",
+        "shortcut_placeholder": "مثال: m1 أو take",
+        "shortcut_conflict": "هذا الاختصار مطابق أو يبدأ باختصار ماكرو آخر.",
+        "shortcut_failed": "تعذر تشغيل مستمع الاختصارات؛ الاختصارات متوقفة.",
         "app_title": "ZolTools لسطح المكتب",
         "app_subtitle": "مركز الماكرو والتحكم عبر البلوتوث بدون شبكة",
         "enterprise_badge": "بلوتوث SPP • بدون شبكة",
