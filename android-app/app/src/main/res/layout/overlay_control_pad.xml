@@ -476,51 +476,34 @@
                 android:id="@+id/layoutKeyboard"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" android:orientation="vertical" android:visibility="gone">
-                <com.zoltool.app.LiveRemoteEditText
-                    android:id="@+id/editRemoteText"
-                    android:layout_width="match_parent" android:layout_height="34dp"
-                    android:singleLine="true" android:inputType="textCapSentences"
-                    android:imeOptions="actionDone" android:maxLength="500"
-                    android:hint="@string/overlay_keyboard_hint"
-                    android:paddingStart="8dp" android:paddingEnd="8dp"
-                    android:textColor="@color/overlay_text" android:textColorHint="@color/overlay_text_muted"
-                    android:textSize="13sp" android:background="@drawable/bg_overlay_button" />
-                <EditText
-                    android:id="@+id/editShortcutText"
-                    android:layout_width="match_parent" android:layout_height="34dp"
-                    android:layout_marginTop="6dp" android:singleLine="true" android:inputType="textCapSentences"
-                    android:maxLength="500" android:hint="@string/overlay_shortcut_text"
-                    android:paddingStart="8dp" android:paddingEnd="8dp"
-                    android:textColor="@color/overlay_text" android:textColorHint="@color/overlay_text_muted"
-                    android:textSize="13sp" android:background="@drawable/bg_overlay_button" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="36dp"
-                    android:layout_marginTop="5dp" android:orientation="horizontal">
-                    <EditText
-                        android:id="@+id/editShortcutLabel"
+                    android:orientation="horizontal">
+                    <com.zoltool.app.LiveRemoteEditText
+                        android:id="@+id/editRemoteText" android:layout_width="0dp" android:layout_height="match_parent"
+                        android:layout_weight="1" android:singleLine="true" android:inputType="textCapSentences"
+                        android:imeOptions="actionDone" android:maxLength="500" android:hint="@string/overlay_keyboard_hint"
+                        android:paddingStart="4dp" android:paddingEnd="4dp" android:textSize="11sp"
+                        android:textColor="@color/overlay_text" android:textColorHint="@color/overlay_text_muted"
+                        android:background="@drawable/bg_overlay_button" />
+                    <EditText android:id="@+id/editShortcutText"
                         android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                        android:singleLine="true" android:maxLength="16" android:inputType="text"
-                        android:hint="@string/overlay_shortcut_label"
-                        android:paddingStart="8dp" android:paddingEnd="8dp" android:textSize="12sp"
+                        android:layout_marginStart="3dp" android:singleLine="true" android:inputType="textCapSentences"
+                        android:maxLength="500" android:hint="@string/overlay_shortcut_text"
+                        android:paddingStart="4dp" android:paddingEnd="4dp" android:textSize="11sp"
                         android:textColor="@color/overlay_text" android:textColorHint="@color/overlay_text_muted"
                         android:background="@drawable/bg_overlay_button" />
                     <TextView android:id="@+id/btnSaveShortcut"
-                        android:layout_width="58dp" android:layout_height="match_parent" android:layout_marginStart="5dp"
-                        android:gravity="center" android:clickable="true" android:background="@drawable/bg_overlay_button"
-                        android:text="@string/overlay_shortcut_save" android:textColor="@color/overlay_text" android:textSize="11sp" />
+                        android:layout_width="44dp" android:layout_height="match_parent" android:layout_marginStart="3dp"
+                        android:gravity="center" android:clickable="true" android:focusable="false"
+                        android:background="@drawable/bg_overlay_button" android:text="@string/overlay_shortcut_save"
+                        android:textColor="@color/overlay_text" android:textSize="10sp" />
                 </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="32dp"
-                    android:layout_marginTop="5dp" android:orientation="horizontal">
-                    <TextView android:id="@+id/btnKeyboardBackspace"
-                        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                        android:layout_marginEnd="3dp" android:background="@drawable/bg_overlay_button"
-                        android:gravity="center" android:clickable="true" android:text="@string/overlay_key_backspace"
-                        android:textColor="@color/overlay_text" android:textSize="11sp" />
-                    <TextView android:id="@+id/btnKeyboardEnter"
-                        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                        android:layout_marginStart="3dp" android:background="@drawable/bg_overlay_button"
-                        android:gravity="center" android:clickable="true" android:text="@string/overlay_key_enter"
-                        android:textColor="@color/overlay_text" android:textSize="11sp" />
-                </LinearLayout>
+                <EditText android:id="@+id/editShortcutLabel" android:layout_width="match_parent"
+                    android:layout_height="32dp" android:layout_marginTop="4dp" android:visibility="gone"
+                    android:singleLine="true" android:maxLength="16" android:inputType="text"
+                    android:hint="@string/overlay_shortcut_label" android:paddingStart="6dp" android:paddingEnd="6dp"
+                    android:textSize="11sp" android:textColor="@color/overlay_text" android:textColorHint="@color/overlay_text_muted"
+                    android:background="@drawable/bg_overlay_button" />
                 <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="5dp" android:fillViewport="true" android:scrollbars="none">
                     <LinearLayout android:id="@+id/containerKeyboardShortcuts"
@@ -732,81 +715,44 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
-            <!-- Shared bottom bar: tab navigation and scroll, outside every section. -->
-            <LinearLayout
-                android:id="@+id/layoutTabSwitchRow"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_overlay_strip"
-                android:gravity="center_vertical"
-                android:padding="4dp"
-                android:layoutDirection="ltr"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/btnCoreTabPrev"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_overlay_button"
-                    android:clickable="true"
-                    android:contentDescription="@string/cd_tab_prev"
-                    android:drawablePadding="4dp"
-                    android:drawableStart="@drawable/ic_tab_prev"
-                    android:drawableTint="@color/overlay_text"
-                    android:ellipsize="end"
-                    android:focusable="false"
-                    android:gravity="center"
-                    android:layoutDirection="ltr"
-                    android:maxLines="1"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/action_tab_prev"
-                    android:textColor="@color/overlay_text"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/viewScrollStrip"
-                    android:layout_width="52dp"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_overlay_button"
-                    android:clickable="true"
-                    android:focusable="false"
-                    android:gravity="center"
-                    android:contentDescription="@string/touchpad_scroll_strip"
-                    android:text="↕"
-                    android:textColor="@color/overlay_text"
-                    android:textSize="22sp" />
-
-                <TextView
-                    android:id="@+id/btnCoreTabNext"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_overlay_button"
-                    android:clickable="true"
-                    android:contentDescription="@string/cd_tab_next"
-                    android:drawableEnd="@drawable/ic_tab_next"
-                    android:drawablePadding="4dp"
-                    android:drawableTint="@color/overlay_text"
-                    android:ellipsize="end"
-                    android:focusable="false"
-                    android:gravity="center"
-                    android:layoutDirection="ltr"
-                    android:maxLines="1"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/action_tab_next"
-                    android:textColor="@color/overlay_text"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-
+        <!-- Fixed controls stay available in every section. -->
+        <LinearLayout android:id="@+id/layoutTabSwitchRow" android:layout_width="match_parent"
+            android:layout_height="44dp" android:layout_marginTop="6dp" android:orientation="horizontal"
+            android:layoutDirection="ltr" android:gravity="center_vertical" android:padding="3dp"
+            android:background="@drawable/bg_overlay_strip">
+            <TextView android:id="@+id/btnCoreTabPrev" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="36dp" android:layout_marginEnd="3dp" android:gravity="center"
+                android:background="@drawable/bg_overlay_button" android:clickable="true" android:focusable="false"
+                android:contentDescription="@string/cd_tab_prev" android:text="‹" android:textSize="22sp"
+                android:textColor="@color/overlay_text" />
+            <TextView android:id="@+id/viewScrollStrip" android:layout_width="36dp" android:layout_height="36dp"
+                android:layout_marginEnd="3dp" android:background="@drawable/bg_overlay_button"
+                android:clickable="true" android:focusable="false" android:gravity="center"
+                android:contentDescription="@string/touchpad_scroll_strip" android:text="↕"
+                android:textColor="@color/overlay_text" android:textSize="20sp" />
+            <FrameLayout android:id="@+id/viewMiniTouchpad" android:layout_width="36dp" android:layout_height="36dp"
+                android:layout_marginEnd="3dp" android:background="@drawable/bg_touchpad" android:clickable="true"
+                android:focusable="false" android:contentDescription="@string/cd_toggle_touchpad">
+                <TextView android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:gravity="center" android:text="•" android:textSize="18sp" android:textColor="@color/overlay_text" />
+            </FrameLayout>
+            <TextView android:id="@+id/btnFixedPaste" android:layout_width="38dp" android:layout_height="36dp"
+                android:layout_marginEnd="3dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
+                android:clickable="true" android:focusable="false" android:text="@string/action_paste"
+                android:ellipsize="end" android:maxLines="1" android:textSize="9sp" android:textColor="@color/overlay_text" />
+            <TextView android:id="@+id/btnKeyboardEnter" android:layout_width="38dp" android:layout_height="36dp"
+                android:layout_marginEnd="3dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
+                android:clickable="true" android:focusable="false" android:text="@string/overlay_key_enter"
+                android:ellipsize="end" android:maxLines="1" android:textSize="9sp" android:textColor="@color/overlay_text" />
+            <TextView android:id="@+id/btnKeyboardBackspace" android:layout_width="32dp" android:layout_height="36dp"
+                android:layout_marginEnd="3dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
+                android:clickable="true" android:focusable="false" android:text="⌫"
+                android:contentDescription="@string/overlay_key_backspace" android:textSize="16sp" android:textColor="@color/overlay_text" />
+            <TextView android:id="@+id/btnCoreTabNext" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="36dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
+                android:clickable="true" android:focusable="false" android:contentDescription="@string/cd_tab_next"
+                android:text="›" android:textSize="22sp" android:textColor="@color/overlay_text" />
+        </LinearLayout>
 
     </LinearLayout>
 

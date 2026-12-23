@@ -151,6 +151,7 @@ from macro_recorder import (
     MacroHudController,
     build_qt_recorder_classes,
 )
+from macro_shortcuts import GlobalMacroShortcuts, normalize_shortcut, shortcut_conflict
 from macro_storage import (
     ACTION_TYPES,
     MACRO_COLOR_PALETTE,
@@ -825,6 +826,7 @@ def run_gui(*, self_test: bool = False) -> int:
         macro_status = Signal(object)  # MacroRunStatus
         record_count = Signal(int)
         record_stop_hotkey = Signal()
+        macro_shortcut = Signal(str, object)
         update_checked = Signal(bool, object, str)  # silent, UpdateInfo|None, error
         update_progress = Signal(object, object)  # Python ints (bytes done, total)
         update_stage = Signal(str)  # downloading | verifying
@@ -1300,6 +1302,8 @@ def run_gui(*, self_test: bool = False) -> int:
             on_record_live: Callable[[Callable[[List[MacroStep]], None]], None],
             on_test_run: Callable[[CustomMacro], None],
             parent=None,
+            shortcut: str = "",
+            shortcut_map: Optional[Dict[str, str]] = None,
         ) -> None:
             super().__init__(parent)
             self._lang = lang
@@ -1308,6 +1312,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._on_record_live = on_record_live
             self._on_test_run = on_test_run
             self._editing_id = macro.id if macro is not None else str(uuid.uuid4())
+            self._shortcut_map = dict(shortcut_map or {})
             self._selected_color = macro.color_hex if macro is not None else MACRO_COLOR_PALETTE[0]
             self._mode = macro.mode if macro is not None else "macro"
             self._rows: List[StepRowWidget] = []
@@ -1337,6 +1342,12 @@ def run_gui(*, self_test: bool = False) -> int:
             self.edit_name.setPlaceholderText(tr("placeholder_macro_name", lang))
             self.edit_name.setMaxLength(48)
             m_lay.addWidget(self.edit_name)
+
+            m_lay.addWidget(QLabel(tr("shortcut_label", lang)))
+            self.edit_macro_shortcut = QLineEdit(shortcut)
+            self.edit_macro_shortcut.setMaxLength(24)
+            self.edit_macro_shortcut.setPlaceholderText(tr("shortcut_placeholder", lang))
+            m_lay.addWidget(self.edit_macro_shortcut)
 
             self.chk_overlay = QCheckBox(tr("label_show_overlay", lang))
             self.chk_overlay.setChecked(macro.show_on_overlay if macro is not None else True)
@@ -1657,6 +1668,10 @@ def run_gui(*, self_test: bool = False) -> int:
                 self._on_test_run(draft)
 
         def _save_macro(self) -> None:
+            shortcut = self.edit_macro_shortcut.text().strip()
+            if shortcut and (not normalize_shortcut(shortcut) or shortcut_conflict(self._shortcut_map, self._editing_id, shortcut)):
+                QMessageBox.warning(self, tr("app_title", self._lang), tr("shortcut_conflict", self._lang))
+                return
             draft = self._build_draft(require_name=True)
             if draft is not None:
                 self.result_macro = draft
@@ -2062,6 +2077,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self.setWindowIcon(self._app_icon)
             self._app.setWindowIcon(self._app_icon)
 
+            self._shortcut_listener = GlobalMacroShortcuts(self._shortcut_snapshot, self._bridge.macro_shortcut.emit)
             self._connect_signals()
             self._build_ui()
             self._setup_tray()
@@ -2072,6 +2088,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._append_log(tr("log_ready", self._lang))
 
             self._bt_server.start()
+            self._configure_shortcut_listener()
 
             self._genesys_cfg = GenesysConfig.from_dict(self._config.genesys)
             self._genesys_watcher = GenesysWatcherService(
@@ -2129,6 +2146,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._bridge.macro_status.connect(self._on_macro_status)
             self._bridge.record_count.connect(self._on_record_count)
             self._bridge.record_stop_hotkey.connect(lambda: self._finish_live_recording(cancelled=False))
+            self._bridge.macro_shortcut.connect(self._on_macro_shortcut)
             self._bridge.update_checked.connect(self._on_update_checked)
             self._bridge.update_progress.connect(self._on_update_progress)
             self._bridge.update_stage.connect(self._on_update_stage)
@@ -2508,6 +2526,18 @@ def run_gui(*, self_test: bool = False) -> int:
             self.chk_show_scan_highlight.setCursor(hand)
             self.chk_show_scan_highlight.stateChanged.connect(self._save_preferences)
             set_lay.addWidget(self.chk_show_scan_highlight)
+            self.lbl_shortcut_mode = QLabel()
+            set_lay.addWidget(self.lbl_shortcut_mode)
+            self.cmb_shortcut_mode = _NoWheelComboBox()
+            for mode in ("off", "f8", "outside", "anywhere"):
+                self.cmb_shortcut_mode.addItem("", mode)
+            self.cmb_shortcut_mode.setCurrentIndex(max(0, self.cmb_shortcut_mode.findData(self._config.macro_shortcut_mode)))
+            self.cmb_shortcut_mode.currentIndexChanged.connect(self._on_shortcut_mode_changed)
+            set_lay.addWidget(self.cmb_shortcut_mode)
+            self.lbl_shortcut_hint = QLabel()
+            self.lbl_shortcut_hint.setObjectName("Hint")
+            self.lbl_shortcut_hint.setWordWrap(True)
+            set_lay.addWidget(self.lbl_shortcut_hint)
             left_col.addWidget(set_card)
 
             # Genesys Auto Wrap-Up Card
@@ -2945,6 +2975,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     self._genesys_watcher.stop()
                 except Exception:
                     pass
+            self._shortcut_listener.stop()
             self._automator.stop_macro()
             self._cleanup_recorders()
             ed = getattr(self, "_editor_dialog", None)
@@ -3000,6 +3031,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 self._is_quitting = True
                 if hasattr(self, "_backup_timer") and self._backup_timer is not None:
                     self._backup_timer.stop()
+                self._shortcut_listener.stop()
                 self._automator.stop_macro()
                 self._cleanup_recorders()
                 self._bt_server.stop(timeout=2.0)
@@ -3060,6 +3092,10 @@ def run_gui(*, self_test: bool = False) -> int:
             self.chk_tray.setText(tr("chk_minimize_tray", lang))
             self.chk_show_hud.setText(tr("chk_show_macro_hud", lang))
             self.chk_show_scan_highlight.setText(tr("chk_show_scan_highlight", lang))
+            self.lbl_shortcut_mode.setText(tr("shortcut_mode_label", lang))
+            self.lbl_shortcut_hint.setText(tr("shortcut_hint", lang))
+            for idx, mode in enumerate(("off", "f8", "outside", "anywhere")):
+                self.cmb_shortcut_mode.setItemText(idx, tr("shortcut_" + mode, lang))
             self.lbl_sec_genesys.setText(tr("sec_genesys", lang))
             self.lbl_genesys_guide.setText(tr("genesys_guide", lang))
             self.btn_genesys_silent.setText(tr("genesys_btn_silent", lang))
@@ -3344,6 +3380,43 @@ def run_gui(*, self_test: bool = False) -> int:
             self._automator.normalize_phone = self._config.normalize_phone
             self.lbl_normalize_hint.setText(tr("chk_normalize_hint", self._lang, cc=cc))
             self._storage.save_config(self._config)
+
+        def _shortcut_snapshot(self):
+            blocked = (self._is_quitting or self._rec_runner is not None or self._picker_overlay is not None
+                       or self._editor_dialog is not None or self._automator.is_running)
+            active = {m.id for m in self._macros}
+            return self._config.macro_shortcut_mode, {k: v for k, v in self._config.macro_shortcuts.items() if k in active}, blocked
+
+        def _configure_shortcut_listener(self) -> None:
+            self._shortcut_listener.stop()
+            if self._config.macro_shortcut_mode != "off":
+                try:
+                    self._shortcut_listener.start()
+                except Exception:
+                    self._config.macro_shortcut_mode = "off"
+                    self._storage.save_config(self._config)
+                    self.cmb_shortcut_mode.blockSignals(True)
+                    self.cmb_shortcut_mode.setCurrentIndex(0)
+                    self.cmb_shortcut_mode.blockSignals(False)
+                    self._append_log(tr("shortcut_failed", self._lang))
+
+        def _on_shortcut_mode_changed(self) -> None:
+            self._config.macro_shortcut_mode = str(self.cmb_shortcut_mode.currentData() or "off")
+            self._storage.save_config(self._config)
+            self._configure_shortcut_listener()
+
+        def _on_macro_shortcut(self, macro_id: str, hwnd: int) -> None:
+            if self._shortcut_snapshot()[2] or self._config.macro_shortcut_mode == "off":
+                return
+            if sys.platform != "win32":
+                return
+            user32 = ctypes.windll.user32
+            user32.GetForegroundWindow.restype = ctypes.c_void_p
+            if int(user32.GetForegroundWindow() or 0) != hwnd:
+                return
+            macro = next((m for m in self._macros if m.id == macro_id), None)
+            if macro is not None:
+                self._run_macro(macro)
 
         def _render_bt_status(self, status: ServerStatus) -> None:
             lang = self._lang
@@ -4064,6 +4137,8 @@ def run_gui(*, self_test: bool = False) -> int:
                     on_pick_multi=self._run_multi_picker_callback,
                     on_record_live=self._run_live_record_callback,
                     on_test_run=self._run_macro,
+                    shortcut=self._config.macro_shortcuts.get(initial.id, "") if initial is not None else "",
+                    shortcut_map={k: v for k, v in self._config.macro_shortcuts.items() if any(m.id == k for m in self._macros)},
                     parent=self,
                 )
             except Exception as exc:
@@ -4079,6 +4154,12 @@ def run_gui(*, self_test: bool = False) -> int:
                 try:
                     if result_code == int(QDialog.DialogCode.Accepted) and dlg.result_macro is not None:
                         self._macros = self._storage.upsert_macro(dlg.result_macro)
+                        shortcut = dlg.edit_macro_shortcut.text().strip()
+                        if shortcut:
+                            self._config.macro_shortcuts[dlg.result_macro.id] = shortcut
+                        else:
+                            self._config.macro_shortcuts.pop(dlg.result_macro.id, None)
+                        self._storage.save_config(self._config)
                         self._render_macros()
                         self._push_macros_to_phone(mode="replace")
                 except Exception as exc:
@@ -4120,6 +4201,8 @@ def run_gui(*, self_test: bool = False) -> int:
             if reply == QMessageBox.StandardButton.Yes:
                 try:
                     self._macros = self._storage.delete_macro(macro.id)
+                    self._config.macro_shortcuts.pop(macro.id, None)
+                    self._storage.save_config(self._config)
                     self._render_macros()
                     self._push_macros_to_phone(mode="replace")
                 except Exception as exc:
@@ -4875,6 +4958,10 @@ def run_gui(*, self_test: bool = False) -> int:
             self._macros = res.desktop_macros
             if res.settings_applied:
                 self._config = res.config
+                self.cmb_shortcut_mode.blockSignals(True)
+                self.cmb_shortcut_mode.setCurrentIndex(max(0, self.cmb_shortcut_mode.findData(self._config.macro_shortcut_mode)))
+                self.cmb_shortcut_mode.blockSignals(False)
+                self._configure_shortcut_listener()
                 self.lbl_pin_digits.setText(self._config.pin)
                 self.edit_pin.setText(self._config.pin)
                 self.edit_cc.setText(self._config.country_code)

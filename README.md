@@ -184,7 +184,7 @@ The **Auto Disconnected** switch is the existing automatic watcher, not the manu
 
 ### Floating keyboard and text shortcuts
 
-On the phone overlay, choose **Keyboard** and focus the laptop's intended input field. Typing in the live field sends changes immediately over Bluetooth, without Send. It mirrors a local suffix for corrections; keep the laptop cursor in that field while editing, and refocus the live field when changing target. An interrupted connection resets the local mirror. Backspace and Enter buttons send keys. For a shortcut, enter its separate text and short name, then tap **Save**; tap a shortcut to send it or hold to delete. Up to 12 shortcuts are stored on the phone as plain text; avoid passwords or sensitive data. Phone backups include them. To include them in laptop backups, first import a phone backup on the laptop; desktop preserves them on export but does not sync automatically. Restore on the phone with settings enabled; Merge updates matching labels, and Replace replaces shortcuts. Older backups without this field leave existing shortcuts untouched.
+On the phone overlay, choose **Keyboard** and focus the laptop's intended input field. Typing in the live field sends changes immediately over Bluetooth, without Send. It mirrors a local suffix for corrections; keep the laptop cursor in that field while editing, and refocus the live field when changing target. An interrupted connection resets the local mirror. Backspace and Enter buttons send keys. For a shortcut, enter its separate text and tap **Save**; its label defaults to the first characters. Hold **Save** to enter a custom name. Tap a saved shortcut to send it or hold to delete. Up to 12 shortcuts are stored on the phone as plain text; avoid passwords or sensitive data. Phone backups include them. To include them in laptop backups, first import a phone backup on the laptop; desktop preserves them on export but does not sync automatically. Restore on the phone with settings enabled; Merge updates matching labels, and Replace replaces shortcuts. Older backups without this field leave existing shortcuts untouched.
 
 ### Sharing an existing backup
 
@@ -200,7 +200,7 @@ On Desktop use **Backup Now** for an on-demand snapshot, then **Manage / share /
 
 ### Three-section phone overlay
 
-The floating controller has **Main**, **Macros**, and **Mouse / Keys** sections. The browser previous/next controls and the one-finger ↕ scroll strip remain visible below all three. Select Mouse or Keyboard inside the third section; the keyboard uses the installed phone keyboard, with saved text shortcuts. These controls send actions to the connected computer.
+The floating controller has **Main**, **Macros**, and **Mouse / Keys** sections. The compact browser previous/next controls, one-finger ↕ scroll strip, mini touchpad, Paste, Enter and Backspace remain visible below all three. Select Mouse or Keyboard inside the third section; the keyboard uses the installed phone keyboard, with saved text shortcuts. These controls send actions to the connected computer.
 
 ### مراقبة الانقطاع والواجهة العائمة
 
@@ -209,3 +209,6 @@ The floating controller has **Main**, **Macros**, and **Mouse / Keys** sections.
 على اللابتوب يوضح قسم Genesys ما إذا كانت نافذة المكالمة غير موجودة أو ليست في المقدمة أو فحص المتصفح مشغولاً. يحاول التعرف على اسم زر الإنهاء وخصائص إتاحته، ويعود للمراقبة أسرع بعد التصنيف. شغّل مفتاح المنقطعة قبل المكالمة، وفعّل النقاط اليدوية وحدد البحث والاقتراح وDone عند الحاجة. لا يضمن هذا التصنيف في كل حالة: قد يمنع تغيير التبويب أو فشل إتاحة المتصفح أو تغيّر مواقع النقاط التنفيذ؛ راقب النتيجة واختبر بمكالمة حقيقية قبل الاعتماد عليه.
 
 Phone touchpad two-finger scrolling (vertical or horizontal), the scroll strip and laptop wheel scrolling are recorded during a live laptop macro in order with clicks and typing. Scrolling replays at the recorded cursor location; test the resulting macro against the intended window and layout.
+
+### Laptop macro text shortcuts
+In a macro's desktop editor, optionally set a distinct shortcut (up to 24 printable characters). In Preferences choose **Off** (default), **F8 then shortcut** (within three seconds), **Outside text fields**, or **All non-password fields**. Typed keys are not consumed and remain in the target application; the last two modes can trigger by ordinary typing. Duplicate and prefix-conflicting shortcuts are rejected. The listener ignores the app's injected keys and pauses while recording or running a macro. Windows UI Automation must identify a non-password focused element; when it is unavailable the shortcut fails closed, and browser accessibility may classify some non-text areas as editable. UI Automation identification depends on the target application and is not a guarantee about every password field. Shortcuts and their activation mode are part of desktop settings/backups and are not synced as phone macro fields.

@@ -600,6 +600,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             }
         }
         btnCoreTabPrev.setOnClickListener {
+            resetLiveText?.invoke()
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             sendOrWarn {
                 val ok = BluetoothBridgeClient.sendHotkey(listOf("ctrl", "shift", "tab"))
@@ -608,6 +609,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             }
         }
         btnCoreTabNext.setOnClickListener {
+            resetLiveText?.invoke()
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             sendOrWarn {
                 val ok = BluetoothBridgeClient.sendHotkey(listOf("ctrl", "tab"))
@@ -630,6 +632,12 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         attachKeyboardControls(view)
         attachTouchpadBehavior(touchpad)
+        attachTouchpadBehavior(view.findViewById(R.id.viewMiniTouchpad))
+        view.findViewById<View>(R.id.btnFixedPaste).setOnClickListener {
+            resetLiveText?.invoke()
+            clearPhoneCandidates()
+            sendOrWarn { BluetoothBridgeClient.sendPasteText() }
+        }
         attachScrollStrip(view.findViewById(R.id.viewScrollStrip))
 
         rootView = view
@@ -809,8 +817,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             mouse.setTextColor(ContextCompat.getColor(overlayContext, if (!keyboardMode) R.color.overlay_btn_on_accent else R.color.overlay_text))
             keyboard.setTextColor(ContextCompat.getColor(overlayContext, if (keyboardMode) R.color.overlay_btn_on_accent else R.color.overlay_text))
             scroller.layoutParams = scroller.layoutParams.apply {
-                height = if (keyboardMode) (resources.displayMetrics.heightPixels * 0.36f).roundToInt()
-                         else ViewGroup.LayoutParams.WRAP_CONTENT
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
             }
             if (keyboardMode) {
                 if (preKeyboardY == null) preKeyboardY = layoutParams.y
@@ -877,9 +884,15 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             resetBuffer()
             sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("enter")) }
         }
-        view.findViewById<View>(R.id.btnSaveShortcut).setOnClickListener {
-            val key = label.text.toString().trim()
+        val saveShortcut = view.findViewById<View>(R.id.btnSaveShortcut)
+        saveShortcut.setOnLongClickListener {
+            label.visibility = if (label.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (label.visibility == View.VISIBLE) label.requestFocus()
+            true
+        }
+        saveShortcut.setOnClickListener {
             val value = shortcutText.text.toString()
+            val key = label.text.toString().trim().ifBlank { value.trim().take(KeyboardShortcuts.MAX_LABEL) }
             val entries = KeyboardShortcuts.load(this).toMutableList()
             if (!KeyboardShortcuts.valid(key, value)) {
                 showFeedback(overlayContext.getString(R.string.overlay_shortcut_invalid), isError = true)
@@ -888,8 +901,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             } else {
                 entries.add(KeyboardShortcut(key, value))
                 KeyboardShortcuts.save(this, entries)
-                label.text.clear()
                 shortcutText.text.clear()
+                label.text.clear()
+                label.visibility = View.GONE
                 renderShortcuts()
                 showFeedback(overlayContext.getString(R.string.overlay_shortcut_saved))
             }
@@ -1324,6 +1338,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             v.parent?.requestDisallowInterceptTouchEvent(true)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    resetLiveText?.invoke()
                     activePointerId = event.getPointerId(0)
                     cachedSensitivity = ZolToolPrefs.getSensitivity(this)
                     downX = event.x

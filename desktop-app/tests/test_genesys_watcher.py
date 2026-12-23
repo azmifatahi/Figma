@@ -908,7 +908,7 @@ def test_overlay_shared_controls_outside_three_sections():
         assert len(matches) == 1, name
         return matches[0]
     sections = [find('scrollOverlayMain'), find('layoutTabMacros'), find('scrollOverlayInput')]
-    for name in ('viewScrollStrip', 'btnCoreTabPrev', 'btnCoreTabNext'):
+    for name in ('viewScrollStrip', 'btnCoreTabPrev', 'btnCoreTabNext', 'viewMiniTouchpad', 'btnFixedPaste', 'btnKeyboardEnter', 'btnKeyboardBackspace'):
         item = find(name)
         assert all(item not in list(section.iter()) for section in sections)
     assert find('layoutKeyboard') in list(sections[2].iter())
@@ -944,3 +944,6 @@ def test_overlay_keyboard_uses_separate_live_and_shortcut_fields():
     assert ids['@+id/editRemoteText'].tag.endswith('LiveRemoteEditText')
     assert ids['@+id/editShortcutText'].tag == 'EditText'
     assert '@+id/btnSendRemoteText' not in ids
+    parents = {child: parent for parent in root.iter() for child in parent}
+    assert parents[ids['@+id/editRemoteText']] is parents[ids['@+id/editShortcutText']]
+    assert parents[ids['@+id/editShortcutText']] is parents[ids['@+id/btnSaveShortcut']]
