@@ -912,13 +912,15 @@ def test_overlay_shared_controls_outside_three_sections():
         item = find(name)
         assert all(item not in list(section.iter()) for section in sections)
     assert find('layoutKeyboard') in list(sections[2].iter())
-    mouse = find('layoutTouchpadContainer')
-    assert all(mouse not in list(section.iter()) for section in sections)
+    shortcuts = find('containerKeyboardShortcuts')
+    assert all(shortcuts not in list(section.iter()) for section in sections)
+    assert not any(e.get(aid) in ('@+id/layoutTouchpadContainer', '@+id/btnInlineMouse', '@+id/btnOverlayToggleTouchpad') for e in root.iter())
     panel = find('overlayPanel')
     children = list(panel)
     assert children.index(find('layoutTabSwitchRow')) > children.index(find('layoutTabMacros'))
-    assert children.index(find('layoutTabSwitchRow')) > children.index(mouse)
-    assert find('btnInlineMouse') in children
+    assert children.index(find('layoutTabSwitchRow')) > children.index(find('layoutTabMacros'))
+    for name in ('btnArrangeFixed', 'overlayResizeGrip'):
+        assert find(name) in list(find('layoutTabSwitchRow').iter())
     for name in ('tabOverlayMain', 'tabOverlayMacros', 'tabOverlayInput'):
         find(name)
 

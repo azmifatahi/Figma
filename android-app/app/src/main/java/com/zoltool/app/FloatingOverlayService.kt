@@ -136,7 +136,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var containerPhoneCandidates: LinearLayout? = null
     private var layoutMacroProgress: View? = null
     private var tvMacroProgress: TextView? = null
-    private var layoutTouchpadContainer: View? = null
     private var tvFeedback: TextView? = null
 
     private var latestPhoneCandidates: List<BluetoothBridgeClient.CopiedPhoneCandidate> = emptyList()
@@ -144,13 +143,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private val hideCandidatesRunnable = Runnable { clearPhoneCandidates() }
 
     private var isMinimized: Boolean = false
-    private var isTouchpadVisible: Boolean = true
     private var keyboardMode: Boolean = false
     private var preKeyboardY: Int? = null
     // 0 = main, 1 = macros, 2 = mouse/keyboard.
     private var activeTab: Int = 0
-    private var mainMouseVisible = false
-    private var macrosMouseVisible = false
     private var pendingAutoWrapFeedback: Boolean = false
     private var pendingSilentHotkeyCount: Int = 0
     private var copyInFlight: Boolean = false
@@ -165,6 +161,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var lastFlushMs = 0L
     private var pendingLeftClickRunnable: Runnable? = null
     private var lastTapUpTime = 0L
+    private var focusProbeId: String? = null
+    private var focusProbeAt: Long = 0L
 
     private val hideFeedbackRunnable = Runnable {
         tvFeedback?.visibility = View.GONE
@@ -210,7 +208,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         isMinimized = ZolToolPrefs.isOverlayMinimized(this)
-        isTouchpadVisible = ZolToolPrefs.isOverlayTouchpadVisible(this)
         overlayContext = ThemeAndLocaleHelper.createOverlayContext(this)
         layoutParams = createLayoutParams()
 
@@ -372,6 +369,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     private fun removeOverlayView() {
+        focusProbeId = null
         setKeyboardFocusable(false)
         keyboardMode = false
         preKeyboardY?.let { layoutParams.y = it }
@@ -401,6 +399,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         val inflater = LayoutInflater.from(overlayContext)
         val view = inflater.inflate(R.layout.overlay_control_pad, null, false)
+        (view as RemoteOverlayRoot).onUserTouch = { focusProbeId = null }
         view.layoutDirection = if (ThemeAndLocaleHelper.isRtl(this)) {
             View.LAYOUT_DIRECTION_RTL
         } else {
@@ -412,7 +411,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         overlayPanel?.let { panel ->
             val dm = overlayContext.resources.displayMetrics
             val screenWidthDp = dm.widthPixels / dm.density
-            val clampedWidthDp = min(296f, screenWidthDp - 20f).coerceAtLeast(248f)
+            val clampedWidthDp = min(ZolToolPrefs.getOverlayWidthDp(this).toFloat(), (screenWidthDp - 20f).coerceAtLeast(1f))
             panel.layoutParams = panel.layoutParams.apply {
                 width = (clampedWidthDp * dm.density).roundToInt()
             }
@@ -437,13 +436,11 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         val btnDismissPhoneCandidates = view.findViewById<View>(R.id.btnDismissPhoneCandidates)
         layoutMacroProgress = view.findViewById(R.id.layoutOverlayMacroProgress)
         tvMacroProgress = view.findViewById(R.id.tvOverlayMacroProgress)
-        layoutTouchpadContainer = view.findViewById(R.id.layoutTouchpadContainer)
         tvFeedback = view.findViewById(R.id.tvOverlayFeedback)
 
         val grabPill = view.findViewById<View>(R.id.viewOverlayGrabPill)
         val header = view.findViewById<View>(R.id.overlayHeader)
         val title = view.findViewById<View>(R.id.tvOverlayTitle)
-        val btnToggleTouchpad = view.findViewById<ImageButton>(R.id.btnOverlayToggleTouchpad)
         val btnTheme = view.findViewById<ImageButton>(R.id.btnOverlayTheme)
         val btnMinimize = view.findViewById<ImageButton>(R.id.btnOverlayMinimize)
         val btnClose = view.findViewById<ImageButton>(R.id.btnOverlayClose)
@@ -452,9 +449,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         val btnPaste = view.findViewById<View>(R.id.btnCorePaste)
         val btnSwitchWin = view.findViewById<View>(R.id.btnCoreSwitchWindow)
         val btnStopMacro = view.findViewById<View>(R.id.btnOverlayStopMacro)
-        val touchpad = view.findViewById<View>(R.id.viewTouchpad)
-        val btnLeft = view.findViewById<View>(R.id.btnTouchpadLeft)
-        val btnRight = view.findViewById<View>(R.id.btnTouchpadRight)
 
         val openMainApp = {
             val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -467,7 +461,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         attachDragBehavior(grabPill, isBubbleTarget = false)
         attachDragBehavior(header, isBubbleTarget = false)
         attachDragBehavior(title, isBubbleTarget = false, onLongPress = openMainApp)
-        attachDragBehavior(btnToggleTouchpad, showPressedState = true, onTap = { btnToggleTouchpad.performClick() })
         attachDragBehavior(btnTheme, showPressedState = true, onTap = { btnTheme.performClick() })
         attachDragBehavior(btnMinimize, showPressedState = true, onTap = { btnMinimize.performClick() })
         attachDragBehavior(btnClose, showPressedState = true, onTap = { btnClose.performClick() })
@@ -481,6 +474,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
 
         btnMinimize.setOnClickListener {
+            focusProbeId = null
             if (keyboardMode) view.findViewById<View>(R.id.btnInputMouse).performClick()
             setKeyboardFocusable(false)
             isMinimized = true
@@ -493,12 +487,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
 
         fun selectSection(section: Int) {
+            focusProbeId = null
             if (activeTab == section) return
             if (keyboardMode) view.findViewById<View>(R.id.btnInputMouse).performClick()
-            if (section == 2 && !isTouchpadVisible) {
-                isTouchpadVisible = true
-                ZolToolPrefs.setOverlayTouchpadVisible(this, true)
-            }
             activeTab = section
             setKeyboardFocusable(false)
             applyActiveTab()
@@ -507,29 +498,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         tabOverlayMain?.setOnClickListener { selectSection(0) }
         tabOverlayMacros?.setOnClickListener { selectSection(1) }
         tabOverlayInput?.setOnClickListener { selectSection(2) }
-
-        btnToggleTouchpad.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            when (activeTab) {
-                0 -> mainMouseVisible = !mainMouseVisible
-                1 -> macrosMouseVisible = !macrosMouseVisible
-                else -> {
-                    if (keyboardMode) {
-                        view.findViewById<View>(R.id.btnInputMouse).performClick()
-                    } else {
-                        isTouchpadVisible = !isTouchpadVisible
-                        ZolToolPrefs.setOverlayTouchpadVisible(this, isTouchpadVisible)
-                    }
-                }
-            }
-            renderSharedMouse()
-            if (activeTab == 1) populateCustomButtons()
-            clampAndUpdatePosition()
-            rootView?.post { clampAndUpdatePosition() }
-        }
-        view.findViewById<View>(R.id.btnInlineMouse).setOnClickListener {
-            btnToggleTouchpad.performClick()
-        }
 
         btnTheme.setOnClickListener {
             val next = ThemeAndLocaleHelper.cycleTheme(this)
@@ -621,17 +589,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             BluetoothBridgeClient.sendStopMacro()
         }
-        btnLeft.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            sendOrWarn { BluetoothBridgeClient.sendMouseClick("left") }
-        }
-        btnRight.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            sendOrWarn { BluetoothBridgeClient.sendMouseClick("right") }
-        }
-
         attachKeyboardControls(view)
-        attachTouchpadBehavior(touchpad)
         attachTouchpadBehavior(view.findViewById(R.id.viewMiniTouchpad))
         view.findViewById<View>(R.id.btnFixedPaste).setOnClickListener {
             resetLiveText?.invoke()
@@ -639,6 +597,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             sendOrWarn { BluetoothBridgeClient.sendPasteText() }
         }
         attachScrollStrip(view.findViewById(R.id.viewScrollStrip))
+        setupFixedControls(view)
+        attachResizeGrip(view)
 
         rootView = view
         clampPositionToScreen()
@@ -675,34 +635,15 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
     }
 
-    private fun sharedMouseVisible(): Boolean = when (activeTab) {
-        0 -> mainMouseVisible
-        1 -> macrosMouseVisible
-        else -> !keyboardMode && isTouchpadVisible
-    }
-
     private fun renderSharedMouse() {
-        val view = rootView ?: return
-        val visible = sharedMouseVisible()
-        layoutTouchpadContainer?.visibility = if (visible) View.VISIBLE else View.GONE
-        view.findViewById<TextView>(R.id.btnInlineMouse).apply {
-            visibility = if (activeTab == 2) View.GONE else View.VISIBLE
-            setText(if (visible) R.string.overlay_hide_mouse else R.string.overlay_show_mouse)
-        }
-        view.findViewById<ImageButton>(R.id.btnOverlayToggleTouchpad).apply {
-            setBackgroundResource(if (visible) R.drawable.bg_overlay_icon_btn_active else R.drawable.bg_overlay_icon_btn)
-            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(
-                overlayContext, if (visible) R.color.color_primary else R.color.overlay_text_muted,
-            ))
-        }
-        // Leave room for the shared mouse and bottom bar on smaller displays.
-        val mainScroll = view.findViewById<ScrollView>(R.id.scrollOverlayMain)
+        val height = ZolToolPrefs.getOverlayHeightDp(this)
         val density = resources.displayMetrics.density
-        val available = (getSafeScreenBounds().height() - (300 * density).roundToInt())
-            .coerceAtLeast((72 * density).roundToInt())
-        mainScroll.layoutParams = mainScroll.layoutParams.apply {
-            height = if (activeTab == 0 && visible) min((200 * density).roundToInt(), available)
-                     else ViewGroup.LayoutParams.WRAP_CONTENT
+        listOf(R.id.scrollOverlayMain, R.id.scrollOverlayInput).forEach { id ->
+            rootView?.findViewById<View>(id)?.let { scroll ->
+                scroll.layoutParams = scroll.layoutParams.apply {
+                    this.height = if (height == 0) ViewGroup.LayoutParams.WRAP_CONTENT else (height * density).roundToInt()
+                }
+            }
         }
     }
 
@@ -816,9 +757,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             keyboard.setBackgroundResource(if (keyboardMode) R.drawable.bg_overlay_tab_active else R.drawable.bg_overlay_button)
             mouse.setTextColor(ContextCompat.getColor(overlayContext, if (!keyboardMode) R.color.overlay_btn_on_accent else R.color.overlay_text))
             keyboard.setTextColor(ContextCompat.getColor(overlayContext, if (keyboardMode) R.color.overlay_btn_on_accent else R.color.overlay_text))
-            scroller.layoutParams = scroller.layoutParams.apply {
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
-            }
+            renderSharedMouse()
             if (keyboardMode) {
                 if (preKeyboardY == null) preKeyboardY = layoutParams.y
                 layoutParams.y = 0
@@ -868,8 +807,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         refreshKeyboardShortcuts = renderShortcuts
         mouse.setOnClickListener {
             keyboardMode = false
-            isTouchpadVisible = true
-            ZolToolPrefs.setOverlayTouchpadVisible(this, true)
             updateMode()
         }
         keyboard.setOnClickListener {
@@ -909,6 +846,84 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             }
         }
         renderShortcuts()
+    }
+
+    private fun setupFixedControls(view: View) {
+        val row = view.findViewById<LinearLayout>(R.id.layoutTabSwitchRow)
+        val controls = mapOf(
+            "prev" to view.findViewById<View>(R.id.btnCoreTabPrev),
+            "paste" to view.findViewById<View>(R.id.btnFixedPaste),
+            "enter" to view.findViewById<View>(R.id.btnKeyboardEnter),
+            "mouse" to view.findViewById<View>(R.id.viewMiniTouchpad),
+            "scroll" to view.findViewById<View>(R.id.viewScrollStrip),
+            "backspace" to view.findViewById<View>(R.id.btnKeyboardBackspace),
+            "next" to view.findViewById<View>(R.id.btnCoreTabNext),
+        )
+        fun applyOrder() {
+            controls.values.forEach { row.removeView(it) }
+            ZolToolPrefs.getControlOrder(this).forEachIndexed { index, key -> row.addView(controls.getValue(key), index) }
+        }
+        fun label(key: String) = overlayContext.getString(when (key) {
+            "prev" -> R.string.overlay_prev
+            "next" -> R.string.overlay_next
+            "paste" -> R.string.overlay_fixed_paste
+            "enter" -> R.string.overlay_fixed_enter
+            "mouse" -> R.string.overlay_mouse
+            "scroll" -> R.string.overlay_scroll
+            else -> R.string.overlay_fixed_backspace
+        })
+        applyOrder()
+        view.findViewById<View>(R.id.btnArrangeFixed).setOnClickListener {
+            val order = ZolToolPrefs.getControlOrder(this)
+            val dialog = android.app.AlertDialog.Builder(overlayContext)
+                .setTitle(R.string.overlay_arrange)
+                .setItems(order.map { label(it) }.toTypedArray()) { _, index ->
+                    val key = order[index]
+                    val move = android.app.AlertDialog.Builder(overlayContext)
+                        .setTitle(label(key))
+                        .setItems(arrayOf(overlayContext.getString(R.string.overlay_left), overlayContext.getString(R.string.overlay_right))) { _, choice ->
+                            ZolToolPrefs.setControlOrder(this, OverlayControlOrder.move(order, key, if (choice == 0) -1 else 1))
+                            applyOrder()
+                        }.create()
+                    move.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+                    move.show()
+                }.create()
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.show()
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachResizeGrip(view: View) {
+        val density = resources.displayMetrics.density
+        var startX = 0f
+        var startY = 0f
+        var startWidth = 0
+        var startHeight = 0
+        view.findViewById<View>(R.id.overlayResizeGrip).setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX; startY = event.rawY
+                    startWidth = ZolToolPrefs.getOverlayWidthDp(this)
+                    startHeight = ZolToolPrefs.getOverlayHeightDp(this).takeIf { it > 0 } ?: 220
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val maximumWidth = ((getSafeScreenBounds().width() / density).toInt() - 20).coerceIn(270, 600)
+                    val maximumHeight = ((getSafeScreenBounds().height() / density).toInt() - 250).coerceIn(70, 500)
+                    val width = (startWidth + ((event.rawX - startX) / density).roundToInt()).coerceIn(270, maximumWidth)
+                    val height = (startHeight + ((event.rawY - startY) / density).roundToInt()).coerceIn(70, maximumHeight)
+                    ZolToolPrefs.setOverlaySize(this, width, height)
+                    overlayPanel?.let { panel -> panel.layoutParams = panel.layoutParams.apply { this.width = (width * density).roundToInt() } }
+                    renderSharedMouse()
+                    populateCustomButtons()
+                    view.post { clampAndUpdatePosition() }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
     }
 
     private fun sendOrWarn(action: () -> Boolean) {
@@ -1059,7 +1074,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         val available = (getSafeScreenBounds().height() - (300 * density).roundToInt())
             .coerceAtLeast((72 * density).roundToInt())
-        val maxScrollPx = min((if (activeTab == 1 && macrosMouseVisible) 110 else 220) * density, available.toFloat()).roundToInt()
+        val maxScrollPx = min((ZolToolPrefs.getOverlayHeightDp(this).takeIf { it > 0 } ?: 220) * density, available.toFloat()).roundToInt()
         val estimatedPx = rowCount * heightPx + (rowCount - 1).coerceAtLeast(0) * gapV
         scroller.layoutParams = scroller.layoutParams.apply {
             height = if (estimatedPx > maxScrollPx) maxScrollPx else ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1338,6 +1353,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             v.parent?.requestDisallowInterceptTouchEvent(true)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    focusProbeId = null
                     resetLiveText?.invoke()
                     activePointerId = event.getPointerId(0)
                     cachedSensitivity = ZolToolPrefs.getSensitivity(this)
@@ -1439,7 +1455,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                             lastTapUpTime = now
                             val clickRunnable = Runnable {
                                 pendingLeftClickRunnable = null
-                                BluetoothBridgeClient.sendMouseClick("left")
+                                val id = java.util.UUID.randomUUID().toString()
+                                focusProbeId = id
+                                focusProbeAt = SystemClock.uptimeMillis()
+                                if (!BluetoothBridgeClient.sendMouseClickWithFocusProbe(id)) focusProbeId = null
                             }
                             pendingLeftClickRunnable = clickRunnable
                             mainHandler.postDelayed(clickRunnable, DOUBLE_TAP_WINDOW_MS)
@@ -1628,8 +1647,24 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     // BluetoothBridgeClient.Listener
+    override fun onRemoteEditFocus(requestId: String) {
+        if (requestId != focusProbeId || SystemClock.uptimeMillis() - focusProbeAt > 800L || isMinimized) return
+        focusProbeId = null
+        val view = rootView ?: return
+        if (activeTab != 2) tabOverlayInput?.performClick()
+        view.findViewById<View>(R.id.btnInputKeyboard).performClick()
+        val input = view.findViewById<LiveRemoteEditText>(R.id.editRemoteText)
+        input.post {
+            if (rootView === view && keyboardMode && activeTab == 2 && input.requestFocus()) {
+                (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                    ?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+    }
+
     override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         if (!snapshot.isConnected) {
+            focusProbeId = null
             resetLiveText?.invoke()
             clearPhoneCandidates()
             pendingAutoWrapFeedback = false
