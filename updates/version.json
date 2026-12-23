@@ -1,28 +1,28 @@
 {
-  "version": "2.8.13",
-  "version_code": 59,
-  "released_at": "2026-12-23T09:03:08Z",
+  "version": "2.8.14",
+  "version_code": 61,
+  "released_at": "2026-12-23T10:41:23Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.13/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.13",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.14/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.14",
   "changelog": {
-    "en": "Adds a tiny always-visible mouse pad, Paste and Enter to the overlay bottom bar, and places live typing, shortcut text and Save in one compact row. Desktop macros can use customizable text shortcuts with selectable F8, outside-text or non-password-field modes, disabled by default.",
-    "ar": "إضافة ماوس مصغّر وزري اللصق وEnter في الصف الثابت، وجمع الكتابة المباشرة ونص الاختصار والحفظ في صف واحد. يمكن تعيين اختصارات نصية للماكرو على اللابتوب واختيار تشغيلها بعد F8 أو خارج حقول النص أو في الحقول غير المحمية؛ الميزة متوقفة افتراضياً."
+    "en": "Automatically open the phone keyboard after clicking a recognized editable laptop field; keep phone text shortcuts visible in every section. Rearrange the fixed controls and drag the corner to resize the overlay. Removes the large mouse pad and retains the compact one. Verifies desktop macro shortcut editing.",
+    "ar": "فتح كيبورد الهاتف تلقائياً عند النقر على حقل كتابة يتعرف عليه اللابتوب، وإظهار اختصارات الهاتف في جميع الأقسام. يمكن ترتيب الأزرار الثابتة وسحب الزاوية لتغيير حجم النافذة. إزالة الماوس الكبير والاكتفاء بالمصغّر، والتحقق من تعديل اختصار ماكرو اللابتوب."
   },
   "desktop": {
-    "version": "2.8.13",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.13/ZolTools-Desktop.exe",
-    "sha256": "ce8cd959b77c36b44498bbafc737000b14f9bd274a008a83ec524a93f03a1846",
-    "changelog_en": "Adds a tiny always-visible mouse pad, Paste and Enter to the overlay bottom bar, and places live typing, shortcut text and Save in one compact row. Desktop macros can use customizable text shortcuts with selectable F8, outside-text or non-password-field modes, disabled by default.",
-    "changelog_ar": "إضافة ماوس مصغّر وزري اللصق وEnter في الصف الثابت، وجمع الكتابة المباشرة ونص الاختصار والحفظ في صف واحد. يمكن تعيين اختصارات نصية للماكرو على اللابتوب واختيار تشغيلها بعد F8 أو خارج حقول النص أو في الحقول غير المحمية؛ الميزة متوقفة افتراضياً."
+    "version": "2.8.14",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.14/ZolTools-Desktop.exe",
+    "sha256": "ecc0809f29fcc6e2779812cdde066a13a03804bd058835f84de1ff9677ca0dab",
+    "changelog_en": "Automatically open the phone keyboard after clicking a recognized editable laptop field; keep phone text shortcuts visible in every section. Rearrange the fixed controls and drag the corner to resize the overlay. Removes the large mouse pad and retains the compact one. Verifies desktop macro shortcut editing.",
+    "changelog_ar": "فتح كيبورد الهاتف تلقائياً عند النقر على حقل كتابة يتعرف عليه اللابتوب، وإظهار اختصارات الهاتف في جميع الأقسام. يمكن ترتيب الأزرار الثابتة وسحب الزاوية لتغيير حجم النافذة. إزالة الماوس الكبير والاكتفاء بالمصغّر، والتحقق من تعديل اختصار ماكرو اللابتوب."
   },
   "android": {
-    "version": "2.8.13",
-    "version_code": 59,
+    "version": "2.8.14",
+    "version_code": 61,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.13/zoltools.apk",
-    "sha256": "33e36cca88328a9c6e365cae70a48e1c580c855a69621875c632e3d451d3368a",
-    "changelog_en": "Adds a tiny always-visible mouse pad, Paste and Enter to the overlay bottom bar, and places live typing, shortcut text and Save in one compact row. Desktop macros can use customizable text shortcuts with selectable F8, outside-text or non-password-field modes, disabled by default.",
-    "changelog_ar": "إضافة ماوس مصغّر وزري اللصق وEnter في الصف الثابت، وجمع الكتابة المباشرة ونص الاختصار والحفظ في صف واحد. يمكن تعيين اختصارات نصية للماكرو على اللابتوب واختيار تشغيلها بعد F8 أو خارج حقول النص أو في الحقول غير المحمية؛ الميزة متوقفة افتراضياً."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.14/zoltools.apk",
+    "sha256": "063e4fd6bcf1c1a264488b7f1ee66fd7ea1105d9e0e909af60d148bc58d68d6c",
+    "changelog_en": "Automatically open the phone keyboard after clicking a recognized editable laptop field; keep phone text shortcuts visible in every section. Rearrange the fixed controls and drag the corner to resize the overlay. Removes the large mouse pad and retains the compact one. Verifies desktop macro shortcut editing.",
+    "changelog_ar": "فتح كيبورد الهاتف تلقائياً عند النقر على حقل كتابة يتعرف عليه اللابتوب، وإظهار اختصارات الهاتف في جميع الأقسام. يمكن ترتيب الأزرار الثابتة وسحب الزاوية لتغيير حجم النافذة. إزالة الماوس الكبير والاكتفاء بالمصغّر، والتحقق من تعديل اختصار ماكرو اللابتوب."
   }
 }
