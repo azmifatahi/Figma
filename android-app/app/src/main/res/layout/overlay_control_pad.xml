@@ -476,12 +476,20 @@
                 android:id="@+id/layoutKeyboard"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" android:orientation="vertical" android:visibility="gone">
-                <EditText
+                <com.zoltool.app.LiveRemoteEditText
                     android:id="@+id/editRemoteText"
                     android:layout_width="match_parent" android:layout_height="34dp"
                     android:singleLine="true" android:inputType="textCapSentences"
                     android:imeOptions="actionDone" android:maxLength="500"
                     android:hint="@string/overlay_keyboard_hint"
+                    android:paddingStart="8dp" android:paddingEnd="8dp"
+                    android:textColor="@color/overlay_text" android:textColorHint="@color/overlay_text_muted"
+                    android:textSize="13sp" android:background="@drawable/bg_overlay_button" />
+                <EditText
+                    android:id="@+id/editShortcutText"
+                    android:layout_width="match_parent" android:layout_height="34dp"
+                    android:layout_marginTop="6dp" android:singleLine="true" android:inputType="textCapSentences"
+                    android:maxLength="500" android:hint="@string/overlay_shortcut_text"
                     android:paddingStart="8dp" android:paddingEnd="8dp"
                     android:textColor="@color/overlay_text" android:textColorHint="@color/overlay_text_muted"
                     android:textSize="13sp" android:background="@drawable/bg_overlay_button" />
@@ -499,10 +507,6 @@
                         android:layout_width="58dp" android:layout_height="match_parent" android:layout_marginStart="5dp"
                         android:gravity="center" android:clickable="true" android:background="@drawable/bg_overlay_button"
                         android:text="@string/overlay_shortcut_save" android:textColor="@color/overlay_text" android:textSize="11sp" />
-                    <TextView android:id="@+id/btnSendRemoteText"
-                        android:layout_width="58dp" android:layout_height="match_parent" android:layout_marginStart="5dp"
-                        android:gravity="center" android:clickable="true" android:background="@drawable/bg_overlay_btn_primary"
-                        android:text="@string/overlay_keyboard_send" android:textColor="@color/overlay_btn_on_accent" android:textSize="11sp" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="32dp"
                     android:layout_marginTop="5dp" android:orientation="horizontal">

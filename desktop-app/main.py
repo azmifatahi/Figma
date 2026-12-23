@@ -3632,6 +3632,10 @@ def run_gui(*, self_test: bool = False) -> int:
                 session.send_json({"type": "COMMAND_RESULT", "command": "PASTE_TEXT", "requestId": req_id, "ok": True})
                 return
 
+            if mtype == "LIVE_TEXT_EDIT":
+                self._automator.live_text_edit(_safe_int(msg.get("backspaces")), str(msg.get("text") or ""))
+                return
+
             if mtype == "TYPE_TEXT":
                 self._automator.type_text(str(msg.get("text") or ""))
                 session.send_json({"type": "COMMAND_RESULT", "command": "TYPE_TEXT", "requestId": req_id, "ok": True})

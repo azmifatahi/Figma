@@ -184,7 +184,7 @@ The **Auto Disconnected** switch is the existing automatic watcher, not the manu
 
 ### Floating keyboard and text shortcuts
 
-On the phone overlay, choose **Keyboard**, tap the text box to use your phone's installed keyboard (including its language and prediction features), then tap **Send** to type the text on the connected computer. Enter and Backspace buttons send those keys to the computer. To save a shortcut, enter the full text and a short label, then tap **Save**. Tap a shortcut to send its full text; hold it to delete it. Up to 12 shortcuts are stored locally on the phone as plain text; do not store passwords or sensitive information. They are included in phone backups. To include them in a laptop backup, export a phone backup and import it on the laptop first; desktop preserves them for later exports, but does not sync them automatically. Restore on the phone with settings enabled; Merge updates shortcuts with matching labels and Replace replaces them. Older backups without this field leave existing shortcuts untouched. Choose **Mouse** to restore the touchpad and close keyboard focus. Sending requires the phone and laptop to be connected, with the intended input field focused on the laptop.
+On the phone overlay, choose **Keyboard** and focus the laptop's intended input field. Typing in the live field sends changes immediately over Bluetooth, without Send. It mirrors a local suffix for corrections; keep the laptop cursor in that field while editing, and refocus the live field when changing target. An interrupted connection resets the local mirror. Backspace and Enter buttons send keys. For a shortcut, enter its separate text and short name, then tap **Save**; tap a shortcut to send it or hold to delete. Up to 12 shortcuts are stored on the phone as plain text; avoid passwords or sensitive data. Phone backups include them. To include them in laptop backups, first import a phone backup on the laptop; desktop preserves them on export but does not sync automatically. Restore on the phone with settings enabled; Merge updates matching labels, and Replace replaces shortcuts. Older backups without this field leave existing shortcuts untouched.
 
 ### Sharing an existing backup
 
@@ -200,7 +200,7 @@ On Desktop use **Backup Now** for an on-demand snapshot, then **Manage / share /
 
 ### Three-section phone overlay
 
-The floating controller has **Main**, **Macros**, and **Mouse / Keys** sections. The browser previous/next controls and the one-finger ↕ scroll strip remain visible above all three. Select Mouse or Keyboard inside the third section; the keyboard uses the installed phone keyboard, with saved text shortcuts. These controls send actions to the connected computer.
+The floating controller has **Main**, **Macros**, and **Mouse / Keys** sections. The browser previous/next controls and the one-finger ↕ scroll strip remain visible below all three. Select Mouse or Keyboard inside the third section; the keyboard uses the installed phone keyboard, with saved text shortcuts. These controls send actions to the connected computer.
 
 ### مراقبة الانقطاع والواجهة العائمة
 

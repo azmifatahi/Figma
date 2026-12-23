@@ -463,11 +463,11 @@
     <string name="overlay_auto_result_sent">Automatic wrap-up sent; check Genesys</string>
     <string name="overlay_mode_mouse">Mouse</string>
     <string name="overlay_mode_keyboard">Keyboard</string>
-    <string name="overlay_keyboard_hint">Type text to send to laptop</string>
+    <string name="overlay_keyboard_hint">Live typing to laptop</string>
     <string name="overlay_shortcut_label">Shortcut name</string>
     <string name="overlay_shortcut_save">Save</string>
     <string name="overlay_keyboard_send">Send</string>
-    <string name="overlay_shortcut_hint">Enter text and a short name, then Save. Tap to send; hold to delete.</string>
+    <string name="overlay_shortcut_hint">Write shortcut text and a name, then Save. Tap to send; hold to delete.</string>
     <string name="overlay_shortcut_deleted">Shortcut deleted</string>
     <string name="overlay_shortcut_saved">Shortcut saved on phone</string>
     <string name="overlay_shortcut_invalid">Enter a shortcut name and text first</string>
@@ -477,4 +477,5 @@
     <string name="overlay_tab_input">Mouse / Keys</string>
     <string name="overlay_show_mouse">Show mouse</string>
     <string name="overlay_hide_mouse">Hide mouse</string>
+    <string name="overlay_shortcut_text">Shortcut text</string>
 </resources>
