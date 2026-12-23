@@ -1,28 +1,28 @@
 {
-  "version": "2.8.12",
-  "version_code": 57,
-  "released_at": "2026-12-23T05:45:19Z",
+  "version": "2.8.13",
+  "version_code": 59,
+  "released_at": "2026-12-23T09:03:08Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.12/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.12",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.13/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.13",
   "changelog": {
-    "en": "Type directly to the laptop from the floating keyboard without a Send button, and use a separate text field for saved shortcuts. Genesys monitoring recognizes the standard accessibility AutomationId and avoids treating a background window as the end of an agent-handled call.",
-    "ar": "الكتابة مباشرة إلى اللابتوب من الكيبورد العائم دون زر إرسال، مع خانة مستقلة لنص الاختصار. تحسين تعرّف Genesys على معرّف زر المكالمة وتجنب اعتبار النافذة في الخلفية انتهاءً لمكالمة يتعامل معها الموظف."
+    "en": "Adds a tiny always-visible mouse pad, Paste and Enter to the overlay bottom bar, and places live typing, shortcut text and Save in one compact row. Desktop macros can use customizable text shortcuts with selectable F8, outside-text or non-password-field modes, disabled by default.",
+    "ar": "إضافة ماوس مصغّر وزري اللصق وEnter في الصف الثابت، وجمع الكتابة المباشرة ونص الاختصار والحفظ في صف واحد. يمكن تعيين اختصارات نصية للماكرو على اللابتوب واختيار تشغيلها بعد F8 أو خارج حقول النص أو في الحقول غير المحمية؛ الميزة متوقفة افتراضياً."
   },
   "desktop": {
-    "version": "2.8.12",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.12/ZolTools-Desktop.exe",
-    "sha256": "088eccdc334e2fad6bc9f327e4aaad13b8019fc0994b46a22efce85e40fb92d9",
-    "changelog_en": "Type directly to the laptop from the floating keyboard without a Send button, and use a separate text field for saved shortcuts. Genesys monitoring recognizes the standard accessibility AutomationId and avoids treating a background window as the end of an agent-handled call.",
-    "changelog_ar": "الكتابة مباشرة إلى اللابتوب من الكيبورد العائم دون زر إرسال، مع خانة مستقلة لنص الاختصار. تحسين تعرّف Genesys على معرّف زر المكالمة وتجنب اعتبار النافذة في الخلفية انتهاءً لمكالمة يتعامل معها الموظف."
+    "version": "2.8.13",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.13/ZolTools-Desktop.exe",
+    "sha256": "ce8cd959b77c36b44498bbafc737000b14f9bd274a008a83ec524a93f03a1846",
+    "changelog_en": "Adds a tiny always-visible mouse pad, Paste and Enter to the overlay bottom bar, and places live typing, shortcut text and Save in one compact row. Desktop macros can use customizable text shortcuts with selectable F8, outside-text or non-password-field modes, disabled by default.",
+    "changelog_ar": "إضافة ماوس مصغّر وزري اللصق وEnter في الصف الثابت، وجمع الكتابة المباشرة ونص الاختصار والحفظ في صف واحد. يمكن تعيين اختصارات نصية للماكرو على اللابتوب واختيار تشغيلها بعد F8 أو خارج حقول النص أو في الحقول غير المحمية؛ الميزة متوقفة افتراضياً."
   },
   "android": {
-    "version": "2.8.12",
-    "version_code": 57,
+    "version": "2.8.13",
+    "version_code": 59,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.12/zoltools.apk",
-    "sha256": "1739de3eec18619b72c25e3abf019f65dde61b168cad6efe58c087a480a2b55e",
-    "changelog_en": "Type directly to the laptop from the floating keyboard without a Send button, and use a separate text field for saved shortcuts. Genesys monitoring recognizes the standard accessibility AutomationId and avoids treating a background window as the end of an agent-handled call.",
-    "changelog_ar": "الكتابة مباشرة إلى اللابتوب من الكيبورد العائم دون زر إرسال، مع خانة مستقلة لنص الاختصار. تحسين تعرّف Genesys على معرّف زر المكالمة وتجنب اعتبار النافذة في الخلفية انتهاءً لمكالمة يتعامل معها الموظف."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.13/zoltools.apk",
+    "sha256": "33e36cca88328a9c6e365cae70a48e1c580c855a69621875c632e3d451d3368a",
+    "changelog_en": "Adds a tiny always-visible mouse pad, Paste and Enter to the overlay bottom bar, and places live typing, shortcut text and Save in one compact row. Desktop macros can use customizable text shortcuts with selectable F8, outside-text or non-password-field modes, disabled by default.",
+    "changelog_ar": "إضافة ماوس مصغّر وزري اللصق وEnter في الصف الثابت، وجمع الكتابة المباشرة ونص الاختصار والحفظ في صف واحد. يمكن تعيين اختصارات نصية للماكرو على اللابتوب واختيار تشغيلها بعد F8 أو خارج حقول النص أو في الحقول غير المحمية؛ الميزة متوقفة افتراضياً."
   }
 }
