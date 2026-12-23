@@ -315,6 +315,17 @@ object ZolToolPrefs {
     fun getSensitivity(context: Context): Float = prefs(context).getFloat(KEY_SENSITIVITY, 1.8f).coerceIn(0.5f, 4.0f)
     fun setSensitivity(context: Context, value: Float) = prefs(context).edit().putFloat(KEY_SENSITIVITY, value.coerceIn(0.5f, 4.0f)).apply()
 
+    fun getOverlayWidthDp(context: Context): Int = prefs(context).getInt("overlay_width_v3", 296).coerceIn(270, 600)
+    fun getOverlayHeightDp(context: Context): Int = prefs(context).getInt("overlay_height_v3", 0).coerceIn(0, 500)
+    fun setOverlaySize(context: Context, width: Int, height: Int) {
+        prefs(context).edit().putInt("overlay_width_v3", width.coerceIn(270, 600))
+            .putInt("overlay_height_v3", height.coerceIn(70, 500)).apply()
+    }
+    fun getControlOrder(context: Context): List<String> = OverlayControlOrder.parse(prefs(context).getString("overlay_order_v3", "") ?: "")
+    fun setControlOrder(context: Context, order: List<String>) {
+        prefs(context).edit().putString("overlay_order_v3", OverlayControlOrder.parse(order.joinToString(",")).joinToString(",")).apply()
+    }
+
     fun getOverlayX(context: Context): Int = prefs(context).getInt(KEY_OVERLAY_X, 24)
     fun getOverlayY(context: Context): Int = prefs(context).getInt(KEY_OVERLAY_Y, 180)
     fun setOverlayPosition(context: Context, x: Int, y: Int) {

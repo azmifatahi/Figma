@@ -478,4 +478,15 @@
     <string name="overlay_show_mouse">إظهار الماوس</string>
     <string name="overlay_hide_mouse">إخفاء الماوس</string>
     <string name="overlay_shortcut_text">نص الاختصار</string>
+    <string name="overlay_arrange">ترتيب الأزرار الثابتة</string>
+    <string name="overlay_resize">اسحب لتغيير الحجم</string>
+    <string name="overlay_left">تحريك لليسار</string>
+    <string name="overlay_right">تحريك لليمين</string>
+    <string name="overlay_prev">التبويب السابق</string>
+    <string name="overlay_next">التبويب التالي</string>
+    <string name="overlay_mouse">الماوس</string>
+    <string name="overlay_scroll">التمرير</string>
+    <string name="overlay_fixed_paste">لصق</string>
+    <string name="overlay_fixed_enter">إدخال</string>
+    <string name="overlay_fixed_backspace">حذف</string>
 </resources>

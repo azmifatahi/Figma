@@ -152,6 +152,7 @@ from macro_recorder import (
     build_qt_recorder_classes,
 )
 from macro_shortcuts import GlobalMacroShortcuts, normalize_shortcut, shortcut_conflict
+from remote_edit_focus import request_probe
 from macro_storage import (
     ACTION_TYPES,
     MACRO_COLOR_PALETTE,
@@ -3534,6 +3535,8 @@ def run_gui(*, self_test: bool = False) -> int:
                     btn = str(msg.get("button") or "left").lower()
                     dbl = bool(msg.get("doubleClick", False))
                 self._automator.click(button=btn, double=dbl)
+                if btn == "left" and not dbl and msg.get("probeEditable") is True:
+                    request_probe(session, req_id)
                 return
 
             if mtype == "SCROLL":
@@ -5195,6 +5198,9 @@ def run_gui(*, self_test: bool = False) -> int:
                 window._open_editor(window._macros[0])
                 assert window._editor_dialog is dlg, "Duplicate editor dialog opened"
                 assert len(dlg._rows) == len(sample_steps)
+                expected_previous = "" if lang_code == "en" else "ci-en"
+                assert dlg.edit_macro_shortcut.text() == expected_previous, "Saved shortcut was not loaded"
+                dlg.edit_macro_shortcut.setText("ci-" + lang_code)
                 dlg._duplicate_row(dlg._rows[0])
                 dlg._delete_row(dlg._rows[-1])
                 # Verify hide/restore during simulated point picking keeps dialog intact.
@@ -5207,6 +5213,8 @@ def run_gui(*, self_test: bool = False) -> int:
                 app.processEvents()
                 assert window._editor_dialog is None, "Editor failed to close cleanly after save"
                 assert window._macros[0].name == f"CI Smoke Edited {lang_code}"
+                assert window._config.macro_shortcuts.get(sample.id) == "ci-" + lang_code
+                assert window._storage.load_config().macro_shortcuts.get(sample.id) == "ci-" + lang_code
             window._quit_app(fast_for_update=True)
             app.processEvents()
             return 0

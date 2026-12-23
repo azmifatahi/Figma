@@ -478,4 +478,15 @@
     <string name="overlay_show_mouse">Show mouse</string>
     <string name="overlay_hide_mouse">Hide mouse</string>
     <string name="overlay_shortcut_text">Shortcut text</string>
+    <string name="overlay_arrange">Arrange fixed controls</string>
+    <string name="overlay_resize">Drag to resize</string>
+    <string name="overlay_left">Move left</string>
+    <string name="overlay_right">Move right</string>
+    <string name="overlay_prev">Previous tab</string>
+    <string name="overlay_next">Next tab</string>
+    <string name="overlay_mouse">Mouse</string>
+    <string name="overlay_scroll">Scroll</string>
+    <string name="overlay_fixed_paste">Paste</string>
+    <string name="overlay_fixed_enter">Enter</string>
+    <string name="overlay_fixed_backspace">Backspace</string>
 </resources>

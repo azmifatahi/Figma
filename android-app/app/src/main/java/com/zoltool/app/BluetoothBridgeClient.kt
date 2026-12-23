@@ -87,6 +87,7 @@ object BluetoothBridgeClient {
 
     interface Listener {
         fun onStatusChanged(snapshot: StatusSnapshot) {}
+        fun onRemoteEditFocus(requestId: String) {}
         fun onCoordinatePicked(coordinate: PickedCoordinate) {}
         fun onPickerCancelled(reason: String) {}
         fun onRecordingStatus(status: RecordingStatus) {}
@@ -629,6 +630,11 @@ object BluetoothBridgeClient {
                 mainHandler.post { listeners.forEach { it.onAutoWrapResult(ok, dryRun, message) } }
             }
 
+            "REMOTE_EDIT_FOCUS" -> {
+                val id = msg.optString("requestId", "")
+                if (id.isNotBlank()) mainHandler.post { listeners.forEach { it.onRemoteEditFocus(id) } }
+            }
+
             "COORDINATE_PICKED" -> {
                 val coord = PickedCoordinate(
                     x = msg.optInt("x", 0),
@@ -871,6 +877,11 @@ object BluetoothBridgeClient {
     )
 
     fun sendMouseMove(dx: Int, dy: Int): Boolean = enqueueInput("MOUSE_MOVE", dx, dy)
+
+    fun sendMouseClickWithFocusProbe(requestId: String): Boolean = send(
+        JSONObject().put("type", "MOUSE_CLICK").put("button", "left")
+            .put("requestId", requestId).put("probeEditable", true),
+    )
 
     fun sendMouseClick(button: String = "left", doubleClick: Boolean = false): Boolean = send(
         JSONObject().put("type", "MOUSE_CLICK").put("button", button).put("doubleClick", doubleClick),

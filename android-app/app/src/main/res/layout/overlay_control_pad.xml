@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.zoltool.app.RemoteOverlayRoot xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:clipChildren="false"
@@ -101,18 +101,6 @@
                 android:textColor="@color/overlay_text"
                 android:textSize="13sp"
                 android:textStyle="bold" />
-
-            <ImageButton
-                android:id="@+id/btnOverlayToggleTouchpad"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="4dp"
-                android:background="@drawable/bg_overlay_icon_btn"
-                android:contentDescription="@string/cd_toggle_touchpad"
-                android:padding="6dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_touchpad"
-                android:tint="@color/overlay_text_muted" />
 
             <ImageButton
                 android:id="@+id/btnOverlayTheme"
@@ -504,11 +492,6 @@
                     android:hint="@string/overlay_shortcut_label" android:paddingStart="6dp" android:paddingEnd="6dp"
                     android:textSize="11sp" android:textColor="@color/overlay_text" android:textColorHint="@color/overlay_text_muted"
                     android:background="@drawable/bg_overlay_button" />
-                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="5dp" android:fillViewport="true" android:scrollbars="none">
-                    <LinearLayout android:id="@+id/containerKeyboardShortcuts"
-                        android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" />
-                </HorizontalScrollView>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="3dp" android:text="@string/overlay_shortcut_hint"
                     android:textColor="@color/overlay_text_muted" android:textSize="10sp" />
@@ -556,94 +539,12 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- One shared mouse can be opened without leaving Main or Macros. -->
-        <TextView
-            android:id="@+id/btnInlineMouse"
-            android:layout_width="match_parent"
-            android:layout_height="30dp"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_overlay_button"
-            android:clickable="true"
-            android:focusable="false"
-            android:gravity="center"
-            android:text="@string/overlay_show_mouse"
-            android:textColor="@color/overlay_text"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-            <!-- Compact Mini Virtual Touchpad + Dedicated L/R Buttons -->
-            <LinearLayout
-                android:id="@+id/layoutTouchpadContainer"
-                android:layout_width="match_parent"
-                android:layout_height="90dp"
-                android:layout_marginTop="5dp"
-                android:orientation="horizontal"
-                android:visibility="gone">
-
-                <FrameLayout
-                    android:id="@+id/viewTouchpad"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginEnd="7dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_touchpad"
-                    android:clickable="true"
-                    android:focusable="false">
-
-                    <View
-                        android:layout_width="10dp"
-                        android:layout_height="10dp"
-                        android:layout_gravity="center"
-                        android:alpha="0.40"
-                        android:background="@drawable/bg_touchpad_dot" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="bottom|center_horizontal"
-                        android:layout_margin="6dp"
-                        android:gravity="center"
-                        android:maxLines="2"
-                        android:text="@string/touchpad_hint"
-                        android:textColor="@color/overlay_text_muted"
-                        android:textSize="9.5sp" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="46dp"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/btnTouchpadLeft"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_marginBottom="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_overlay_button"
-                        android:clickable="true"
-                        android:focusable="false"
-                        android:gravity="center"
-                        android:text="@string/btn_left_click"
-                        android:textColor="@color/overlay_text"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/btnTouchpadRight"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_overlay_button"
-                        android:clickable="true"
-                        android:focusable="false"
-                        android:gravity="center"
-                        android:text="@string/btn_right_click"
-                        android:textColor="@color/overlay_text"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
+        <!-- Saved text shortcuts stay available independently of the selected section. -->
+                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp" android:fillViewport="true" android:scrollbars="none">
+                    <LinearLayout android:id="@+id/containerKeyboardShortcuts"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" />
+                </HorizontalScrollView>
 
         <!-- Running Macro Progress, Countdown & Stop Bar (always visible across tabs) -->
         <LinearLayout
@@ -725,26 +626,26 @@
                 android:background="@drawable/bg_overlay_button" android:clickable="true" android:focusable="false"
                 android:contentDescription="@string/cd_tab_prev" android:text="‹" android:textSize="22sp"
                 android:textColor="@color/overlay_text" />
-            <TextView android:id="@+id/viewScrollStrip" android:layout_width="36dp" android:layout_height="36dp"
-                android:layout_marginEnd="3dp" android:background="@drawable/bg_overlay_button"
-                android:clickable="true" android:focusable="false" android:gravity="center"
-                android:contentDescription="@string/touchpad_scroll_strip" android:text="↕"
-                android:textColor="@color/overlay_text" android:textSize="20sp" />
-            <FrameLayout android:id="@+id/viewMiniTouchpad" android:layout_width="36dp" android:layout_height="36dp"
+            <TextView android:id="@+id/btnFixedPaste" android:layout_width="30dp" android:layout_height="36dp"
+                android:layout_marginEnd="3dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
+                android:clickable="true" android:focusable="false" android:text="@string/action_paste"
+                android:ellipsize="end" android:maxLines="1" android:textSize="9sp" android:textColor="@color/overlay_text" />
+            <TextView android:id="@+id/btnKeyboardEnter" android:layout_width="30dp" android:layout_height="36dp"
+                android:layout_marginEnd="3dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
+                android:clickable="true" android:focusable="false" android:text="@string/overlay_key_enter"
+                android:ellipsize="end" android:maxLines="1" android:textSize="9sp" android:textColor="@color/overlay_text" />
+            <FrameLayout android:id="@+id/viewMiniTouchpad" android:layout_width="31dp" android:layout_height="36dp"
                 android:layout_marginEnd="3dp" android:background="@drawable/bg_touchpad" android:clickable="true"
                 android:focusable="false" android:contentDescription="@string/cd_toggle_touchpad">
                 <TextView android:layout_width="match_parent" android:layout_height="match_parent"
                     android:gravity="center" android:text="•" android:textSize="18sp" android:textColor="@color/overlay_text" />
             </FrameLayout>
-            <TextView android:id="@+id/btnFixedPaste" android:layout_width="38dp" android:layout_height="36dp"
-                android:layout_marginEnd="3dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
-                android:clickable="true" android:focusable="false" android:text="@string/action_paste"
-                android:ellipsize="end" android:maxLines="1" android:textSize="9sp" android:textColor="@color/overlay_text" />
-            <TextView android:id="@+id/btnKeyboardEnter" android:layout_width="38dp" android:layout_height="36dp"
-                android:layout_marginEnd="3dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
-                android:clickable="true" android:focusable="false" android:text="@string/overlay_key_enter"
-                android:ellipsize="end" android:maxLines="1" android:textSize="9sp" android:textColor="@color/overlay_text" />
-            <TextView android:id="@+id/btnKeyboardBackspace" android:layout_width="32dp" android:layout_height="36dp"
+            <TextView android:id="@+id/viewScrollStrip" android:layout_width="31dp" android:layout_height="36dp"
+                android:layout_marginEnd="3dp" android:background="@drawable/bg_overlay_button"
+                android:clickable="true" android:focusable="false" android:gravity="center"
+                android:contentDescription="@string/touchpad_scroll_strip" android:text="↕"
+                android:textColor="@color/overlay_text" android:textSize="20sp" />
+            <TextView android:id="@+id/btnKeyboardBackspace" android:layout_width="29dp" android:layout_height="36dp"
                 android:layout_marginEnd="3dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
                 android:clickable="true" android:focusable="false" android:text="⌫"
                 android:contentDescription="@string/overlay_key_backspace" android:textSize="16sp" android:textColor="@color/overlay_text" />
@@ -752,8 +653,14 @@
                 android:layout_height="36dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
                 android:clickable="true" android:focusable="false" android:contentDescription="@string/cd_tab_next"
                 android:text="›" android:textSize="22sp" android:textColor="@color/overlay_text" />
+            <TextView android:id="@+id/btnArrangeFixed" android:layout_width="24dp" android:layout_height="36dp"
+                android:gravity="center" android:clickable="true" android:focusable="false" android:text="⚙"
+                android:contentDescription="@string/overlay_arrange" android:textColor="@color/overlay_text" android:textSize="16sp" />
+            <TextView android:id="@+id/overlayResizeGrip" android:layout_width="22dp" android:layout_height="36dp"
+                android:gravity="center" android:clickable="true" android:focusable="false" android:text="↘"
+                android:contentDescription="@string/overlay_resize" android:textColor="@color/overlay_text" android:textSize="16sp" />
         </LinearLayout>
 
     </LinearLayout>
 
-</FrameLayout>
+</com.zoltool.app.RemoteOverlayRoot>
