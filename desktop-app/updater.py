@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-APP_VERSION = "2.8.14"
+APP_VERSION = "2.8.15"
 DEFAULT_MANIFEST_URL = "https://raw.githubusercontent.com/azmifatahi/Figma/main/updates/version.json"
 USER_AGENT = "ZolTools-Desktop-Updater"
 STAGED_EXE_NAME = "ZolTools-Desktop-new.exe"
