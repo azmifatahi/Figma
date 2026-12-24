@@ -1,28 +1,28 @@
 {
-  "version": "2.8.15",
-  "version_code": 63,
-  "released_at": "2026-12-24T00:31:26Z",
+  "version": "2.8.16",
+  "version_code": 65,
+  "released_at": "2026-12-24T15:32:10Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.15/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.15",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.16/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.16",
   "changelog": {
-    "en": "Restores the full mouse pad with tap, double click, long-press right click and multi-finger scrolling. Combines overlay controls into a gear with ordering and size sliders, retries phone keyboard focus, and adds settings, offline release history and independent background images.",
-    "ar": "إعادة الماوس الكامل بالنقر والنقر المزدوج والكليك الأيمن بالضغط المطوّل والتمرير بعدة أصابع. دمج ضبط ترتيب وحجم النافذة في ترس واحد، وإعادة محاولة تركيز كيبورد الهاتف، وإضافة الإعدادات وسجل الإصدارات دون إنترنت وصور خلفية مستقلة."
+    "en": "Automatically enable direct laptop macro shortcuts when saved unless the mode was explicitly chosen; keep the existing F8, outside-field and off options. Move overlay settings beside the theme button, and tap the mini mouse to use the full floating window as a touchpad until three seconds after your last touch.",
+    "ar": "تفعيل اختصارات ماكرو اللابتوب المباشرة عند حفظها ما لم يكن الوضع قد اختير مسبقاً، مع بقاء خيارات F8 وخارج الحقول والإيقاف. نقل ضبط النافذة لأعلى بجوار الوضع النهاري والليلي، وفتح ماوس بحجم النافذة بالنقر على الماوس المصغّر، ثم إعادتها بعد ثلاث ثوانٍ من توقف اللمس."
   },
   "desktop": {
-    "version": "2.8.15",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.15/ZolTools-Desktop.exe",
-    "sha256": "93863f9ad4b0ad36849ef99a0d0de83a3e151e782836efdf297fbb93e9653a6e",
-    "changelog_en": "Restores the full mouse pad with tap, double click, long-press right click and multi-finger scrolling. Combines overlay controls into a gear with ordering and size sliders, retries phone keyboard focus, and adds settings, offline release history and independent background images.",
-    "changelog_ar": "إعادة الماوس الكامل بالنقر والنقر المزدوج والكليك الأيمن بالضغط المطوّل والتمرير بعدة أصابع. دمج ضبط ترتيب وحجم النافذة في ترس واحد، وإعادة محاولة تركيز كيبورد الهاتف، وإضافة الإعدادات وسجل الإصدارات دون إنترنت وصور خلفية مستقلة."
+    "version": "2.8.16",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.16/ZolTools-Desktop.exe",
+    "sha256": "71eb68f2ad2bdb002609f62b96825696e37b8b093f075b70b98cde8a7b542be2",
+    "changelog_en": "Automatically enable direct laptop macro shortcuts when saved unless the mode was explicitly chosen; keep the existing F8, outside-field and off options. Move overlay settings beside the theme button, and tap the mini mouse to use the full floating window as a touchpad until three seconds after your last touch.",
+    "changelog_ar": "تفعيل اختصارات ماكرو اللابتوب المباشرة عند حفظها ما لم يكن الوضع قد اختير مسبقاً، مع بقاء خيارات F8 وخارج الحقول والإيقاف. نقل ضبط النافذة لأعلى بجوار الوضع النهاري والليلي، وفتح ماوس بحجم النافذة بالنقر على الماوس المصغّر، ثم إعادتها بعد ثلاث ثوانٍ من توقف اللمس."
   },
   "android": {
-    "version": "2.8.15",
-    "version_code": 63,
+    "version": "2.8.16",
+    "version_code": 65,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.15/zoltools.apk",
-    "sha256": "32188d3eff9c343e773224dcf29f68332ed765de6c021e742d8fb12288fda589",
-    "changelog_en": "Restores the full mouse pad with tap, double click, long-press right click and multi-finger scrolling. Combines overlay controls into a gear with ordering and size sliders, retries phone keyboard focus, and adds settings, offline release history and independent background images.",
-    "changelog_ar": "إعادة الماوس الكامل بالنقر والنقر المزدوج والكليك الأيمن بالضغط المطوّل والتمرير بعدة أصابع. دمج ضبط ترتيب وحجم النافذة في ترس واحد، وإعادة محاولة تركيز كيبورد الهاتف، وإضافة الإعدادات وسجل الإصدارات دون إنترنت وصور خلفية مستقلة."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.16/zoltools.apk",
+    "sha256": "734aa5e67fc34a594cae6eda7dadfbc0381145b10872ab5b10310e7ae55ff4b6",
+    "changelog_en": "Automatically enable direct laptop macro shortcuts when saved unless the mode was explicitly chosen; keep the existing F8, outside-field and off options. Move overlay settings beside the theme button, and tap the mini mouse to use the full floating window as a touchpad until three seconds after your last touch.",
+    "changelog_ar": "تفعيل اختصارات ماكرو اللابتوب المباشرة عند حفظها ما لم يكن الوضع قد اختير مسبقاً، مع بقاء خيارات F8 وخارج الحقول والإيقاف. نقل ضبط النافذة لأعلى بجوار الوضع النهاري والليلي، وفتح ماوس بحجم النافذة بالنقر على الماوس المصغّر، ثم إعادتها بعد ثلاث ثوانٍ من توقف اللمس."
   }
 }
