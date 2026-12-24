@@ -725,41 +725,45 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         val container = view.findViewById<LinearLayout>(R.id.containerKeyboardShortcuts)
         val scroller = view.findViewById<ScrollView>(R.id.scrollOverlayInput)
 
-        var previousText = ""
+        val sharedText = view.findViewById<LiveRemoteEditText>(R.id.editRemoteTextShared)
+        val liveInputs = listOf(text, sharedText)
+        val previous = mutableMapOf<LiveRemoteEditText, String>()
         var suppressLiveText = false
         val resetBuffer = {
             suppressLiveText = true
-            text.text?.clear()
-            previousText = ""
+            liveInputs.forEach { input -> input.text?.clear(); previous[input] = "" }
             suppressLiveText = false
         }
         resetLiveText = resetBuffer
-        text.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: android.text.Editable?) {
-                if (suppressLiveText) return
-                val current = s?.toString().orEmpty()
-                if (current == previousText) return
-                val edit = LiveTextDiff.compute(previousText, current)
-                if (BluetoothBridgeClient.sendLiveTextEdit(edit.backspaces, edit.text)) {
-                    previousText = current
-                    // Bound the local IME mirror without resending or deleting laptop text.
-                    if (current.length >= 450) text.post {
-                        if (previousText == current && text.text?.toString() == current) resetBuffer()
+        liveInputs.forEach { input ->
+            previous[input] = ""
+            input.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (suppressLiveText) return
+                    val current = s?.toString().orEmpty()
+                    val old = previous[input].orEmpty()
+                    if (current == old) return
+                    val edit = LiveTextDiff.compute(old, current)
+                    if (BluetoothBridgeClient.sendLiveTextEdit(edit.backspaces, edit.text)) {
+                        previous[input] = current
+                        if (current.length >= 450) input.post {
+                            if (previous[input] == current && input.text?.toString() == current) resetBuffer()
+                        }
+                    } else {
+                        resetBuffer()
+                        showFeedback(overlayContext.getString(R.string.err_not_connected), isError = true)
                     }
-                } else {
-                    resetBuffer()
-                    showFeedback(overlayContext.getString(R.string.err_not_connected), isError = true)
                 }
+            })
+            input.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) resetBuffer() }
+            input.onEmptyBackspace = { sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("backspace")) } }
+            input.setOnEditorActionListener { _, _, _ ->
+                sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("enter")) }
+                resetBuffer()
+                true
             }
-        })
-        text.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) resetBuffer() }
-        text.onEmptyBackspace = { sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("backspace")) } }
-        text.setOnEditorActionListener { _, _, _ ->
-            sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("enter")) }
-            resetBuffer()
-            true
         }
 
         fun updateMode() {
@@ -1743,13 +1747,12 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         focusProbeId = null
         val view = rootView ?: return
         if (fullWindowTouchpad?.visibility == View.VISIBLE) hideFullTouchpad()
-        if (activeTab != 2) tabOverlayInput?.performClick()
-        view.findViewById<View>(R.id.btnInputKeyboard).performClick()
-        val input = view.findViewById<LiveRemoteEditText>(R.id.editRemoteText)
+        setKeyboardFocusable(true)
+        val input = view.findViewById<LiveRemoteEditText>(R.id.editRemoteTextShared)
         val generation = ++focusAttemptGeneration
         listOf(0L, 140L, 280L).forEach { delay ->
             input.postDelayed({
-                if (rootView === view && keyboardMode && activeTab == 2 && generation == focusAttemptGeneration && input.requestFocus()) {
+                if (rootView === view && !isMinimized && generation == focusAttemptGeneration && input.requestFocus()) {
                     (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
                         ?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
                 }

@@ -138,3 +138,17 @@ def test_s1_dispatches_macro_after_matching_physical_key_events(monkeypatch):
     listener._work(translator, types.SimpleNamespace(GetForegroundWindow=lambda: 10))
     assert backend.events == [('move_abs', 15, 25), ('click', 'left', False),
                               ('move_abs', 35, 45), ('click', 'left', False)]
+
+
+def test_copy_scan_shortcut_is_persisted_and_conflicts_with_macros():
+    from main import COPY_SCAN_SHORTCUT_ID
+    cfg = DesktopConfig()
+    cfg.macro_shortcuts = {COPY_SCAN_SHORTCUT_ID: 'cp1', 'macro-id': 's1'}
+    restored = DesktopConfig.from_dict(cfg.to_dict())
+    assert restored.macro_shortcuts[COPY_SCAN_SHORTCUT_ID] == 'cp1'
+    assert shortcut_conflict(restored.macro_shortcuts, 'macro-id', 'cp')
+    assert shortcut_conflict(restored.macro_shortcuts, COPY_SCAN_SHORTCUT_ID, 's1')
+    matcher = ShortcutMatcher()
+    for i, char in enumerate('cp1'):
+        result = matcher.feed(char, 'anywhere', restored.macro_shortcuts, 'target', False, 1 + i * .1)
+    assert result == COPY_SCAN_SHORTCUT_ID

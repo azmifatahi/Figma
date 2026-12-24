@@ -198,6 +198,9 @@ from updater import (
 )
 
 
+COPY_SCAN_SHORTCUT_ID = "__zoltool_copy_scan__"
+
+
 def resource_path(relative: str) -> Path:
     base = Path(getattr(sys, "_MEIPASS", _APP_DIR))
     return base / relative
@@ -840,6 +843,7 @@ def run_gui(*, self_test: bool = False) -> int:
         genesys_set_enabled = Signal(bool)
         genesys_wrap_result = Signal(object)  # WrapUpResult
         log_line = Signal(str)
+        copy_candidates = Signal(object)
 
     class SelectionHighlightOverlay(QWidget):
         """Brief, click-through, non-focus-stealing highlight around an auto-detected phone number."""
@@ -2035,6 +2039,8 @@ def run_gui(*, self_test: bool = False) -> int:
             self._tray_menu: Optional[QMenu] = None
             self._copy_lock = threading.Lock()
             self._copy_in_flight = False
+            self._last_external_hwnd = 0
+            self._last_external_pid = 0
             self._last_pin_style_key: Optional[tuple] = None
             self._last_genesys_toggle_key: Optional[bool] = None
             self._last_genesys_badge_key: Optional[str] = None
@@ -2116,6 +2122,12 @@ def run_gui(*, self_test: bool = False) -> int:
             self._backup_timer.timeout.connect(self._trigger_auto_backup_check)
             self._backup_timer.start()
 
+            self._foreground_timer = QTimer(self)
+            self._foreground_timer.setInterval(250)
+            self._foreground_timer.timeout.connect(self._remember_external_window)
+            self._foreground_timer.start()
+            self._remember_external_window()
+
             self._pin_timer = QTimer(self)
             self._pin_timer.setInterval(1000)
             self._pin_timer.timeout.connect(self._on_pin_rotation_tick)
@@ -2162,6 +2174,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._bridge.genesys_set_enabled.connect(lambda en: self._set_genesys_enabled(en, from_phone=True))
             self._bridge.genesys_wrap_result.connect(self._on_genesys_wrap_result)
             self._bridge.log_line.connect(self._append_log)
+            self._bridge.copy_candidates.connect(self._show_copy_candidates)
 
         def _build_ui(self) -> None:
             screen = QGuiApplication.primaryScreen()
@@ -2232,6 +2245,12 @@ def run_gui(*, self_test: bool = False) -> int:
             self.btn_quit.setFixedHeight(34)
             self.btn_quit.setCursor(hand)
             self.btn_quit.clicked.connect(lambda _checked=False: self._quit_app(fast_for_update=False))
+            self.btn_copy_scan = QPushButton()
+            self.btn_copy_scan.setObjectName("AccentBtn")
+            self.btn_copy_scan.setFixedHeight(34)
+            self.btn_copy_scan.setCursor(hand)
+            self.btn_copy_scan.clicked.connect(self._copy_scan_from_button)
+            header.addWidget(self.btn_copy_scan, 0, Qt.AlignmentFlag.AlignVCenter)
             header.addWidget(self.btn_lang, 0, Qt.AlignmentFlag.AlignVCenter)
             header.addWidget(self.btn_theme, 0, Qt.AlignmentFlag.AlignVCenter)
             header.addWidget(self.btn_quit, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -2532,6 +2551,12 @@ def run_gui(*, self_test: bool = False) -> int:
             self.chk_show_scan_highlight.setCursor(hand)
             self.chk_show_scan_highlight.stateChanged.connect(self._save_preferences)
             set_lay.addWidget(self.chk_show_scan_highlight)
+            self.lbl_copy_scan_shortcut = QLabel()
+            set_lay.addWidget(self.lbl_copy_scan_shortcut)
+            self.edit_copy_scan_shortcut = QLineEdit(self._config.macro_shortcuts.get(COPY_SCAN_SHORTCUT_ID, ""))
+            self.edit_copy_scan_shortcut.setMaxLength(24)
+            self.edit_copy_scan_shortcut.editingFinished.connect(self._save_copy_scan_shortcut)
+            set_lay.addWidget(self.edit_copy_scan_shortcut)
             self.lbl_shortcut_mode = QLabel()
             set_lay.addWidget(self.lbl_shortcut_mode)
             self.cmb_shortcut_mode = _NoWheelComboBox()
@@ -3148,6 +3173,10 @@ def run_gui(*, self_test: bool = False) -> int:
             self.btn_lang.setToolTip(tr("lang_tooltip", lang))
             self.btn_theme.setText(tr("theme_light" if self._config.theme == "dark" else "theme_dark", lang))
             self.btn_theme.setToolTip(tr("theme_tooltip", lang))
+            self.btn_copy_scan.setText(tr("copy_scan_button", lang))
+            self.btn_copy_scan.setToolTip(tr("copy_scan_tooltip", lang))
+            self.lbl_copy_scan_shortcut.setText(tr("copy_scan_shortcut", lang))
+            self.edit_copy_scan_shortcut.setPlaceholderText(tr("shortcut_placeholder", lang))
             self.btn_quit.setText(tr("btn_exit_app", lang))
             self.btn_quit.setToolTip(tr("btn_exit_tooltip", lang))
 
@@ -3480,7 +3509,7 @@ def run_gui(*, self_test: bool = False) -> int:
             blocked = (self._is_quitting or self._rec_runner is not None or self._picker_overlay is not None
                        or self._editor_dialog is not None or self._automator.is_running)
             active = {m.id for m in self._macros}
-            return self._config.macro_shortcut_mode, {k: v for k, v in self._config.macro_shortcuts.items() if k in active}, blocked
+            return self._config.macro_shortcut_mode, {k: v for k, v in self._config.macro_shortcuts.items() if k in active or k == COPY_SCAN_SHORTCUT_ID}, blocked
 
         def _configure_shortcut_listener(self) -> None:
             self._shortcut_listener.stop()
@@ -3509,6 +3538,9 @@ def run_gui(*, self_test: bool = False) -> int:
             user32 = ctypes.windll.user32
             user32.GetForegroundWindow.restype = ctypes.c_void_p
             if int(user32.GetForegroundWindow() or 0) != hwnd:
+                return
+            if macro_id == COPY_SCAN_SHORTCUT_ID:
+                self._start_copy_selection(auto_detect=True)
                 return
             macro = next((m for m in self._macros if m.id == macro_id), None)
             if macro is not None:
@@ -3605,6 +3637,178 @@ def run_gui(*, self_test: bool = False) -> int:
         def _on_bt_auth_failed(self, code: str, _reason: str) -> None:
             self._append_log(tr("log_bt_auth_fail", self._lang, code=code))
 
+        def _remember_external_window(self) -> None:
+            if sys.platform != "win32":
+                return
+            try:
+                user32 = ctypes.windll.user32
+                user32.GetForegroundWindow.restype = ctypes.c_void_p
+                hwnd = int(user32.GetForegroundWindow() or 0)
+                pid = ctypes.c_uint32()
+                if hwnd:
+                    user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+                if hwnd and pid.value and pid.value != os.getpid():
+                    self._last_external_hwnd = hwnd
+                    self._last_external_pid = int(pid.value)
+            except Exception:
+                pass
+
+        def _copy_scan_target_error(self) -> None:
+            message = tr("copy_scan_no_target", self._lang)
+            self._append_log(message)
+            QMessageBox.information(self, tr("copy_scan_button", self._lang), message)
+
+        def _copy_scan_from_button(self) -> None:
+            target = self._last_external_hwnd
+            if sys.platform != "win32" or not target:
+                self._copy_scan_target_error()
+                return
+            try:
+                user32 = ctypes.windll.user32
+                pid = ctypes.c_uint32()
+                user32.GetWindowThreadProcessId(ctypes.c_void_p(target), ctypes.byref(pid))
+                if not user32.IsWindow(ctypes.c_void_p(target)) or pid.value != self._last_external_pid:
+                    raise ValueError("window closed or replaced")
+                user32.SetForegroundWindow(ctypes.c_void_p(target))
+            except Exception:
+                self._copy_scan_target_error()
+                return
+            def run_if_focused() -> None:
+                user32.GetForegroundWindow.restype = ctypes.c_void_p
+                if not self._is_quitting and int(user32.GetForegroundWindow() or 0) == target:
+                    self._start_copy_selection(auto_detect=True)
+                elif not self._is_quitting:
+                    self._copy_scan_target_error()
+            QTimer.singleShot(100, run_if_focused)
+
+        def _save_copy_scan_shortcut(self) -> None:
+            value = self.edit_copy_scan_shortcut.text().strip()
+            mapping = self._config.macro_shortcuts
+            if value and (not normalize_shortcut(value) or shortcut_conflict(mapping, COPY_SCAN_SHORTCUT_ID, value)):
+                self.edit_copy_scan_shortcut.setText(mapping.get(COPY_SCAN_SHORTCUT_ID, ""))
+                QMessageBox.warning(self, tr("app_title", self._lang), tr("shortcut_conflict", self._lang))
+                return
+            if value:
+                mapping[COPY_SCAN_SHORTCUT_ID] = value
+            else:
+                mapping.pop(COPY_SCAN_SHORTCUT_ID, None)
+            enabled = enable_saved_shortcuts_if_unconfigured(self._config)
+            self._storage.save_config(self._config)
+            if enabled:
+                self.cmb_shortcut_mode.blockSignals(True)
+                self.cmb_shortcut_mode.setCurrentIndex(self.cmb_shortcut_mode.findData(self._config.macro_shortcut_mode))
+                self.cmb_shortcut_mode.blockSignals(False)
+                self._configure_shortcut_listener()
+
+        def _show_copy_candidates(self, candidates: Any) -> None:
+            valid = [item for item in candidates if isinstance(item, dict) and str(item.get("phone") or "").strip()][:4]
+            if len(valid) < 2:
+                return
+            dlg = QDialog(self)
+            dlg.setWindowTitle(tr("copy_scan_candidates", self._lang))
+            layout = QVBoxLayout(dlg)
+            for item in valid:
+                number = str(item.get("phone") or "").strip()
+                button = QPushButton(number)
+                def choose(_checked: bool = False, candidate: Dict[str, Any] = item, phone: str = number) -> None:
+                    normalized = normalize_phone_number(phone, country_code=self._config.country_code or "249") or phone
+                    self._automator.backend.set_clipboard(normalized)
+                    bbox = candidate.get("bbox")
+                    if self._config.show_scan_highlight and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                        self._bridge.highlight_bbox.emit(*(int(v) for v in bbox))
+                    if self._bt_server.is_connected:
+                        self._bt_server.send({"type": "COPY_SUCCESS", "text": normalized, "phone": normalized,
+                                              "raw": str(candidate.get("raw") or phone), "normalized": True, "source": "picker"})
+                    self._append_log(tr("log_copied_screen", self._lang, text=normalized))
+                    dlg.accept()
+                button.clicked.connect(choose)
+                layout.addWidget(button)
+            cancel = QPushButton(tr("btn_cancel", self._lang))
+            cancel.clicked.connect(dlg.reject)
+            layout.addWidget(cancel)
+            dlg.exec()
+
+        def _start_copy_selection(self, session: Optional[BluetoothSession] = None,
+                                  request_id: Any = None, auto_detect: bool = True) -> None:
+            """Shared asynchronous path for the phone, desktop button and shortcut."""
+            def send_copy_result(payload: Dict[str, Any]) -> None:
+                if session is not None:
+                    if not getattr(session, "_closed", False):
+                        session.send_json(payload)
+                elif self._bt_server.is_connected:
+                    self._bt_server.send(payload)
+
+            with self._copy_lock:
+                if self._copy_in_flight:
+                    return
+                self._copy_in_flight = True
+
+            def _run_copy_worker() -> None:
+                try:
+                    result = self._automator.copy_selection(auto_detect=auto_detect)
+                    if result["ok"]:
+                        bbox = result.get("bbox")
+                        if self._config.show_scan_highlight and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                            self._bridge.highlight_bbox.emit(int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
+                        source = str(result.get("source") or "selection")
+                        candidates = result.get("candidates")
+                        payload: Dict[str, Any] = {
+                            "type": "COPY_SUCCESS",
+                            "requestId": request_id,
+                            "text": result["text"],
+                            "phone": result["phone"] or result["text"],
+                            "raw": result["raw"],
+                            "normalized": result["normalized"],
+                            "source": source,
+                        }
+                        if isinstance(candidates, list) and candidates:
+                            payload["candidates"] = candidates
+                            if session is None and len(candidates) > 1:
+                                self._bridge.copy_candidates.emit(candidates)
+                        send_copy_result(payload)
+                        log_key = "log_copied_screen" if source == "screen" else "log_copied"
+                        self._bridge.log_line.emit(tr(log_key, self._lang, text=result["text"]))
+                    else:
+                        err_code = str(result.get("error_code") or "")
+                        if err_code == "NO_PHONE_ON_SCREEN":
+                            cc = self._config.country_code or "249"
+                            report = get_last_scan_report()
+                            self._bridge.log_line.emit(tr("log_copied_diag", self._lang, summary=report.summary()))
+                            if not report.ocr_languages and report.uia_nodes == 0:
+                                err_code = "NO_OCR_LANGUAGE"
+                                err_text = tr("log_copied_no_ocr", self._lang, cc=cc)
+                            else:
+                                err_text = tr("log_copied_no_phone", self._lang, cc=cc)
+                        else:
+                            err_text = tr("log_copied_empty", self._lang)
+                        fail_payload: Dict[str, Any] = {
+                            "type": "COMMAND_RESULT",
+                            "command": "COPY_SELECTION",
+                            "requestId": request_id,
+                            "ok": False,
+                            "unchanged": bool(result.get("unchanged", False)),
+                            "error": err_text,
+                        }
+                        if err_code:
+                            fail_payload["code"] = err_code
+                        send_copy_result(fail_payload)
+                        self._bridge.log_line.emit(err_text)
+                except Exception as exc:
+                    _record_handled_exception("copy_selection_worker", exc)
+                    try:
+                        send_copy_result({
+                            "type": "COMMAND_RESULT", "command": "COPY_SELECTION",
+                            "requestId": request_id, "ok": False,
+                            "error": tr("log_copied_empty", self._lang),
+                        })
+                    except Exception:
+                        pass
+                finally:
+                    with self._copy_lock:
+                        self._copy_in_flight = False
+
+            threading.Thread(target=_run_copy_worker, name="zoltool-copy-worker", daemon=True).start()
+
         # --- Bluetooth incoming commands ---
         def _handle_bt_message_thread(self, msg: Dict[str, Any], session: BluetoothSession) -> None:
             """Called from the Bluetooth worker thread. Low-latency input runs immediately."""
@@ -3644,80 +3848,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 return
 
             if mtype in ("COPY_SELECTION", "COPY_PHONE"):
-                auto_detect = bool(msg.get("autoDetect", True))
-                with self._copy_lock:
-                    if self._copy_in_flight:
-                        return
-                    self._copy_in_flight = True
-
-                def _run_copy_worker() -> None:
-                    try:
-                        result = self._automator.copy_selection(auto_detect=auto_detect)
-                        if result["ok"]:
-                            bbox = result.get("bbox")
-                            if self._config.show_scan_highlight and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
-                                self._bridge.highlight_bbox.emit(int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
-                            source = str(result.get("source") or "selection")
-                            candidates = result.get("candidates")
-                            payload: Dict[str, Any] = {
-                                "type": "COPY_SUCCESS",
-                                "requestId": req_id,
-                                "text": result["text"],
-                                "phone": result["phone"] or result["text"],
-                                "raw": result["raw"],
-                                "normalized": result["normalized"],
-                                "source": source,
-                            }
-                            if isinstance(candidates, list) and candidates:
-                                payload["candidates"] = candidates
-                            if not getattr(session, "_closed", False):
-                                session.send_json(payload)
-                            log_key = "log_copied_screen" if source == "screen" else "log_copied"
-                            self._bridge.log_line.emit(tr(log_key, self._lang, text=result["text"]))
-                        else:
-                            err_code = str(result.get("error_code") or "")
-                            if err_code == "NO_PHONE_ON_SCREEN":
-                                cc = self._config.country_code or "249"
-                                report = get_last_scan_report()
-                                self._bridge.log_line.emit(tr("log_copied_diag", self._lang, summary=report.summary()))
-                                if not report.ocr_languages and report.uia_nodes == 0:
-                                    err_code = "NO_OCR_LANGUAGE"
-                                    err_text = tr("log_copied_no_ocr", self._lang, cc=cc)
-                                else:
-                                    err_text = tr("log_copied_no_phone", self._lang, cc=cc)
-                            else:
-                                err_text = tr("log_copied_empty", self._lang)
-                            fail_payload: Dict[str, Any] = {
-                                "type": "COMMAND_RESULT",
-                                "command": "COPY_SELECTION",
-                                "requestId": req_id,
-                                "ok": False,
-                                "unchanged": bool(result.get("unchanged", False)),
-                                "error": err_text,
-                            }
-                            if err_code:
-                                fail_payload["code"] = err_code
-                            if not getattr(session, "_closed", False):
-                                session.send_json(fail_payload)
-                            self._bridge.log_line.emit(err_text)
-                    except Exception as exc:
-                        _record_handled_exception("copy_selection_worker", exc)
-                        try:
-                            if not getattr(session, "_closed", False):
-                                session.send_json({
-                                    "type": "COMMAND_RESULT",
-                                    "command": "COPY_SELECTION",
-                                    "requestId": req_id,
-                                    "ok": False,
-                                    "error": tr("log_copied_empty", self._lang),
-                                })
-                        except Exception:
-                            pass
-                    finally:
-                        with self._copy_lock:
-                            self._copy_in_flight = False
-
-                threading.Thread(target=_run_copy_worker, name="zoltool-copy-worker", daemon=True).start()
+                self._start_copy_selection(session=session, request_id=req_id, auto_detect=bool(msg.get("autoDetect", True)))
                 return
 
             if mtype == "SELECT_COPIED_PHONE":
@@ -4236,7 +4367,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     on_record_live=self._run_live_record_callback,
                     on_test_run=self._run_macro,
                     shortcut=self._config.macro_shortcuts.get(initial.id, "") if initial is not None else "",
-                    shortcut_map={k: v for k, v in self._config.macro_shortcuts.items() if any(m.id == k for m in self._macros)},
+                    shortcut_map={k: v for k, v in self._config.macro_shortcuts.items() if k == COPY_SCAN_SHORTCUT_ID or any(m.id == k for m in self._macros)},
                     parent=self,
                 )
             except Exception as exc:
@@ -5062,6 +5193,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._macros = res.desktop_macros
             if res.settings_applied:
                 self._config = res.config
+                self.edit_copy_scan_shortcut.setText(self._config.macro_shortcuts.get(COPY_SCAN_SHORTCUT_ID, ""))
                 self.cmb_shortcut_mode.blockSignals(True)
                 self.cmb_shortcut_mode.setCurrentIndex(max(0, self.cmb_shortcut_mode.findData(self._config.macro_shortcut_mode)))
                 self.cmb_shortcut_mode.blockSignals(False)
@@ -5323,6 +5455,32 @@ def run_gui(*, self_test: bool = False) -> int:
                 assert window._config.macro_shortcut_mode == "anywhere", "Shortcut listener was not automatically enabled"
                 assert window._shortcut_listener._listener is not None, "Global shortcut hook failed to start"
                 assert window._storage.load_config().macro_shortcuts.get(sample.id) == "ci-" + lang_code
+            window.edit_copy_scan_shortcut.setText("copy1")
+            window._save_copy_scan_shortcut()
+            assert window._config.macro_shortcuts.get(COPY_SCAN_SHORTCUT_ID) == "copy1"
+            assert COPY_SCAN_SHORTCUT_ID in window._shortcut_snapshot()[1]
+            calls = []
+            class _CopySession:
+                _closed = False
+                def send_json(self, payload: Dict[str, Any]) -> None:
+                    calls.append(("response", payload))
+            def _fake_copy(auto_detect: bool = False) -> Dict[str, Any]:
+                calls.append(("scan", auto_detect))
+                return {"ok": True, "text": "123456789", "phone": "123456789", "raw": "123456789", "normalized": True, "source": "screen"}
+            window._automator.copy_selection = _fake_copy
+            window._handle_bt_message_thread({"type": "COPY_SELECTION", "requestId": "ci"}, _CopySession())
+            limit = time.monotonic() + 2
+            while window._copy_in_flight and time.monotonic() < limit:
+                app.processEvents()
+                time.sleep(.01)
+            assert ("scan", True) in calls and any(kind == "response" and value.get("type") == "COPY_SUCCESS" for kind, value in calls)
+            calls.clear()
+            window._start_copy_selection(auto_detect=True)
+            limit = time.monotonic() + 2
+            while window._copy_in_flight and time.monotonic() < limit:
+                app.processEvents()
+                time.sleep(.01)
+            assert ("scan", True) in calls, "Desktop scan did not use the same copy path"
             window._quit_app(fast_for_update=True)
             app.processEvents()
             return 0
