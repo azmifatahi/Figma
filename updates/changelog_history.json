@@ -1,5 +1,10 @@
 [
   {
+    "version": "2.8.17",
+    "en": "Type directly from the phone keyboard without leaving the current overlay section. Add desktop Copy number using the same selection and screen scan as the phone, with a configurable shortcut. Move copy feedback, candidate numbers and macro progress beneath the fixed controls.",
+    "ar": "الكتابة مباشرة من كيبورد الهاتف دون مغادرة قسم النافذة الحالي. إضافة نسخ الرقم في اللابتوب بنفس نسخ التحديد والبحث في الشاشة الموجودين في الهاتف، مع اختصار قابل للتعيين. نقل رسائل النسخ والأرقام المقترحة وتقدم الماكرو إلى أسفل الأزرار الثابتة."
+  },
+  {
     "version": "2.8.16",
     "en": "Automatically enable direct laptop macro shortcuts when saved unless the mode was explicitly chosen; keep the existing F8, outside-field and off options. Move overlay settings beside the theme button, and tap the mini mouse to use the full floating window as a touchpad until three seconds after your last touch.",
     "ar": "تفعيل اختصارات ماكرو اللابتوب المباشرة عند حفظها ما لم يكن الوضع قد اختير مسبقاً، مع بقاء خيارات F8 وخارج الحقول والإيقاف. نقل ضبط النافذة لأعلى بجوار الوضع النهاري والليلي، وفتح ماوس بحجم النافذة بالنقر على الماوس المصغّر، ثم إعادتها بعد ثلاث ثوانٍ من توقف اللمس."
