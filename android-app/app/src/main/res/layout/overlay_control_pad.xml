@@ -102,6 +102,12 @@
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
+            <TextView android:id="@+id/btnArrangeFixed" android:layout_width="28dp" android:layout_height="28dp"
+                android:layout_marginEnd="4dp" android:gravity="center" android:clickable="true"
+                android:focusable="false" android:background="@drawable/bg_overlay_icon_btn" android:text="⚙"
+                android:contentDescription="@string/overlay_controls_settings" android:textColor="@color/overlay_text"
+                android:textSize="18sp" />
+
             <ImageButton
                 android:id="@+id/btnOverlayTheme"
                 android:layout_width="28dp"
@@ -676,11 +682,17 @@
                 android:layout_height="40dp" android:gravity="center" android:background="@drawable/bg_overlay_button"
                 android:clickable="true" android:focusable="false" android:contentDescription="@string/cd_tab_next"
                 android:text="›" android:textSize="24sp" android:textColor="@color/overlay_text" />
-            <TextView android:id="@+id/btnArrangeFixed" android:layout_width="24dp" android:layout_height="40dp"
-                android:gravity="center" android:clickable="true" android:focusable="false" android:text="⚙"
-                android:contentDescription="@string/overlay_arrange" android:textColor="@color/overlay_text" android:textSize="16sp" />
         </LinearLayout>
 
     </LinearLayout>
+
+    <!-- Temporary surface takes exactly the current panel footprint, never the entire screen. -->
+    <FrameLayout android:id="@+id/fullWindowTouchpad" android:layout_width="1dp" android:layout_height="1dp"
+        android:background="@drawable/bg_touchpad" android:clickable="true" android:focusable="false"
+        android:contentDescription="@string/overlay_temp_mouse" android:visibility="gone">
+        <TextView android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:text="@string/overlay_temp_mouse_hint"
+            android:textColor="@color/overlay_text_muted" android:textSize="11sp" />
+    </FrameLayout>
 
 </com.zoltool.app.RemoteOverlayRoot>

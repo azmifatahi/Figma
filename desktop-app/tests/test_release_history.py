@@ -9,7 +9,7 @@ def test_bundled_history_is_descending_and_has_current_release():
     versions = [tuple(int(n) for n in row['version'].split('.')) for row in rows]
     assert versions == sorted(versions, reverse=True)
     assert len(set(versions)) == len(versions)
-    assert rows[0]['version'] == '2.8.15'
+    assert rows[0]['version'] == '2.8.16'
     assert all(row.get('en') or row.get('ar') for row in rows)
     assert 'changelog_history.json' in (ROOT / 'desktop-app/build_exe.spec').read_text(encoding='utf-8')
     assert 'sourceSets.main.assets' in (ROOT / 'android-app/app/build.gradle').read_text(encoding='utf-8')

@@ -506,4 +506,6 @@
     <string name="settings_background_error">Could not load image</string>
     <string name="settings_background_saved">Background saved</string>
     <string name="settings_history_error">Release history unavailable</string>
+    <string name="overlay_temp_mouse">Temporary window mouse</string>
+    <string name="overlay_temp_mouse_hint">Touchpad · closes after 3 seconds idle</string>
 </resources>

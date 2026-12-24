@@ -1,5 +1,10 @@
 [
   {
+    "version": "2.8.16",
+    "en": "Automatically enable direct laptop macro shortcuts when saved unless the mode was explicitly chosen; keep the existing F8, outside-field and off options. Move overlay settings beside the theme button, and tap the mini mouse to use the full floating window as a touchpad until three seconds after your last touch.",
+    "ar": "تفعيل اختصارات ماكرو اللابتوب المباشرة عند حفظها ما لم يكن الوضع قد اختير مسبقاً، مع بقاء خيارات F8 وخارج الحقول والإيقاف. نقل ضبط النافذة لأعلى بجوار الوضع النهاري والليلي، وفتح ماوس بحجم النافذة بالنقر على الماوس المصغّر، ثم إعادتها بعد ثلاث ثوانٍ من توقف اللمس."
+  },
+  {
     "version": "2.8.15",
     "en": "Restores the full mouse pad with standard gestures, adds compact overlay controls and size sliders, and introduces settings, offline release history and independent background images.",
     "ar": "إعادة الماوس الكامل وحركاته، وتوحيد ضبط النافذة وحجمها، وإضافة الإعدادات وسجل الإصدارات دون اتصال وخلفية مستقلة."

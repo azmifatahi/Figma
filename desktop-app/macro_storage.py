@@ -268,6 +268,7 @@ class DesktopConfig:
     auto_rotate_pin: bool = True
     genesys: Dict[str, Any] = field(default_factory=dict)
     macro_shortcut_mode: str = "off"
+    macro_shortcut_mode_configured: bool = False
     macro_shortcuts: Dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -287,6 +288,7 @@ class DesktopConfig:
             "mouseSensitivity": max(0.25, min(4.0, float(self.mouse_sensitivity or 1.0))),
             "autoRotatePin": bool(self.auto_rotate_pin),
             "genesys": dict(self.genesys) if isinstance(self.genesys, dict) else {},
+            "macroShortcutModeConfigured": bool(self.macro_shortcut_mode_configured),
             "macroShortcutMode": self.macro_shortcut_mode if self.macro_shortcut_mode in ("off", "f8", "outside", "anywhere") else "off",
             "macroShortcuts": {str(k): str(v)[:24] for k, v in self.macro_shortcuts.items() if str(k) and str(v).strip()} if isinstance(self.macro_shortcuts, dict) else {},
         }
@@ -319,6 +321,7 @@ class DesktopConfig:
             ),
             auto_rotate_pin=bool(data.get("autoRotatePin", data.get("auto_rotate_pin", True))),
             genesys=dict(data["genesys"]) if isinstance(data.get("genesys"), dict) else {},
+            macro_shortcut_mode_configured=bool(data.get("macroShortcutModeConfigured", data.get("macroShortcutMode") in ("f8", "outside", "anywhere"))),
             macro_shortcut_mode=str(data.get("macroShortcutMode", "off")) if data.get("macroShortcutMode") in ("off", "f8", "outside", "anywhere") else "off",
             macro_shortcuts={str(k): str(v)[:24] for k, v in data.get("macroShortcuts", {}).items() if str(k) and isinstance(v, str) and v.strip()} if isinstance(data.get("macroShortcuts"), dict) else {},
         )

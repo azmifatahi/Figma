@@ -1,4 +1,4 @@
-# ZolTools v2.8.15 — Bluetooth Desktop Control & Macro Hub
+# ZolTools v2.8.16 — Bluetooth Desktop Control & Macro Hub
 
 **Zero-network, firewall-friendly Android ↔ Windows remote control & macro automation over Bluetooth Classic SPP/RFCOMM.**
 
@@ -6,7 +6,10 @@
 
 ---
 
-## جديد في الإصدار 2.8.15
+## جديد في الإصدار 2.8.16
+
+- تفعيل اختصارات الماكرو المباشرة عند إضافة اختصار دون اختيار وضع سابق، مع بقاء الخيارات الأخرى والإيقاف. تظهر الأحرف في التطبيق النشط وقد تؤدي الكتابة العادية إلى تشغيل الاختصار؛ حقول كلمات المرور غير مدعومة.
+- نقل ضبط النافذة بجوار زر المظهر، والنقر على الماوس المصغّر يفتح ماوساً بمساحة النافذة يعود بعد ثلاث ثوانٍ من عدم اللمس.
 
 - ترس واحد لترتيب الأزرار وضبط عرض وارتفاع النافذة، مع استعادة المقاس الافتراضي 270×220.
 - إعادة مساحة الماوس وأزرار الكليك، مع النقر المزدوج والضغط المطوّل والتمرير بعدة أصابع.
@@ -15,7 +18,10 @@
 
 ## English
 
-### What's new in v2.8.15
+### What's new in v2.8.16
+
+- Saved desktop macro shortcuts enable direct matching unless a mode was previously selected. Typing remains visible and can trigger a matching macro; protected fields are excluded.
+- Overlay settings moved to the header. Tap the mini mouse to temporarily turn the window into a touchpad; it restores after three seconds without touch.
 
 - The overlay gear opens fixed-control ordering and width/height sliders; reset restores 270 × 220 dp.
 - The mouse/keyboard section includes a full touchpad and left/right buttons. Tap, double tap, long press and multi-finger scrolling control the laptop.
@@ -25,7 +31,7 @@
 
 ### Overview
 
-**ZolTools v2.8.15** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
+**ZolTools v2.8.16** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
 
 - **Zero TCP/UDP sockets:** No `127.0.0.1` or `0.0.0.0` listeners, no local HTTP/WebSocket servers, no Wi-Fi/Hotspot requirement, and no browser extension needed.
 - **Standalone Windows Desktop App (`ZolTools-Desktop.exe`):** Single-file Python 3.11 + PySide6 executable that communicates directly with your Android phone over **Bluetooth Classic SPP/RFCOMM** (UUID `00001101-0000-1000-8000-00805F9B34FB`), with an automatic **Bluetooth COM port** fallback.
@@ -226,4 +232,4 @@ The floating controller has **Main**, **Macros**, and **Mouse / Keys** sections.
 Phone touchpad two-finger scrolling (vertical or horizontal), the scroll strip and laptop wheel scrolling are recorded during a live laptop macro in order with clicks and typing. Scrolling replays at the recorded cursor location; test the resulting macro against the intended window and layout.
 
 ### Laptop macro text shortcuts
-In a macro's desktop editor, optionally set a distinct shortcut (up to 24 printable characters). In Preferences choose **Off** (default), **F8 then shortcut** (within three seconds), **Outside text fields**, or **All non-password fields**. Typed keys are not consumed and remain in the target application; the last two modes can trigger by ordinary typing. Duplicate and prefix-conflicting shortcuts are rejected. The listener ignores the app's injected keys and pauses while recording or running a macro. Windows UI Automation must identify a non-password focused element; when it is unavailable the shortcut fails closed, and browser accessibility may classify some non-text areas as editable. UI Automation identification depends on the target application and is not a guarantee about every password field. Shortcuts and their activation mode are part of desktop settings/backups and are not synced as phone macro fields.
+In a macro's desktop editor, optionally set a distinct shortcut (up to 24 printable characters). When no mode was previously chosen, saving a shortcut enables direct matching in non-password fields. In Preferences choose **Off**, **F8 then shortcut** (within three seconds), **Outside text fields**, or **All non-password fields**. Typed keys are not consumed and remain in the target application; the last two modes can trigger by ordinary typing. Duplicate and prefix-conflicting shortcuts are rejected. The listener ignores the app's injected keys and pauses while recording or running a macro. Windows UI Automation must identify a non-password focused element; when it is unavailable the shortcut fails closed, and browser accessibility may classify some non-text areas as editable. UI Automation identification depends on the target application and is not a guarantee about every password field. Shortcuts and their activation mode are part of desktop settings/backups and are not synced as phone macro fields.
