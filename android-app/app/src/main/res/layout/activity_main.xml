@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/mainScreenRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_screen"
@@ -83,6 +84,11 @@
             android:padding="7dp"
             android:src="@drawable/ic_theme"
             app:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnAppSettings" android:layout_width="38dp" android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/app_settings"
+            android:padding="7dp" android:src="@drawable/ic_settings" app:tint="@color/text_primary" />
 
         <ImageButton
             android:id="@+id/btnHeaderExit"

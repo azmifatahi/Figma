@@ -315,7 +315,7 @@ object ZolToolPrefs {
     fun getSensitivity(context: Context): Float = prefs(context).getFloat(KEY_SENSITIVITY, 1.8f).coerceIn(0.5f, 4.0f)
     fun setSensitivity(context: Context, value: Float) = prefs(context).edit().putFloat(KEY_SENSITIVITY, value.coerceIn(0.5f, 4.0f)).apply()
 
-    fun getOverlayWidthDp(context: Context): Int = prefs(context).getInt("overlay_width_v3", 296).coerceIn(270, 600)
+    fun getOverlayWidthDp(context: Context): Int = prefs(context).getInt("overlay_width_v3", 270).coerceIn(270, 600)
     fun getOverlayHeightDp(context: Context): Int = prefs(context).getInt("overlay_height_v3", 0).coerceIn(0, 500)
     fun setOverlaySize(context: Context, width: Int, height: Int) {
         prefs(context).edit().putInt("overlay_width_v3", width.coerceIn(270, 600))

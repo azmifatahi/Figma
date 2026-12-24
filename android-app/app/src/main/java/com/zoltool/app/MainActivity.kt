@@ -112,6 +112,80 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     private var bondProgressDialog: AlertDialog? = null
     private var bondTimeoutRunnable: Runnable? = null
 
+    private val backgroundPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            Thread {
+                val result = runCatching {
+                    val tmp = java.io.File(filesDir, "appearance-background.tmp")
+                    try {
+                        contentResolver.openInputStream(uri).use { input ->
+                            requireNotNull(input)
+                            tmp.outputStream().use { output ->
+                                val buffer = ByteArray(8192); var total = 0L
+                                while (true) {
+                                    val n = input.read(buffer); if (n < 0) break
+                                    total += n; require(total <= 15L * 1024 * 1024)
+                                    output.write(buffer, 0, n)
+                                }
+                            }
+                        }
+                        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(tmp.path, opts)
+                        require(opts.outWidth in 1..16000 && opts.outHeight in 1..16000)
+                        val target = java.io.File(filesDir, "appearance-background.image")
+                        require(tmp.renameTo(target) || run { tmp.copyTo(target, overwrite = true); tmp.delete(); true })
+                    } finally { tmp.delete() }
+                }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        if (result.isSuccess) applyBackgroundImage()
+                        Toast.makeText(this, if (result.isSuccess) R.string.settings_background_saved else R.string.settings_background_error, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun applyBackgroundImage() {
+        val file = java.io.File(filesDir, "appearance-background.image")
+        if (!file.exists()) return
+        val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.path, options)
+        var sample = 1
+        while (options.outWidth / sample > 2048 || options.outHeight / sample > 2048) sample *= 2
+        val bitmap = android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return
+        val image = android.graphics.drawable.BitmapDrawable(resources, bitmap).apply { gravity = android.view.Gravity.FILL }
+        val shade = android.graphics.drawable.ColorDrawable(0x66000000)
+        findViewById<View>(R.id.mainScreenRoot).background = android.graphics.drawable.LayerDrawable(arrayOf(image, shade))
+    }
+
+    private fun showAppSettings() {
+        val items = intArrayOf(R.string.settings_backup_now, R.string.settings_check_updates, R.string.settings_history, R.string.settings_about, R.string.settings_background)
+        MaterialAlertDialogBuilder(this).setTitle(R.string.app_settings).setItems(items.map { getString(it) }.toTypedArray()) { _, index ->
+            when (index) {
+                0 -> runBackupNow()
+                1 -> checkForUpdates(silent = false)
+                2 -> showReleaseHistory()
+                3 -> MaterialAlertDialogBuilder(this).setTitle(R.string.settings_about)
+                    .setMessage(getString(R.string.version_info, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)).setPositiveButton(android.R.string.ok, null).show()
+                4 -> backgroundPicker.launch("image/*")
+            }
+        }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun showReleaseHistory() {
+        val history = runCatching {
+            val data = org.json.JSONArray(assets.open("changelog_history.json").bufferedReader().use { it.readText() })
+            val language = if (ThemeAndLocaleHelper.isRtl(this)) "ar" else "en"
+            (0 until data.length()).joinToString("\n\n") { i ->
+                val item = data.getJSONObject(i)
+                val details = item.optString(language).ifBlank { item.optString("en") }
+                "${item.optString("version")}\n$details"
+            }
+        }.getOrElse { getString(R.string.settings_history_error) }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.settings_history).setMessage(history).setPositiveButton(android.R.string.ok, null).show()
+    }
+
     private val cameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -269,6 +343,8 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         }
 
         bindViews()
+        applyBackgroundImage()
+        findViewById<View>(R.id.btnAppSettings).setOnClickListener { showAppSettings() }
         hydrateSettings()
         setupListeners()
 

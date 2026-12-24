@@ -19,6 +19,7 @@ def hasOtaFallbackSigning = otaFallbackKeystore.exists()
 
 android {
     namespace 'com.zoltool.app'
+    sourceSets.main.assets.srcDirs += ["$rootDir/../updates"]
     compileSdk 34
 
     defaultConfig {

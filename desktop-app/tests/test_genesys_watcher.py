@@ -918,9 +918,12 @@ def test_overlay_shared_controls_outside_three_sections():
     panel = find('overlayPanel')
     children = list(panel)
     assert children.index(find('layoutTabSwitchRow')) > children.index(find('layoutTabMacros'))
-    assert children.index(find('layoutTabSwitchRow')) > children.index(find('layoutTabMacros'))
-    for name in ('btnArrangeFixed', 'overlayResizeGrip'):
-        assert find(name) in list(find('layoutTabSwitchRow').iter())
+    row = find('layoutTabSwitchRow')
+    assert find('btnArrangeFixed') in list(row.iter())
+    assert not any(e.get(aid) == '@+id/overlayResizeGrip' for e in root.iter())
+    assert find('viewInputTouchpad') in list(sections[2].iter())
+    assert find('btnInputLeft') in list(sections[2].iter())
+    assert find('btnInputRight') in list(sections[2].iter())
     for name in ('tabOverlayMain', 'tabOverlayMacros', 'tabOverlayInput'):
         find(name)
 

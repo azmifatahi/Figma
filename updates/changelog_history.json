@@ -1,0 +1,175 @@
+[
+  {
+    "version": "2.8.15",
+    "en": "Restores the full mouse pad with standard gestures, adds compact overlay controls and size sliders, and introduces settings, offline release history and independent background images.",
+    "ar": "إعادة الماوس الكامل وحركاته، وتوحيد ضبط النافذة وحجمها، وإضافة الإعدادات وسجل الإصدارات دون اتصال وخلفية مستقلة."
+  },
+  {
+    "version": "2.8.14",
+    "published_at": "2026-12-23T10:44:46Z",
+    "en": "Automatically open the phone keyboard after clicking a recognized editable laptop field; keep phone text shortcuts visible in every section. Rearrange the fixed controls and drag the corner to resize the overlay. Removes the large mouse pad and retains the compact one. Verifies desktop macro shortcut editing.",
+    "ar": "فتح كيبورد الهاتف تلقائياً عند النقر على حقل كتابة يتعرف عليه اللابتوب، وإظهار اختصارات الهاتف في جميع الأقسام. يمكن ترتيب الأزرار الثابتة وسحب الزاوية لتغيير حجم النافذة. إزالة الماوس الكبير والاكتفاء بالمصغّر، والتحقق من تعديل اختصار ماكرو اللابتوب."
+  },
+  {
+    "version": "2.8.13",
+    "published_at": "2026-12-23T09:06:41Z",
+    "en": "Adds a tiny always-visible mouse pad, Paste and Enter to the overlay bottom bar, and places live typing, shortcut text and Save in one compact row. Desktop macros can use customizable text shortcuts with selectable F8, outside-text or non-password-field modes, disabled by default.",
+    "ar": "إضافة ماوس مصغّر وزري اللصق وEnter في الصف الثابت، وجمع الكتابة المباشرة ونص الاختصار والحفظ في صف واحد. يمكن تعيين اختصارات نصية للماكرو على اللابتوب واختيار تشغيلها بعد F8 أو خارج حقول النص أو في الحقول غير المحمية؛ الميزة متوقفة افتراضياً."
+  },
+  {
+    "version": "2.8.12",
+    "published_at": "2026-12-23T05:48:02Z",
+    "en": "Type directly to the laptop from the floating keyboard without a Send button, and use a separate text field for saved shortcuts. Genesys monitoring recognizes the standard accessibility AutomationId and avoids treating a background window as the end of an agent-handled call.",
+    "ar": "الكتابة مباشرة إلى اللابتوب من الكيبورد العائم دون زر إرسال، مع خانة مستقلة لنص الاختصار. تحسين تعرّف Genesys على معرّف زر المكالمة وتجنب اعتبار النافذة في الخلفية انتهاءً لمكالمة يتعامل معها الموظف."
+  },
+  {
+    "version": "2.8.11",
+    "published_at": "2026-12-22T20:11:37Z",
+    "en": "Phone two-finger scrolling is now recorded directly from Bluetooth commands, rather than depending on Windows to echo injected wheel events. Input batches preserve their order around clicks and recording controls, and Main buttons are slightly smaller.",
+    "ar": "تسجيل تمرير الماوس بالإصبعين مباشرة من أوامر الهاتف بدلاً من الاعتماد على إعادة إرسال Windows للحركة، مع الحفاظ على ترتيب التمرير والنقرات وأوامر التسجيل. تصغير أزرار الرئيسية قليلاً."
+  },
+  {
+    "version": "2.8.10",
+    "published_at": "2026-12-22T19:34:38Z",
+    "en": "Live macro recording now captures two-finger touchpad and wheel scrolling in both directions, in sequence with clicks and typing. The phone overlay is smaller with a translucent background. Keyboard shortcuts are included in phone backups and can be preserved in desktop backups after importing the phone backup.",
+    "ar": "تسجيل تمرير الماوس بالإصبعين أفقياً ورأسياً ضمن الماكرو بالترتيب مع النقرات والكتابة. تصغير النافذة العائمة وجعل خلفيتها شبه شفافة. حفظ اختصارات الكيبورد في نسخة الهاتف، مع إمكانية الاحتفاظ بها في نسخة اللابتوب بعد استيراد نسخة الهاتف."
+  },
+  {
+    "version": "2.8.9",
+    "published_at": "2026-12-22T09:35:26Z",
+    "en": "The phone overlay moves browser tab navigation and scrolling into a separate bottom bar. Show or hide the shared mouse without leaving Main or Macros; Mouse/Keyboard remains available. Desktop colors and contrast have been refined.",
+    "ar": "نقل أزرار تبويبات المتصفح وشريط التمرير إلى صف مستقل أسفل نافذة الهاتف. يمكن إظهار الماوس أو إخفاؤه من الرئيسية والماكرو دون مغادرة القسم، مع بقاء قسم الماوس والكيبورد. تحسين ألوان واجهة اللابتوب وتباينها."
+  },
+  {
+    "version": "2.8.8",
+    "published_at": "2026-12-22T08:54:44Z",
+    "en": "The phone overlay now has three compact sections: Main, Macros, and Mouse/Keyboard. Browser-tab controls and the scroll strip stay visible in all three. Desktop improves disconnect-control recognition, re-arms sooner for the next call, and shows why monitoring may be unavailable. Keep Genesys in front and verify actual call handling; automatic detection depends on browser accessibility and your calibrated points.",
+    "ar": "تقسيم نافذة الهاتف العائمة إلى الرئيسية والماكرو والماوس/الكيبورد، مع تثبيت أزرار التنقل بين التبويبات وشريط التمرير في الأقسام الثلاثة. تحسين تعرف اللابتوب على زر المكالمة وإعادة استعداد المراقبة للمكالمة التالية مع توضيح سبب توقفها. أبقِ Genesys في المقدمة واختبر التصنيف الفعلي؛ يعتمد التعرف التلقائي على إتاحة المتصفح والنقاط المحددة."
+  },
+  {
+    "version": "2.8.7",
+    "published_at": "2026-12-22T05:35:19Z",
+    "en": "A tidier floating phone controller with compact buttons and mouse/keyboard modes. Use your phone's keyboard to send text and save local text shortcuts; Enter and Backspace control the laptop. On desktop, select a saved backup and save a separate copy for sharing, with a privacy reminder. Existing automatic call classification and backup schedules remain unchanged.",
+    "ar": "تنسيق وتصغير أزرار لوحة الهاتف العائمة مع وضعي الماوس والكيبورد. اكتب بلوحة هاتفك وأرسل النص للابتوب، واحفظ اختصارات نصية على الهاتف، مع زري الإدخال والحذف للابتوب. في اللابتوب اختر نسخة احتياطية محفوظة واحفظ منها نسخة للمشاركة مع تنبيه للخصوصية. لم تتغير مراقبة تصنيف المكالمات أو مواعيد النسخ التلقائي."
+  },
+  {
+    "version": "2.8.6",
+    "published_at": "2026-12-18T21:49:04Z",
+    "en": "Fixed the automatic Disconnected switch sometimes failing to start its watcher, and made short-call detection and saved-point execution faster. The switch controls Disconnected calls only; Silent remains manual. Added phone feedback for automatic attempts and clearer controls on both apps. Keep Genesys in the foreground and verify the code; timing depends on the browser and connection.",
+    "ar": "إصلاح عدم بدء مراقبة تصنيف المنقطعة أحياناً عند تشغيل المفتاح، وتسريع اكتشاف الانقطاع وتنفيذ نقاط البحث والاقتراح والحفظ المحددة. المفتاح للمكالمات المنقطعة فقط، والصامتة تبقى بزر يدوي. إضافة إشعار بنتيجة المحاولة على الهاتف وتوضيح الواجهة في التطبيقين. أبقِ Genesys في المقدمة وتحقق من التصنيف؛ السرعة تعتمد على المتصفح والاتصال."
+  },
+  {
+    "version": "2.8.5",
+    "published_at": "2026-12-18T20:39:25Z",
+    "en": "Release v2.8.5: Merge pull request #19 from azmifatahi/arena/ed266863-figma",
+    "ar": "الإصدار v2.8.5: Merge pull request #19 from azmifatahi/arena/ed266863-figma"
+  },
+  {
+    "version": "2.8.4",
+    "published_at": "2026-12-18T19:38:44Z",
+    "en": "Release v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma",
+    "ar": "الإصدار v2.8.4: Merge pull request #18 from azmifatahi/arena/30ada105-figma"
+  },
+  {
+    "version": "2.8.3",
+    "published_at": "2026-12-18T15:35:55Z",
+    "en": "ZolTools v2.8.3: Root-cause stability & Genesys Cloud Web update. Fixes app freezes/hangs (isolated UIA/OCR workers with timeouts, non-blocking Bluetooth writes, Android socketLock deadlock fix), keeps browser phone-number copy responsive (offloaded off BT read thread + scan budget), upgrades browser-hosted Genesys Cloud wrap-up detection for Silent & Disconnected codes (browser-first window matching, richer UIA properties, Shadow-DOM dropdown & WinRT OCR fallback), and hardens the Desktop macro editor against crashes/vanishing windows during editing & point picking.",
+    "ar": "ZolTools v2.8.3: تحديث جذري للاستقرار ودعم Genesys Cloud داخل المتصفح. إصلاح التعليق والتجمد (عزل عمليات UIA/OCR بمهل زمنية محددة، كتابة بلوتوث غير حاجبة، وإصلاح تعليق socketLock في أندرويد)، استقرار نسخ رقم الهاتف من المتصفح (تشغيله خارج خيط قراءة البلوتوث وبسقف زمني واضح)، تحسين وضع تصنيفات المكالمة الصامتة والمنقطعة داخل Genesys Cloud بالمتصفح (أولوية للمتصفح، قراءة خصائص UIA أوسع، دعم قوائم Shadow DOM وبديل OCR)، وتحصين محرر الماكرو على اللابتوب ضد الإغلاق المفاجئ أو اختفاء النافذة أثناء التعديل والتقاط النقاط."
+  },
+  {
+    "version": "2.8.2",
+    "published_at": "2026-12-18T00:43:35Z",
+    "en": "ZolTools v2.8.2: Added left/right browser tab-switch buttons to the Android floating overlay and renamed the app to ZolTools across Android, Desktop, and release files (keeping all saved data, backups, pairing, and in-place OTA updates intact).",
+    "ar": "ZolTools v2.8.2: إضافة زرّي تبديل تبويبات المتصفح يساراً ويميناً في النافذة العائمة بأندرويد، وتحديث اسم التطبيق إلى ZolTools في أندرويد وويندوز وملفات الإصدار مع الحفاظ الكامل على البيانات والنسخ الاحتياطية والاقتران والتحديث التلقائي المباشر."
+  },
+  {
+    "version": "2.8.1",
+    "published_at": "2026-12-17T23:20:28Z",
+    "en": "ZolTool v2.8.1: Compact text-sized flow layout for macro buttons in the Android floating overlay, plus Desktop UI fixes for the two-pane split window (no longer clipped or locked at 420px when resizing) and mouse-wheel protection so scrolling never accidentally changes Auto Wrap-Up seconds or dropdowns.",
+    "ar": "الإصدار 2.8.1 من ZolTool: تصغير أزرار الماكرو في النافذة العائمة بأندرويد لتصبح بحجم النص فقط ومرتبة تلقائياً في صفوف مدمجة لاستغلال المساحة، مع إصلاح النافذة المقسومة في تطبيق الكمبيوتر (إزالة القيد 420px ومنع اقتصاص المحتوى عند السحب يميناً أو يساراً) ومنع عجلة الماوس عند التمرير من تغيير أرقام الثواني أو القوائم المنسدلة بالخطأ."
+  },
+  {
+    "version": "2.8.0",
+    "published_at": "2026-12-17T22:42:08Z",
+    "en": "ZolTool v2.8.0: Adds optional offline Genesys Cloud Smart Auto Wrap-Up (default OFF, with Dry-Run, 1–14s configurable dropped-call window, 15s+ agent-owned cutoff, UI Automation + red-pixel detection + optional 5-point calibration, strict read-only call-control guards, and auto-fill of 'Call Center Service-Disconnected Call'), a one-tap Silent Call wrap-up button ('Call Center Service-Silent Call'), synced green/red Auto Wrap-Up toggle across Desktop and Android, toggleable phone-scan highlight box (now OFF by default) with top-center/mid-left caller-ID priority on ties, and a redesigned 2-tab Android floating overlay separating Main & Mouse controls from a clean scrollable 2-column Macros grid.",
+    "ar": "الإصدار 2.8.0 من ZolTool: إضافة ميزة التصنيف التلقائي الذكي لجينسيس كلاود (بدون إنترنت، متوقفة افتراضياً، مع وضع التجربة Dry-Run، ومراقبة انقطاع المكالمة خلال 1–14 ثانية قابلة للتعديل، وترك المكالمات من 15 ثانية فأكثر للموظف، وكشف ذكي عبر UI Automation والبكسل الأحمر مع معايرة اختيارية لـ 5 نقاط، وحماية صارمة تمنع الضغط على أزرار الاتصال، وإدخال «Call Center Service-Disconnected Call» تلقائياً)، وزر بضغطة واحدة لتصنيف المكالمة الصامتة («Call Center Service-Silent Call»)، وزر تشغيل/إيقاف متزامن (أخضر/أحمر) بين الكمبيوتر والهاتف، وإيقاف الإطار الأخضر حول الرقم المنسوخ افتراضياً مع خيار لتفعيله وأولوية لموقع رقم المتصل (أعلى الوسط ومنتصف اليسار)، وإعادة تنظيم النافذة العائمة في أندرويد إلى تبويبين واضحين: «الرئيسية والماوس» و«الأزرار» (شبكة عمودين قابلة للتمرير)."
+  },
+  {
+    "version": "2.7.0",
+    "published_at": "2026-12-17T20:37:17Z",
+    "en": "ZolTool v2.7.0: Major accuracy upgrade for offline Sudan (+249) screen auto-copy, continuous QR/PIN auto-rotation, and a redesigned Android floating overlay! Desktop adds Windows UI Automation (reading exact text directly from Chrome, Edge, WhatsApp, Electron, search bars, address bars, and web pages even at tiny font sizes or in dark mode), upgrades WinRT OCR with overlapping 2.25x upscaled tiling + automatic dark-mode inversion + 3x top-bar/cursor rescue + multi-monitor support, fixes label/URL/RTL/invisible-Unicode/table-column matching (e.g. tel:+249, %2B249, Phone:+249, narrow spaces), pre-warms both engines on startup, and logs clear diagnostics if a Windows OCR language pack is missing. Pairing PIN and QR code now rotate automatically every 60 seconds (with a 20-second scan grace window, paused while connected, refreshed on launch/disconnect, and toggleable). On Android, the floating control pad has a sleek, better-proportioned glass layout (292dp responsive width, 22dp corners, top grab handle, circular header controls, gradient icon+label Copy/Paste tiles, refined 52dp bubble, tactile haptics, and pill feedback).",
+    "ar": "الإصدار 2.7.0 من ZolTool: ترقية جذرية لدقة النسخ التلقائي للأرقام السودانية (+249) من أي مكان على الشاشة، وتغيير تلقائي مستمر لرمز QR وPIN، وتصميم جديد وأجمل للنافذة العائمة في أندرويد! أضاف تطبيق ويندوز قراءة Windows UI Automation لاستخراج النص الدقيق مباشرة من متصفحات كروم وإيدج وواتساب ومربعات البحث وشريط العناوين والصفحات حتى مع الخطوط الصغيرة أو الوضع الداكن، مع تطوير محرك OCR المدمج بتقسيم متداخل وتكبير 2.25x وعكس تلقائي للألوان للوضع الداكن وإنقاذ بتكبير 3x للشريط العلوي وموقع المؤشر ودعم تعدد الشاشات، وإصلاح حالات الروابط والملصقات مثل tel:+249 و%2B249 والرموز المخفية وترتيب النص العربي RTL والجداول، مع تسخين مسبق عند التشغيل وتسجيل تشخيص واضح إذا كانت حزمة لغة OCR مفقودة في ويندوز. كما أصبح رمز PIN ورمز QR يتجددان تلقائياً كل 60 ثانية (مع مهلة سماح 20 ثانية لإتمام المسح، والتثبيت أثناء الاتصال، والتحديث عند التشغيل والانفصال، مع خيار إيقاف/تشغيل). وفي أندرويد تم إعادة تصميم النافذة العائمة بشكل أنيق ومقاس متناسق (عرض متجاوب 292dp، حواف دائرية 22dp، مقبض سحب علوي، أزرار دائرية في الرأس، أزرار نسخ ولصق بأيقونات وتدرج لوني واضح، فقاعة 52dp، اهتزاز لمسي خفيف، وشريط تنبيه أنيق)."
+  },
+  {
+    "version": "2.6.0",
+    "published_at": "2026-12-17T19:55:48Z",
+    "en": "ZolTool v2.6.0: Smart One-Tap Auto-Copy & Country-Code Strip for Sudan (+249) Numbers! Tap Copy on your phone without manually highlighting anything on the PC — Windows Desktop first checks any active selection, then scans the active window 100% offline using fast Win32 text inspection plus built-in Windows 10/11 OCR (while masking ZolTool's own window so prior logs are never recaptured). Filters strictly for 12-digit Sudan (+249) numbers (prioritizing 9xxxxxxxx mobile numbers), ignores short numbers, dates, timestamps, and call durations (e.g. 02:35), flashes a brief click-through green highlight box over the detected number, and automatically strips +249 / + / 00249 / 249 / leading 0 so Paste always inserts starting from 9 (e.g. 913014126). When two or more Sudan numbers appear on screen, the Android floating overlay displays a compact quick-pick chip strip right below Copy/Paste so you can switch with one tap before pasting.",
+    "ar": "الإصدار 2.6.0 من ZolTool: ميزة النسخ التلقائي الذكي وحذف مفتاح السودان (+249) بضغطة واحدة! اضغط على زر «نسخ» من الهاتف دون الحاجة لتظليل الرقم بالماوس على الكمبيوتر — يتحقق تطبيق ويندوز أولاً من أي نص محدد، ثم يفحص النافذة النشطة بالكامل بدون إنترنت عبر قراءة نصوص Win32 السريعة ومحرك التعرف على النصوص المدمج في ويندوز 10/11 (مع إخفاء نافذة ZolTool نفسها تلقائياً حتى لا يُعاد نسخ السجلات القديمة). يلتقط الأرقام السودانية الطويلة (12 رقماً بمفتاح +249 مع أولوية لأرقام 9) ويتجاهل الأرقام القصيرة والتواريخ ومدة المكالمة (مثل 02:35)، ويُظهر إطاراً أخضر شفافاً سريعاً حول الرقم المكتشف دون سرقة التركيز، ويحذف تلقائياً +249 / + / 00249 / الصفر ليعمل زر «لصق» دائماً بدءاً من 9 (مثل 913014126). وعند ظهور رقمين سودانيين أو أكثر على الشاشة، يعرض شريط التحكم العائم في أندرويد أزرار اختيار سريعة أسفل زر النسخ واللصق للتبديل بينها بلمسة واحدة قبل اللصق."
+  },
+  {
+    "version": "2.5.1",
+    "published_at": "2026-12-17T01:13:07Z",
+    "en": "Release v2.5.1: Merge pull request #11 from azmifatahi/arena/b7f4a852-figma",
+    "ar": "الإصدار v2.5.1: Merge pull request #11 from azmifatahi/arena/b7f4a852-figma"
+  },
+  {
+    "version": "2.5.0",
+    "published_at": "2026-12-16T23:04:17Z",
+    "en": "ZolTool v2.5.0: Modern QR Code Bluetooth Pairing on both Windows & Android! Windows Desktop now displays a crisp, high-contrast, HiDPI QR code right inside the Bluetooth card (plus a sleek enlarged QR Pairing modal with a centered Bluetooth badge, live spaced PIN with Copy & New PIN controls, multi-adapter support, quick Windows Bluetooth Settings link, and a live status pill that turns emerald green and auto-closes once your phone connects). Regenerating or editing your PIN updates the QR code instantaneously, while staying 100% offline Bluetooth Classic (zero TCP/UDP sockets, zero IP addresses). Android adds a prominent \"Scan QR Code to Connect\" button opening a full-screen, offline CameraX + ZXing QR scanner (no Google Play Services required) with a rounded dark-glass viewfinder, glowing corner brackets, smooth animated scan beam, tap-to-focus, flashlight toggle, and haptic confirmation. Scanning fills your laptop & PIN automatically, connects immediately if already paired, or seamlessly triggers Bluetooth pairing (createBond) and auto-connects the moment you accept on both devices.",
+    "ar": "الإصدار 2.5.0 من ZolTool: ميزة الربط الحديث عبر الباركود (QR Code) بالبلوتوث على كل من ويندوز وأندرويد! يعرض تطبيق اللابتوب الآن باركود أنيقاً عالي التباين ودقيقاً (HiDPI) مباشرة داخل بطاقة البلوتوث مع نافذة تكبير عصرية تحتوي على شارة بلوتوث وسطية، ورمز PIN واضح مع أزرار النسخ وتوليد رمز جديد، ودعم تعدد محولات البلوتوث، واختصار سريع لإعدادات بلوتوث ويندوز، وشريط حالة حي يتحول للأخضر ويغلق تلقائياً فور اتصال الهاتف. يتحدث الباركود لحظياً عند تغيير رمز PIN، ويعمل بالكامل بدون إنترنت وعبر بلوتوث كلاسيك فقط (بدون أي منافذ TCP/UDP أو عناوين IP). وعلى أندرويد تمت إضافة زر «مسح الباركود للربط» لفتح ماسح كاميرا عصري بملء الشاشة يعمل بدون إنترنت أو خدمات جوجل (CameraX + ZXing)، بإطار زجاجي داكن وزوايا مضيئة وخط مسح متحرك سلس وتركيز باللمس وزر فلاش واهتزاز لطيف عند الالتقاط. فور المسح يتم ملء الجهاز ورمز PIN تلقائياً، والاتصال مباشرة إذا كان مقترناً، أو بدء اقتران البلوتوث تلقائياً والاتصال فوراً بعد الموافقة على الجهازين."
+  },
+  {
+    "version": "2.4.3",
+    "published_at": "2026-12-16T21:43:39Z",
+    "en": "ZolTool v2.4.3: Root-cause fix for the Windows Bluetooth COM semaphore timeout error (Could not open COM6: OSError 22 / WinError 121) and improved phone-to-laptop reconnection on both Windows & Android. Windows Desktop now classifies Bluetooth SPP COM ports as Incoming vs Outgoing (via Windows BTHENUM hardware/instance IDs and registry), sorts COM ports numerically with localized [Incoming]/[Outgoing] badges, skips outgoing ports during auto-detection, tries every remaining incoming port, opens serial ports with a bounded watchdog (preventing 15-second UI/shutdown freezes) without toggling DTR/RTS modem lines, and cools down timed-out ports. Native Bluetooth RFCOMM now retries briefly before falling back to COM, falls back to explicit local Windows Bluetooth radio MAC addresses via BluetoothAPIs.dll, handles transient accept() errors without dropping the listener, preserves full RFCOMM + COM error diagnostics, and automatically recovers onto an incoming COM port or native RFCOMM if a pinned COM port fails with WinError 121. Adds a one-click \"Fix: Switch to Auto (RFCOMM)\" recovery button, immediate restart when changing COM ports, a Windows single-instance guard (preventing duplicate tray copies from fighting over Bluetooth), and a cleaner post-OTA relaunch pause. Android now pauses briefly between secure and insecure RFCOMM attempts, refreshes cached SDP records via fetchUuidsWithSdp() after failures (catching newly assigned Windows RFCOMM channels after desktop updates), extends AUTH/idle timeouts, and lowers max reconnect backoff to 15s.",
+    "ar": "الإصدار 2.4.3 من ZolTool: إصلاح جذري لخطأ انتهاء مهلة منفذ البلوتوث على ويندوز (Could not open COM6: OSError 22 / WinError 121) وتحسين استقرار إعادة الاتصال بين الهاتف واللابتوب. أصبح تطبيق ويندوز يميّز بين منافذ البلوتوث الواردة (Incoming) والصادرة (Outgoing) عبر معرفات BTHENUM وسجل ويندوز، ويرتّب المنافذ رقمياً مع إظهار وسم [وارد]/[صادر]، ويتخطى المنافذ الصادرة تلقائياً لأنها تسبب خطأ 121، ويجرّب باقي المنافذ الواردة مع مهلة فتح محدودة لمنع تجمّد التطبيق أو الإغلاق ودون تفعيل إشارات المودم DTR/RTS. كما يعيد مستمع RFCOMM الأصلي المحاولة سريعاً قبل التحول إلى COM، ويدعم الربط بعنوان MAC لمحول البلوتوث المحلي عبر BluetoothAPIs.dll، ويتجاوز أخطاء accept() العابرة دون إسقاط المستمع، ويعرض تفاصيل خطأ RFCOMM وCOM معاً دون إخفاء، ويسترد الاتصال تلقائياً عبر منفذ وارد أو RFCOMM عند تعطل منفذ COM مثبّت بالخطأ 121. تمت إضافة زر «إصلاح: التبديل للوضع التلقائي (RFCOMM)» بنقرة واحدة، وإعادة تشغيل فورية عند تغيير منفذ COM، وحماية النسخة الواحدة على ويندوز لمنع تعارض نسختين على البلوتوث، ومهلة استقرار قصيرة قبل إعادة التشغيل بعد التحديث التلقائي. وفي تطبيق أندرويد: فاصل قصير بين المحاولة الآمنة وغير الآمنة، تحديث سجل SDP المخزن مؤقتاً تلقائياً عبر fetchUuidsWithSdp() لاكتشاف أي قناة RFCOMM جديدة بعد تحديث اللابتوب، زيادة مهلة المصادقة إلى 20 ثانية، وخفض أقصى وقت انتظار لإعادة الاتصال إلى 15 ثانية."
+  },
+  {
+    "version": "2.4.2",
+    "published_at": "2026-12-16T20:53:39Z",
+    "en": "ZolTool v2.4.2: Accurate live keyboard recording, reliable copy & paste, and explicit \"Paste Last Copied (Clipboard)\" on both Windows & Android. Windows Desktop live recording now captures clicks, drag-to-select (DRAG), exact Arabic & English typing (using the active window's keyboard layout via GetGUIThreadInfo + ToUnicodeEx, handling UWP apps, Shift/CapsLock, ligatures like 'لا', emoji/VK_PACKET, and Backspace editing), and shortcuts (Ctrl+C -> Copy Selection, Ctrl+V -> Paste Last Copied) without stealing focus. Windows typing uses paced per-character KEYEVENTF_UNICODE with surrogate pairs, Enter/Tab scan codes, and stray-modifier release so recorded text plays back identically regardless of keyboard layout or CapsLock and never touches the clipboard. Copy/paste uses native Win32 CF_UNICODETEXT with OpenClipboard retries, clipboard sequence-number polling (with retry, identical re-copy support, and accurate unchanged detection), hardware scan codes & staggered hotkey timing, and automatic clipboard restoration when pasting fixed text. Adds an explicit \"Paste Last Copied (Clipboard · Ctrl+V)\" option, DRAG end coordinates, multiline exact-text input, and inline Live Record inside the Macro Editor on Desktop, plus the matching Android editor/overlay updates (preferring full copied text over extracted digits, syncing copied text to the Android clipboard, disabling autocorrect on exact-text fields) and Android Pro local automation steps for Type Exact Text, Paste Last Copied, and Copy Selected Text.",
+    "ar": "الإصدار 2.4.2 من ZolTool: إصلاح شامل لدقة تسجيل الكتابة والنسخ واللصق، وإضافة خيار «لصق آخر ما تم نسخه (من الحافظة)» على كل من ويندوز وأندرويد. أصبح التسجيل المباشر على اللابتوب يسجّل الضغطات، السحب لتحديد النص (DRAG)، والكتابة المطابقة تماماً بالعربية والإنجليزية (اعتماداً على لغة النافذة النشطة عبر GetGUIThreadInfo وToUnicodeEx لدعم تطبيقات ويندوز الحديثة، Shift/CapsLock، الحروف المركبة مثل «لا»، الإيموجي، ومسح الأخطاء بـ Backspace)، مع تحويل Ctrl+C إلى نسخ المحدد وCtrl+V إلى لصق آخر ما تم نسخه دون سرقة التركيز. عند التشغيل، تُكتب كل الأحرف بدقة عبر KEYEVENTF_UNICODE مع توقيت متوازن وتحرير مفاتيح التعديل العالقة فتطابق تماماً ما كُتب بغض النظر عن لغة الكيبورد أو CapsLock ودون مس الحافظة. تم بناء النسخ واللصق على واجهة ويندوز الأصلية CF_UNICODETEXT مع إعادة محاولة فتح الحافظة، تتبع رقم تسلسل الحافظة (لدعم إعادة نسخ نفس النص واكتشاف عدم تغيره بدقة وإعادة المحاولة)، أكواد مسح عتادية للاختصارات، واستعادة الحافظة تلقائياً بعد لصق نص ثابت. كما تمت إضافة خيار «لصق آخر ما تم نسخه (من الحافظة)» وإحداثيات نهاية السحب وحقل نص متعدد الأسطر وزر التسجيل المباشر داخل محرر الماكرو على اللابتوب، وتحديثات مطابقة على تطبيق أندرويد (إظهار النص المنسوخ كاملاً ومزامنته لحافظة الهاتف وإيقاف التصحيح التلقائي للنصوص الدقيقة)، بالإضافة إلى دعم خطوات الكتابة المطابقة والنسخ ولصق آخر ما تم نسخه داخل الأتمتة الذكية (Pro) على الهاتف."
+  },
+  {
+    "version": "2.4.1",
+    "published_at": "2026-12-16T12:55:16Z",
+    "en": "ZolTool v2.4.1: Fixes Arabic & English voice control scrolling (Facebook, TikTok, and other apps) — auto-saves and auto-enables voice scrolling when picking apps/toggling switches/changing language, adds an Accessibility warning banner & 3-state status directly on the Voice tab, queries live active windows (`TYPE_APPLICATION` + `typeWindowsChanged`) for reliable foreground detection on Facebook/TikTok/Reels, reuses `SpeechRecognizer` with stale-session guards, automatic watchdog recovery, locale fallback chain, bilingual transliteration aliases, single-shot crisp scroll reset, live diagnostics in UI/notification, an optional \"All apps\" mode, an optional compact floating mic status pill, and `ACTION_SCROLL_*` fallback if `dispatchGesture` fails. Also improves stability on both Android (`START_NOT_STICKY` microphone FGS safety, overlay/dialog `BadTokenException` guards, bounded 12 MB backup stream reader, async app picker, Bluetooth 45s dead-link watchdog & 12s auth timeout) and Windows Desktop (AV-safe atomic JSON write retries with `RLock` and non-destructive `config.json` read-error handling, Bluetooth session handler isolation, serialized restart lock, 15s unauthenticated timeout, NaN/Inf/timestamp guards, and `crash.log` hook).",
+    "ar": "الإصدار 2.4.1 من ZolTool: إصلاح شامل لمشكلة عدم عمل التحكم الصوتي في فيسبوك وتيك توك (عربي وإنجليزي) — حفظ وتفعيل تلقائي للتمرير الصوتي فور اختيار التطبيقات أو تبديل المفاتيح أو تغيير اللغة، إضافة تنبيه وحالة خدمة إمكانية الوصول مباشرة داخل تبويب الصوت (مع كشف توقف الخدمة مؤقتاً)، فحص فوري للنوافذ النشطة (`TYPE_APPLICATION` + `typeWindowsChanged`) لاكتشاف فيسبوك وتيك توك وريلز بدقة، إعادة استخدام `SpeechRecognizer` مع حراسة الجلسات القديمة ومؤقت إنعاش تلقائي وسلسلة بدائل للغة ودعم النطق العربي للكلمات الإنجليزية (مثل نكست/داون/باك) وبديل `ACTION_SCROLL_*`، بالإضافة إلى تشخيص حي في الواجهة والإشعار وخيار «جميع التطبيقات» ومؤشر ميكروفون عائم اختياري. كما يشمل تحسينات استقرار شاملة للأندرويد (منع تعطل خدمة الميكروفون في الخلفية، حماية النوافذ والحوارات، قراءة محدودة لملفات النسخ الاحتياطي، تحميل قائمة التطبيقات في الخلفية، ومراقب اتصال البلوتوث 45 ثانية) واللابتوب (كتابة ذرية مقاومة لقفل مضاد الفيروسات مع `RLock` وحماية `config.json` من الكتابة فوقه عند أخطاء القراءة، عزل أخطاء أوامر البلوتوث، منع تعارض إعادة التشغيل، وسجل أخطاء `crash.log`)."
+  },
+  {
+    "version": "2.4.0",
+    "published_at": "2026-12-16T03:17:00Z",
+    "en": "ZolTool v2.4.0: Adds Smart Automatic Backups & unified JSON export/import on both Android (WorkManager + Scoped Storage Documents/ZolTool/Backups/) and Windows Desktop (Documents\\ZolTool\\Backups\\) — auto-backups every 3 days when changed or every 30 days even if unchanged, 5-backup retention rotation, schemaVersion validation, live preview counts, SHA-256 integrity check, mandatory pre-import safety backup, and Merge/Replace modes. Introduces the isolated «Smart Automation (Pro)» Android module (com.zoltool.proautomation, gated by ProAccessManager / FeatureGate with IS_PRO_ENABLED = true open beta): local tap/swipe gesture recording & dispatchGesture playback with prominent Accessibility disclosure and instant stop bar, bilingual Arabic/English SpeechRecognizer voice scrolling inside chosen apps & custom voice actions (open app, WhatsApp, local macro), and fixed-time scheduled tasks (AlarmManager + WorkManager) sending exact verbatim messages with Once/Daily/Specific-days repeat, live status, Test Now, and battery optimization/exact-alarm prompts.",
+    "ar": "الإصدار 2.4.0 من ZolTool: إضافة نظام النسخ الاحتياطي التلقائي الذكي وتصدير/استيراد JSON الموحّد على كلٍ من أندرويد (WorkManager ومجلد Documents/ZolTool/Backups/ وفق Scoped Storage) وويندوز (Documents\\ZolTool\\Backups\\) — نسخة تلقائية كل 3 أيام عند أي تعديل أو كل 30 يوماً حتى بدون تعديل، الاحتفاظ بآخر 5 نسخ مع حذف الأقدم تلقائياً، التحقق من schemaVersion وبصمة SHA-256، معاينة تفصيلية قبل الاستيراد، نسخة أمان تلقائية إلزامية قبل الاستعادة، وخيار الدمج أو الاستبدال الكامل. كما يضيف وحدة «الأتمتة الذكية (Pro)» المعزولة بالكامل في أندرويد (com.zoltool.proautomation عبر بوابة ProAccessManager بوضع تجريبي مفتوح IS_PRO_ENABLED = true): تسجيل وتشغيل الضغطات والسحبات المحلية مع إفصاح واضح لإذن إمكانية الوصول وزر إيقاف فوري عائم، الأوامر الصوتية بالعربية والإنجليزية للتمرير داخل التطبيقات المختارة أو فتح التطبيقات وإرسال رسائل واتساب، وجدولة المهام والرسائل بالوقت الثابت (مرة واحدة/يومياً/أيام محددة) بإرسال النص كما هو دون إضافة الوقت، مع عرض الحالة وزر «اختبار الآن» وتنبيهات البطارية والمنبهات الدقيقة."
+  },
+  {
+    "version": "2.3.0",
+    "published_at": "2026-12-16T01:07:36Z",
+    "en": "ZolTool v2.3.0: Refreshed, cleaner UI on both Windows Desktop and Android (new aligned desktop layout, Fusion styling, clearer header/cards/badges, Clear Log button, and refined Android header, status pill, rounded macro bars, and larger floating touchpad). Added dedicated full Exit App buttons in both Desktop and Android (stops Bluetooth, overlay service, and pending tasks cleanly). Updated phone number shortening to strip the leading zero as well (e.g. 249913014126, +249 91 301 4126, or 0913014126 -> 913014126). Upgraded the Android virtual mouse/touchpad to ~100 Hz pacing with historical touch sampling, velocity-adaptive precision acceleration, adaptive smoothing, lock-free Bluetooth delta coalescing, and desktop sub-pixel remainder accumulation for silky-smooth cursor movement.",
+    "ar": "الإصدار 2.3.0 من ZolTool: تحسين وتنسيق شامل لواجهتَي تطبيق اللابتوب (ويندوز) وتطبيق الهاتف (أندرويد) بتصميم أنظف وأكثر تناسقاً (شريط علوي منظم، بطاقات متناسقة، أزرار وشرائح واضحة، زر مسح السجل في اللابتوب، وشريط حالة محسن ولوحة لمس عائمة أكبر في الهاتف). إضافة زر «إغلاق التطبيق» بالكامل في كلٍ من اللابتوب والهاتف (يوقف الاتصال واللوحة العائمة والخدمة في الخلفية فوراً). تعديل اختصار أرقام الهاتف لإزالة رمز الدولة والصفر البادئ معاً (مثال: 249913014126 أو 249 91 301 4126+ أو 0913014126 ← 913014126). ترقية سلاسة ماوس ولوحة لمس الهاتف لتعمل بمعدل ~100Hz مع قراءة نقاط اللمس التاريخية، منحنى تسارع ذكي للدقة العالية، تنعيم متكيف مع السرعة، دمج حزم الحركة فوق البلوتوث بدون تكدّس، وحفظ الكسور الدقيقة للبكسلات في ويندوز لحركة مؤشر فائقة النعومة."
+  },
+  {
+    "version": "2.2.0",
+    "published_at": "2026-12-16T00:36:03Z",
+    "en": "ZolTool v2.2.0: Complete reliability overhaul of in-app OTA auto-updates on both Android and Windows Desktop. Adds persistent one-click 'Update Now' banners, real-time progress bars with Cancel support, strict SHA-256 & binary/APK validation, in-place Android PackageInstaller session updates (with pre-flight signing certificate & versionCode checks, Android 10–14 background-launch-safe notifications, and FileProvider fallback), and fixes the Windows white/black screen hang during updates (replaces QProgressDialog with a themed throttled dialog, fixes PyInstaller parent/child PID wait and mutually exclusive creationflags, replaces console-dependent timeout.exe with a hidden non-interactive sleep, and adds automatic rollback with clear error messages).",
+    "ar": "الإصدار 2.2.0 من ZolTool: إصلاح شامل وموثوقية عالية للتحديث التلقائي داخل التطبيق (OTA) على كلٍ من أندرويد وويندوز. إضافة شريط «تحديث الآن» واضح بنقرة واحدة مع شريط تقدم حي وزر إلغاء، التحقق الصارم من SHA-256 وسلامة الملفات، استبدال محرك تحديث أندرويد إلى تحميل مباشر عبر OkHttp مع واجهة PackageInstaller (فحص مسبق لتوقيع الشهادة ورقم البناء، إشعارات آمنة على أندرويد 10–14 عند التحديث في الخلفية، ومسار بديل تلقائي عبر FileProvider)، وإصلاح الشاشة البيضاء/السوداء والتعليق في ويندوز (استبدال QProgressDialog بنافذة تقدم مصممة ومقنّنة الإشارات، انتظار عمليتَي PyInstaller الأب والابن معاً، إصلاح أعلام إنشاء العملية المتعارضة، استبدال timeout.exe بانتظار صامت، وإضافة تراجع آمن مع رسالة خطأ واضحة)."
+  },
+  {
+    "version": "2.1.0",
+    "published_at": "2026-12-16T00:02:07Z",
+    "en": "ZolTool v2.1.0: Silent macro execution on Windows (on-screen step HUD disabled by default, optional toggle in Preferences), freely draggable expanded Floating Control Pad on Android (with drag grip, safe status/nav-bar inset clamping, and persisted position), deterministic persistent APK signing for seamless in-place Android OTA updates without uninstalling, automatic stale-APK cleanup, and improved Windows %LOCALAPPDATA%\\ZolTool\\updates atomic self-updater.",
+    "ar": "الإصدار 2.1.0 من ZolTool: تشغيل صامت للماكرو على ويندوز (تعطيل شريط تقدم الخطوات العائم افتراضياً مع خيار اختياري في التفضيلات)، إمكانية سحب وتحريك لوحة التحكم العائمة الموسّعة بحرية في أي مكان على شاشة أندرويد (مع مقبض سحب، الالتزام بحدود شريط الحالة والتنقل، وحفظ آخر موضع)، توقيع APK ثابت ومتسق لتحديثات OTA فورية بدون إلغاء التثبيت أو فقدان البيانات، تنظيف ملفات APK القديمة تلقائياً، وتحسين المحدّث الذاتي لويندوز عبر %LOCALAPPDATA%\\ZolTool\\updates."
+  },
+  {
+    "version": "2.0.0",
+    "published_at": "2026-12-15T23:30:47Z",
+    "en": "ZolTool v2.0.0: Zero-network Bluetooth Classic SPP architecture — standalone Windows Desktop App (ZolTool-Desktop.exe) replacing the Chrome extension and Node bridge, zero TCP/UDP sockets, native Win32 SendInput automation, Manual Point-by-Point Picker & Live Action/Timing Recorder, minutes+seconds macro delays with live HUD countdown, bidirectional macro sync, updated Bluetooth-first Android app, and dual SHA-256 verified OTA updates.",
+    "ar": "الإصدار 2.0.0 من ZolTool: معمارية بلوتوث كلاسيك SPP بدون شبكة أو منافذ — تطبيق ويندوز مستقل (ZolTool-Desktop.exe) يحل محل إضافة كروم وجسر Node.js، بدون أي منافذ TCP/UDP، أتمتة أصلية على مستوى ويندوز عبر SendInput، أداة تحديد النقاط اليدوية ومسجّل النقرات والتوقيت الحي، مؤقتات ماكرو بالدقائق والثواني مع عداد تنازلي عائم، مزامنة ثنائية الاتجاه للماكرو، تطبيق أندرويد محدث يعتمد على البلوتوث مباشرة، وتحديثات OTA مزدوجة موثّقة ببصمة SHA-256."
+  },
+  {
+    "version": "1.1.0",
+    "published_at": "2026-12-15T22:00:13Z",
+    "en": "ZolTool v1.1.0: Dual connection mode (Wi-Fi WebSocket + offline Bluetooth Classic SPP/RFCOMM with PIN handshake), custom ZolTool launcher & extension icons (with monochrome notification/bubble glyph), floating non-blocking Android overlay, Chrome MV3 extension, AR/EN RTL/LTR localization, Dark/Light/System themes, custom buttons & multi-step timed click macros, live coordinate picker, and OTA updates.",
+    "ar": "الإصدار 1.1.0 من ZolTool: وضع اتصال مزدوج (Wi-Fi WebSocket + بلوتوث كلاسيك SPP/RFCOMM بدون إنترنت مع اقتران PIN)، أيقونات مخصصة جديدة لتطبيق أندرويد وإضافة كروم (مع أيقونة أحادية اللون للإشعارات والفقاعة العائمة)، لوحة تحكم عائمة غير حاجبة للمس، إضافة كروم (Manifest V3)، دعم كامل للعربية (RTL) والإنجليزية (LTR)، الوضع الداكن والفاتح، أزرار وماكرو مخصصة متعددة الخطوات، التقاط إحداثيات مباشر، وتحديثات تلقائية OTA."
+  }
+]

@@ -310,3 +310,15 @@ def test_phone_shortcuts_round_trip_and_older_backup(tmp_path: Path):
         {'label': 'A', 'text': 'changed'}, {'label': 'B', 'text': 'two'}, {'label': 'C', 'text': 'three'}]
     import_android({'theme': 'light'}, 'replace')
     assert mgr.build_backup_data()[0]['settings']['android']['keyboardShortcuts'] == data['settings']['android']['keyboardShortcuts']
+
+
+def test_background_file_survives_replace_restore(tmp_path: Path):
+    storage, mgr, data_dir, _ = _make_env(tmp_path)
+    storage.save_config(DesktopConfig(language="ar"))
+    saved = tmp_path / "settings.json"
+    mgr.export_to_file(saved, timestamp_ms=BASE_TS)
+    image = data_dir / "appearance-background.png"
+    image.write_bytes(b"local appearance stays independent")
+    mgr.import_from_file(saved, mode="replace", apply_settings=True, timestamp_ms=BASE_TS + 1)
+    assert image.read_bytes() == b"local appearance stays independent"
+    assert "appearance-background" not in saved.read_text(encoding="utf-8")
