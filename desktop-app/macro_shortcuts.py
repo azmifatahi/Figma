@@ -25,6 +25,17 @@ def _focus_worker():
         return _FOCUS_WORKER
 
 
+def enable_saved_shortcuts_if_unconfigured(config: Any) -> bool:
+    """Enable direct matching once for saved shortcuts, without undoing a user's later choice."""
+    if config.macro_shortcut_mode_configured or config.macro_shortcut_mode != 'off':
+        return False
+    if not any(normalize_shortcut(value) for value in config.macro_shortcuts.values()):
+        return False
+    config.macro_shortcut_mode = 'anywhere'
+    config.macro_shortcut_mode_configured = True
+    return True
+
+
 def normalize_shortcut(value: Any) -> str:
     text = str(value or '').strip().casefold()
     return text if 1 <= len(text) <= 24 and all(c.isprintable() for c in text) else ''

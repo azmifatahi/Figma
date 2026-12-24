@@ -152,7 +152,7 @@ from macro_recorder import (
     MacroHudController,
     build_qt_recorder_classes,
 )
-from macro_shortcuts import GlobalMacroShortcuts, normalize_shortcut, shortcut_conflict
+from macro_shortcuts import GlobalMacroShortcuts, normalize_shortcut, shortcut_conflict, enable_saved_shortcuts_if_unconfigured
 from remote_edit_focus import request_probe
 from macro_storage import (
     ACTION_TYPES,
@@ -2013,6 +2013,8 @@ def run_gui(*, self_test: bool = False) -> int:
             self._storage = MacroStorage()
             self._backup_mgr = BackupManager(self._storage, app_version=APP_VERSION)
             self._config: DesktopConfig = self._storage.load_config()
+            if enable_saved_shortcuts_if_unconfigured(self._config):
+                self._storage.save_config(self._config)
             self._macros: List[CustomMacro] = self._storage.load_macros()
             self._bridge = MainBridge()
             self._force_quit = False
@@ -3495,6 +3497,7 @@ def run_gui(*, self_test: bool = False) -> int:
 
         def _on_shortcut_mode_changed(self) -> None:
             self._config.macro_shortcut_mode = str(self.cmb_shortcut_mode.currentData() or "off")
+            self._config.macro_shortcut_mode_configured = True
             self._storage.save_config(self._config)
             self._configure_shortcut_listener()
 
@@ -4254,7 +4257,13 @@ def run_gui(*, self_test: bool = False) -> int:
                             self._config.macro_shortcuts[dlg.result_macro.id] = shortcut
                         else:
                             self._config.macro_shortcuts.pop(dlg.result_macro.id, None)
+                        enabled = enable_saved_shortcuts_if_unconfigured(self._config)
                         self._storage.save_config(self._config)
+                        if enabled:
+                            self.cmb_shortcut_mode.blockSignals(True)
+                            self.cmb_shortcut_mode.setCurrentIndex(self.cmb_shortcut_mode.findData(self._config.macro_shortcut_mode))
+                            self.cmb_shortcut_mode.blockSignals(False)
+                            self._configure_shortcut_listener()
                         self._render_macros()
                         self._push_macros_to_phone(mode="replace")
                 except Exception as exc:
@@ -5311,6 +5320,8 @@ def run_gui(*, self_test: bool = False) -> int:
                 assert window._editor_dialog is None, "Editor failed to close cleanly after save"
                 assert window._macros[0].name == f"CI Smoke Edited {lang_code}"
                 assert window._config.macro_shortcuts.get(sample.id) == "ci-" + lang_code
+                assert window._config.macro_shortcut_mode == "anywhere", "Shortcut listener was not automatically enabled"
+                assert window._shortcut_listener._listener is not None, "Global shortcut hook failed to start"
                 assert window._storage.load_config().macro_shortcuts.get(sample.id) == "ci-" + lang_code
             window._quit_app(fast_for_update=True)
             app.processEvents()

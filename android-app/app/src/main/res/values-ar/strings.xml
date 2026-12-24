@@ -506,4 +506,6 @@
     <string name="settings_background_error">تعذر تحميل الصورة</string>
     <string name="settings_background_saved">تم حفظ الخلفية</string>
     <string name="settings_history_error">سجل الإصدارات غير متاح</string>
+    <string name="overlay_temp_mouse">ماوس النافذة المؤقت</string>
+    <string name="overlay_temp_mouse_hint">ماوس · يعود بعد ٣ ثوانٍ من عدم اللمس</string>
 </resources>

@@ -120,6 +120,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
     private var overlayBubble: View? = null
     private var overlayPanel: View? = null
+    private var fullWindowTouchpad: View? = null
+    private val hideFullTouchpadRunnable = Runnable { hideFullTouchpad() }
     private var viewBubbleStatusDot: View? = null
     private var viewOverlayStatusDot: View? = null
     private var scrollCustomButtons: View? = null
@@ -370,6 +372,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     private fun removeOverlayView() {
+        mainHandler.removeCallbacks(hideFullTouchpadRunnable)
+        fullWindowTouchpad = null
         focusProbeId = null
         setKeyboardFocusable(false)
         keyboardMode = false
@@ -409,6 +413,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         overlayBubble = view.findViewById(R.id.overlayBubble)
         overlayPanel = view.findViewById(R.id.overlayPanel)
+        fullWindowTouchpad = view.findViewById(R.id.fullWindowTouchpad)
         overlayPanel?.let { panel ->
             val dm = overlayContext.resources.displayMetrics
             val screenWidthDp = dm.widthPixels / dm.density
@@ -462,6 +467,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         attachDragBehavior(grabPill, isBubbleTarget = false)
         attachDragBehavior(header, isBubbleTarget = false)
         attachDragBehavior(title, isBubbleTarget = false, onLongPress = openMainApp)
+        val btnArrange = view.findViewById<View>(R.id.btnArrangeFixed)
+        attachDragBehavior(btnArrange, showPressedState = true, onTap = { btnArrange.performClick() })
         attachDragBehavior(btnTheme, showPressedState = true, onTap = { btnTheme.performClick() })
         attachDragBehavior(btnMinimize, showPressedState = true, onTap = { btnMinimize.performClick() })
         attachDragBehavior(btnClose, showPressedState = true, onTap = { btnClose.performClick() })
@@ -591,7 +598,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             BluetoothBridgeClient.sendStopMacro()
         }
         attachKeyboardControls(view)
-        attachTouchpadBehavior(view.findViewById(R.id.viewMiniTouchpad))
+        attachTouchpadBehavior(view.findViewById(R.id.viewMiniTouchpad), onSingleTap = { showFullTouchpad() })
+        attachTouchpadBehavior(view.findViewById(R.id.fullWindowTouchpad), trackIdle = true)
         attachTouchpadBehavior(view.findViewById(R.id.viewInputTouchpad))
         view.findViewById<View>(R.id.btnInputLeft).setOnClickListener { sendRemoteLeftClick() }
         view.findViewById<View>(R.id.btnInputRight).setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendMouseClick("right") } }
@@ -942,6 +950,31 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         renderSharedMouse()
         populateCustomButtons()
         view.post { clampAndUpdatePosition() }
+    }
+
+    private fun scheduleFullTouchpadHide() {
+        mainHandler.removeCallbacks(hideFullTouchpadRunnable)
+        if (fullWindowTouchpad?.visibility == View.VISIBLE) mainHandler.postDelayed(hideFullTouchpadRunnable, 3_000L)
+    }
+
+    private fun showFullTouchpad() {
+        val panel = overlayPanel ?: return
+        val touchpad = fullWindowTouchpad ?: return
+        if (isMinimized || panel.width <= 0 || panel.height <= 0) return
+        pendingLeftClickRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingLeftClickRunnable = null
+        lastTapUpTime = 0L
+        touchpad.layoutParams = touchpad.layoutParams.apply { width = panel.width; height = panel.height }
+        panel.visibility = View.INVISIBLE
+        touchpad.visibility = View.VISIBLE
+        scheduleFullTouchpadHide()
+    }
+
+    private fun hideFullTouchpad() {
+        mainHandler.removeCallbacks(hideFullTouchpadRunnable)
+        fullWindowTouchpad?.visibility = View.GONE
+        if (!isMinimized) overlayPanel?.visibility = View.VISIBLE
+        rootView?.post { clampAndUpdatePosition() }
     }
 
     private fun sendRemoteLeftClick() {
@@ -1299,7 +1332,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
     }
 
-    private fun attachTouchpadBehavior(pad: View) {
+    private fun attachTouchpadBehavior(pad: View, onSingleTap: (() -> Unit)? = null, trackIdle: Boolean = false) {
         val density = pad.resources.displayMetrics.density.coerceIn(1.25f, 4.5f)
         val dpiNorm = (2.6f / density).coerceIn(0.65f, 1.55f)
         val touchSlop = (ViewConfiguration.get(overlayContext).scaledTouchSlop * 0.55f).coerceAtLeast(4f)
@@ -1398,6 +1431,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             v.parent?.requestDisallowInterceptTouchEvent(true)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    if (trackIdle) mainHandler.removeCallbacks(hideFullTouchpadRunnable)
                     focusProbeId = null
                     resetLiveText?.invoke()
                     activePointerId = event.getPointerId(0)
@@ -1498,7 +1532,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                         flushTouchpadNow()
                     }
                     val duration = event.eventTime - downTime
-                    if (!moved && !multiTouch && !longPressed && duration < ViewConfiguration.getLongPressTimeout().toLong()) {
+                    if (!moved && !multiTouch && !longPressed && duration < ViewConfiguration.getLongPressTimeout().toLong() && onSingleTap != null) {
+                        onSingleTap()
+                    } else if (!moved && !multiTouch && !longPressed && duration < ViewConfiguration.getLongPressTimeout().toLong()) {
                         val now = event.eventTime
                         val pending = pendingLeftClickRunnable
                         if (pending != null && (now - lastTapUpTime) <= DOUBLE_TAP_WINDOW_MS) {
@@ -1523,6 +1559,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     pendingMoveY = 0f
                     pendingScrollX = 0f
                     pendingScrollY = 0f
+                    if (trackIdle) scheduleFullTouchpadHide()
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
@@ -1534,6 +1571,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     pendingMoveY = 0f
                     pendingScrollX = 0f
                     pendingScrollY = 0f
+                    if (trackIdle) scheduleFullTouchpadHide()
                     true
                 }
                 else -> false
@@ -1704,6 +1742,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         if (requestId != focusProbeId || SystemClock.uptimeMillis() - focusProbeAt > 800L || isMinimized) return
         focusProbeId = null
         val view = rootView ?: return
+        if (fullWindowTouchpad?.visibility == View.VISIBLE) hideFullTouchpad()
         if (activeTab != 2) tabOverlayInput?.performClick()
         view.findViewById<View>(R.id.btnInputKeyboard).performClick()
         val input = view.findViewById<LiveRemoteEditText>(R.id.editRemoteText)
