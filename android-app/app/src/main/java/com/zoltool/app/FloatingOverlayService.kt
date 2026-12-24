@@ -1681,6 +1681,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     private fun clearPhoneCandidates() {
+        if (superPromptId != null) {
+            superPromptId = null
+            BluetoothBridgeClient.sendStopMacro()
+        }
         mainHandler.removeCallbacks(hideCandidatesRunnable)
         latestPhoneCandidates = emptyList()
         selectedPhoneCandidate = ""
