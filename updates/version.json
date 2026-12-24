@@ -1,28 +1,28 @@
 {
-  "version": "2.8.16",
-  "version_code": 65,
-  "released_at": "2026-12-24T15:32:10Z",
+  "version": "2.8.17",
+  "version_code": 67,
+  "released_at": "2026-12-24T17:25:29Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.16/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.16",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.17/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.17",
   "changelog": {
-    "en": "Automatically enable direct laptop macro shortcuts when saved unless the mode was explicitly chosen; keep the existing F8, outside-field and off options. Move overlay settings beside the theme button, and tap the mini mouse to use the full floating window as a touchpad until three seconds after your last touch.",
-    "ar": "تفعيل اختصارات ماكرو اللابتوب المباشرة عند حفظها ما لم يكن الوضع قد اختير مسبقاً، مع بقاء خيارات F8 وخارج الحقول والإيقاف. نقل ضبط النافذة لأعلى بجوار الوضع النهاري والليلي، وفتح ماوس بحجم النافذة بالنقر على الماوس المصغّر، ثم إعادتها بعد ثلاث ثوانٍ من توقف اللمس."
+    "en": "Type directly from the phone keyboard without leaving the current overlay section. Add desktop Copy number using the same selection and screen scan as the phone, with a configurable shortcut. Move copy feedback, candidate numbers and macro progress beneath the fixed controls.",
+    "ar": "الكتابة مباشرة من كيبورد الهاتف دون مغادرة قسم النافذة الحالي. إضافة نسخ الرقم في اللابتوب بنفس نسخ التحديد والبحث في الشاشة الموجودين في الهاتف، مع اختصار قابل للتعيين. نقل رسائل النسخ والأرقام المقترحة وتقدم الماكرو إلى أسفل الأزرار الثابتة."
   },
   "desktop": {
-    "version": "2.8.16",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.16/ZolTools-Desktop.exe",
-    "sha256": "71eb68f2ad2bdb002609f62b96825696e37b8b093f075b70b98cde8a7b542be2",
-    "changelog_en": "Automatically enable direct laptop macro shortcuts when saved unless the mode was explicitly chosen; keep the existing F8, outside-field and off options. Move overlay settings beside the theme button, and tap the mini mouse to use the full floating window as a touchpad until three seconds after your last touch.",
-    "changelog_ar": "تفعيل اختصارات ماكرو اللابتوب المباشرة عند حفظها ما لم يكن الوضع قد اختير مسبقاً، مع بقاء خيارات F8 وخارج الحقول والإيقاف. نقل ضبط النافذة لأعلى بجوار الوضع النهاري والليلي، وفتح ماوس بحجم النافذة بالنقر على الماوس المصغّر، ثم إعادتها بعد ثلاث ثوانٍ من توقف اللمس."
+    "version": "2.8.17",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.17/ZolTools-Desktop.exe",
+    "sha256": "26b96cdaf6cc41ca4f57cf5b3cd685fd8c98f351a5be23fed5c70f1897e39b57",
+    "changelog_en": "Type directly from the phone keyboard without leaving the current overlay section. Add desktop Copy number using the same selection and screen scan as the phone, with a configurable shortcut. Move copy feedback, candidate numbers and macro progress beneath the fixed controls.",
+    "changelog_ar": "الكتابة مباشرة من كيبورد الهاتف دون مغادرة قسم النافذة الحالي. إضافة نسخ الرقم في اللابتوب بنفس نسخ التحديد والبحث في الشاشة الموجودين في الهاتف، مع اختصار قابل للتعيين. نقل رسائل النسخ والأرقام المقترحة وتقدم الماكرو إلى أسفل الأزرار الثابتة."
   },
   "android": {
-    "version": "2.8.16",
-    "version_code": 65,
+    "version": "2.8.17",
+    "version_code": 67,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.16/zoltools.apk",
-    "sha256": "734aa5e67fc34a594cae6eda7dadfbc0381145b10872ab5b10310e7ae55ff4b6",
-    "changelog_en": "Automatically enable direct laptop macro shortcuts when saved unless the mode was explicitly chosen; keep the existing F8, outside-field and off options. Move overlay settings beside the theme button, and tap the mini mouse to use the full floating window as a touchpad until three seconds after your last touch.",
-    "changelog_ar": "تفعيل اختصارات ماكرو اللابتوب المباشرة عند حفظها ما لم يكن الوضع قد اختير مسبقاً، مع بقاء خيارات F8 وخارج الحقول والإيقاف. نقل ضبط النافذة لأعلى بجوار الوضع النهاري والليلي، وفتح ماوس بحجم النافذة بالنقر على الماوس المصغّر، ثم إعادتها بعد ثلاث ثوانٍ من توقف اللمس."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.17/zoltools.apk",
+    "sha256": "02b13eb53aec78e100bf1bde1257a9cae7d7f62c394bd640e74d6cfd9d389c8d",
+    "changelog_en": "Type directly from the phone keyboard without leaving the current overlay section. Add desktop Copy number using the same selection and screen scan as the phone, with a configurable shortcut. Move copy feedback, candidate numbers and macro progress beneath the fixed controls.",
+    "changelog_ar": "الكتابة مباشرة من كيبورد الهاتف دون مغادرة قسم النافذة الحالي. إضافة نسخ الرقم في اللابتوب بنفس نسخ التحديد والبحث في الشاشة الموجودين في الهاتف، مع اختصار قابل للتعيين. نقل رسائل النسخ والأرقام المقترحة وتقدم الماكرو إلى أسفل الأزرار الثابتة."
   }
 }
