@@ -90,3 +90,17 @@ def test_storage_roundtrip_and_corruption_does_not_get_overwritten(tmp_path):
     store.path.write_text('{invalid', encoding='utf-8')
     with pytest.raises(ValueError): store.load()
     assert store.path.read_text(encoding='utf-8') == '{invalid'
+
+
+def test_duplicate_screen_candidates_are_deduplicated_before_choice():
+    events = []
+    candidates = [{'phone': '111'}, {'phone': '111'}, {'phone': '222'}]
+    selected = []
+    def choose(items, stop):
+        selected.extend(c['phone'] for c in items)
+        return items[1]
+    ex = make_executor(events, copy=lambda: {'ok': True, 'text': '111', 'candidates': candidates}, choose=choose)
+    seq = SuperSequence.create('test', [SuperStep('copy'), SuperStep('paste')])
+    assert ex.run(seq, threading.Event()).state == 'completed'
+    assert selected == ['111', '222']
+    assert ('clipboard', '222') in events

@@ -1,5 +1,5 @@
 {
-  "version": "2.8.17",
-  "en": "Type directly from the phone keyboard without leaving the current overlay section. Add desktop Copy number using the same selection and screen scan as the phone, with a configurable shortcut. Move copy feedback, candidate numbers and macro progress beneath the fixed controls.",
-  "ar": "الكتابة مباشرة من كيبورد الهاتف دون مغادرة قسم النافذة الحالي. إضافة نسخ الرقم في اللابتوب بنفس نسخ التحديد والبحث في الشاشة الموجودين في الهاتف، مع اختصار قابل للتعيين. نقل رسائل النسخ والأرقام المقترحة وتقدم الماكرو إلى أسفل الأزرار الثابتة."
+  "version": "2.8.18",
+  "en": "Create Super compound buttons on the desktop to run copy/number scan, saved macros, browser tab navigation, paste and configurable waits in order. Run them from the phone overlay or a configurable desktop shortcut, select among multiple detected numbers, monitor progress and stop execution. Compound buttons are included in desktop backups.",
+  "ar": "إنشاء أزرار Super المركّبة من اللابتوب لتنفيذ نسخ التحديد أو البحث عن الرقم، والماكروهات المحفوظة، والتنقل بين تبويبات المتصفح، واللصق والانتظار بالترتيب. تشغيلها من النافذة العائمة أو باختصار قابل للتعيين في اللابتوب، مع اختيار الرقم عند تعدد النتائج وعرض التقدم والإيقاف. تشمل النسخة الاحتياطية في اللابتوب الأزرار المركّبة."
 }

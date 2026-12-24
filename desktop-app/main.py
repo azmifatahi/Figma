@@ -2029,7 +2029,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._super_load_error = ""
             try:
                 self._supers = self._super_storage.load()
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
                 self._supers = []
                 self._super_load_error = str(exc)
             self._super_controller = None
@@ -5400,6 +5400,9 @@ def run_gui(*, self_test: bool = False) -> int:
                 return False
 
             self._macros = res.desktop_macros
+            self._supers = self._super_storage.load()
+            self._super_load_error = ""
+            self._push_super_buttons()
             if res.settings_applied:
                 self._config = res.config
                 self.edit_copy_scan_shortcut.setText(self._config.macro_shortcuts.get(COPY_SCAN_SHORTCUT_ID, ""))
@@ -5701,6 +5704,19 @@ def run_gui(*, self_test: bool = False) -> int:
                 app.processEvents()
                 time.sleep(.01)
             assert ("scan", True) in calls, "Desktop scan did not use the same copy path"
+            calls.clear()
+            from super_sequences import SuperSequence
+            smoke_super = SuperSequence.create("CI super", [SuperStep("copy"), SuperStep("tab_next", count=2), SuperStep("paste")])
+            window._supers = [smoke_super]
+            window._automator.hotkey = lambda keys: calls.append(("hotkey", keys))
+            window._automator.paste_text = lambda *args, **kwargs: calls.append(("paste",))
+            window._automator.backend.set_clipboard = lambda text: calls.append(("clipboard", text))
+            window._dispatch_bt_ui_message({"type": "RUN_SUPER", "id": smoke_super.id})
+            limit = time.monotonic() + 3
+            while window._super_controller and window._super_controller.is_running and time.monotonic() < limit:
+                app.processEvents(); time.sleep(.01)
+            assert ("scan", True) in calls and ("clipboard", "123456789") in calls and ("paste",) in calls
+            assert calls.count(("hotkey", ["ctrl", "tab"])) == 2
             window._quit_app(fast_for_update=True)
             app.processEvents()
             return 0
