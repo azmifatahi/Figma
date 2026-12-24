@@ -132,6 +132,8 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var tabOverlayMain: TextView? = null
     private var tabOverlayMacros: TextView? = null
     private var tabOverlayInput: TextView? = null
+    private var tabOverlaySuper: TextView? = null
+    private var superPromptId: String? = null
     private var tvMacrosEmpty: TextView? = null
     private var btnCoreAutoWrap: TextView? = null
     private var layoutPhoneCandidates: View? = null
@@ -432,6 +434,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         tabOverlayMain = view.findViewById(R.id.tabOverlayMain)
         tabOverlayMacros = view.findViewById(R.id.tabOverlayMacros)
         tabOverlayInput = view.findViewById(R.id.tabOverlayInput)
+        tabOverlaySuper = view.findViewById(R.id.tabOverlaySuper)
         tvMacrosEmpty = view.findViewById(R.id.tvMacrosEmpty)
         btnCoreAutoWrap = view.findViewById(R.id.btnCoreAutoWrap)
         val btnCoreSilentCall = view.findViewById<View>(R.id.btnCoreSilentCall)
@@ -506,6 +509,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         tabOverlayMain?.setOnClickListener { selectSection(0) }
         tabOverlayMacros?.setOnClickListener { selectSection(1) }
         tabOverlayInput?.setOnClickListener { selectSection(2) }
+        tabOverlaySuper?.setOnClickListener { selectSection(3); populateSuperButtons() }
 
         btnTheme.setOnClickListener {
             val next = ThemeAndLocaleHelper.cycleTheme(this)
@@ -515,6 +519,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
 
         btnDismissPhoneCandidates.setOnClickListener {
+            if (superPromptId != null) {
+                superPromptId = null
+                BluetoothBridgeClient.sendStopMacro()
+            }
             clearPhoneCandidates()
         }
 
@@ -626,6 +634,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         renderConnectionStatus(BluetoothBridgeClient.lastStatus)
         renderAutoWrapState(BluetoothBridgeClient.lastAutoWrapEnabled)
         populateCustomButtons()
+        populateSuperButtons()
         renderMacroStatus(BluetoothBridgeClient.lastMacroStatus)
     }
 
@@ -633,10 +642,11 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         layoutTabMain?.visibility = if (activeTab == 0) View.VISIBLE else View.GONE
         layoutTabMacros?.visibility = if (activeTab == 1) View.VISIBLE else View.GONE
         layoutTabInput?.visibility = if (activeTab == 2) View.VISIBLE else View.GONE
+        rootView?.findViewById<View>(R.id.scrollOverlaySuper)?.visibility = if (activeTab == 3) View.VISIBLE else View.GONE
         renderSharedMouse()
         val onAccent = ContextCompat.getColor(overlayContext, R.color.overlay_btn_on_accent)
         val muted = ContextCompat.getColor(overlayContext, R.color.overlay_text_muted)
-        listOf(tabOverlayMain, tabOverlayMacros, tabOverlayInput).forEachIndexed { index, tab ->
+        listOf(tabOverlayMain, tabOverlayMacros, tabOverlayInput, tabOverlaySuper).forEachIndexed { index, tab ->
             tab?.setBackgroundResource(if (activeTab == index) R.drawable.bg_overlay_tab_active else android.R.color.transparent)
             tab?.setTextColor(if (activeTab == index) onAccent else muted)
         }
@@ -1731,13 +1741,18 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     renderPhoneCandidates()
                     mainHandler.removeCallbacks(hideCandidatesRunnable)
                     mainHandler.postDelayed(hideCandidatesRunnable, 12_000L)
-                    sendOrWarn { BluetoothBridgeClient.sendSelectCopiedPhone(candidate) }
+                    val prompt = superPromptId
+                    if (prompt != null) {
+                        superPromptId = null
+                        clearPhoneCandidates()
+                        sendOrWarn { BluetoothBridgeClient.sendSuperChoice(prompt, index) }
+                    } else sendOrWarn { BluetoothBridgeClient.sendSelectCopiedPhone(candidate) }
                 }
             }
             container.addView(chip)
         }
         mainHandler.removeCallbacks(hideCandidatesRunnable)
-        mainHandler.postDelayed(hideCandidatesRunnable, 12_000L)
+        if (superPromptId == null) mainHandler.postDelayed(hideCandidatesRunnable, 12_000L)
         rootView?.post { clampAndUpdatePosition() }
     }
 
@@ -1777,6 +1792,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     override fun onMacroStatus(status: MacroExecutionStatus) {
+        if (status.status != "running" && superPromptId != null) {
+            superPromptId = null
+            clearPhoneCandidates()
+        }
         renderMacroStatus(status)
         when (status.status) {
             "completed" -> showFeedback(overlayContext.getString(R.string.overlay_macro_done, status.name))
@@ -1819,6 +1838,42 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         } else {
             clearPhoneCandidates()
         }
+    }
+
+    private fun populateSuperButtons() {
+        val container = rootView?.findViewById<LinearLayout>(R.id.containerSuperButtons) ?: return
+        container.removeAllViews()
+        val buttons = if (BluetoothBridgeClient.lastStatus.isConnected) BluetoothBridgeClient.superButtons else emptyList()
+        if (buttons.isEmpty()) {
+            container.addView(TextView(overlayContext).apply {
+                text = "Super — " + overlayContext.getString(R.string.overlay_macros_empty)
+                setTextColor(ContextCompat.getColor(overlayContext, R.color.overlay_text_muted))
+                setPadding(8, 8, 8, 8)
+            })
+        }
+        buttons.forEach { button ->
+            val chip = TextView(overlayContext).apply {
+                text = button.name
+                setTextColor(ContextCompat.getColor(overlayContext, R.color.overlay_text))
+                setBackgroundResource(R.drawable.bg_overlay_button)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(8, 8, 8, 8)
+                setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendRunSuper(button.id) } }
+            }
+            container.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                (36 * resources.displayMetrics.density).roundToInt()).apply { bottomMargin = (4 * resources.displayMetrics.density).roundToInt() })
+        }
+    }
+
+    override fun onSuperButtonsChanged() { populateSuperButtons() }
+    override fun onSuperCandidates(promptId: String, candidates: List<BluetoothBridgeClient.CopiedPhoneCandidate>) {
+        superPromptId = promptId
+        latestPhoneCandidates = candidates
+        selectedPhoneCandidate = ""
+        renderPhoneCandidates()
+        showFeedback(if (resources.configuration.locales[0].language == "ar") "اختر رقماً للمتابعة" else "Select a number to continue")
     }
 
     override fun onMacrosSyncedFromDesktop(count: Int) {

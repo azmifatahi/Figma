@@ -215,6 +215,11 @@
                 android:textColor="@color/overlay_text_muted"
                 android:textSize="11sp"
                 android:textStyle="bold" />
+            <TextView android:id="@+id/tabOverlaySuper" android:layout_width="0dp"
+                android:layout_height="match_parent" android:layout_weight="1" android:gravity="center"
+                android:background="@android:color/transparent" android:clickable="true" android:focusable="false"
+                android:text="Super" android:textColor="@color/overlay_text_muted" android:textSize="10sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Main controls scroll when the keyboard is open or on small screens. -->
@@ -525,6 +530,12 @@
                 android:textSize="11sp"
                 android:visibility="gone" />
         </LinearLayout>
+
+        <ScrollView android:id="@+id/scrollOverlaySuper" android:layout_width="match_parent"
+            android:layout_height="140dp" android:visibility="gone" android:scrollbars="vertical">
+            <LinearLayout android:id="@+id/containerSuperButtons" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical" />
+        </ScrollView>
 
         <!-- Saved text shortcuts stay available independently of the selected section. -->
                 <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
