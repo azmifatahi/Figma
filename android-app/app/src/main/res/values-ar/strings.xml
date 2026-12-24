@@ -489,4 +489,21 @@
     <string name="overlay_fixed_paste">لصق</string>
     <string name="overlay_fixed_enter">إدخال</string>
     <string name="overlay_fixed_backspace">حذف</string>
+    <string name="touchpad_left_click">كليك شمال</string>
+    <string name="touchpad_right_click">كليك يمين</string>
+    <string name="overlay_controls_settings">ضبط النافذة</string>
+    <string name="overlay_size_title">حجم النافذة</string>
+    <string name="overlay_width">العرض</string>
+    <string name="overlay_height">الارتفاع</string>
+    <string name="overlay_reset_size">إرجاع للافتراضي</string>
+    <string name="overlay_done">تم</string>
+    <string name="app_settings">الإعدادات</string>
+    <string name="settings_backup_now">نسخ احتياطي الآن</string>
+    <string name="settings_check_updates">التحقق من التحديثات</string>
+    <string name="settings_history">جديد كل إصدار</string>
+    <string name="settings_about">عن التطبيق</string>
+    <string name="settings_background">اختيار صورة خلفية</string>
+    <string name="settings_background_error">تعذر تحميل الصورة</string>
+    <string name="settings_background_saved">تم حفظ الخلفية</string>
+    <string name="settings_history_error">سجل الإصدارات غير متاح</string>
 </resources>

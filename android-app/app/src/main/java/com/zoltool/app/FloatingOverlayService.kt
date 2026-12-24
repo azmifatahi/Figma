@@ -161,6 +161,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var lastFlushMs = 0L
     private var pendingLeftClickRunnable: Runnable? = null
     private var lastTapUpTime = 0L
+    private var focusAttemptGeneration = 0L
     private var focusProbeId: String? = null
     private var focusProbeAt: Long = 0L
 
@@ -399,7 +400,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         val inflater = LayoutInflater.from(overlayContext)
         val view = inflater.inflate(R.layout.overlay_control_pad, null, false)
-        (view as RemoteOverlayRoot).onUserTouch = { focusProbeId = null }
+        (view as RemoteOverlayRoot).onUserTouch = { focusProbeId = null; focusAttemptGeneration++ }
         view.layoutDirection = if (ThemeAndLocaleHelper.isRtl(this)) {
             View.LAYOUT_DIRECTION_RTL
         } else {
@@ -591,6 +592,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
         attachKeyboardControls(view)
         attachTouchpadBehavior(view.findViewById(R.id.viewMiniTouchpad))
+        attachTouchpadBehavior(view.findViewById(R.id.viewInputTouchpad))
+        view.findViewById<View>(R.id.btnInputLeft).setOnClickListener { sendRemoteLeftClick() }
+        view.findViewById<View>(R.id.btnInputRight).setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendMouseClick("right") } }
         view.findViewById<View>(R.id.btnFixedPaste).setOnClickListener {
             resetLiveText?.invoke()
             clearPhoneCandidates()
@@ -598,7 +602,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
         attachScrollStrip(view.findViewById(R.id.viewScrollStrip))
         setupFixedControls(view)
-        attachResizeGrip(view)
 
         rootView = view
         clampPositionToScreen()
@@ -638,10 +641,11 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private fun renderSharedMouse() {
         val height = ZolToolPrefs.getOverlayHeightDp(this)
         val density = resources.displayMetrics.density
+        val availableHeight = (getSafeScreenBounds().height() - (250 * density).roundToInt()).coerceAtLeast((70 * density).roundToInt())
         listOf(R.id.scrollOverlayMain, R.id.scrollOverlayInput).forEach { id ->
             rootView?.findViewById<View>(id)?.let { scroll ->
                 scroll.layoutParams = scroll.layoutParams.apply {
-                    this.height = if (height == 0) ViewGroup.LayoutParams.WRAP_CONTENT else (height * density).roundToInt()
+                    this.height = if (height == 0) ViewGroup.LayoutParams.WRAP_CONTENT else min((height * density).roundToInt(), availableHeight)
                 }
             }
         }
@@ -752,6 +756,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         fun updateMode() {
             panel.visibility = if (keyboardMode) View.VISIBLE else View.GONE
+            view.findViewById<View>(R.id.layoutInputMouse).visibility = if (keyboardMode) View.GONE else View.VISIBLE
             renderSharedMouse()
             mouse.setBackgroundResource(if (!keyboardMode) R.drawable.bg_overlay_tab_active else R.drawable.bg_overlay_button)
             keyboard.setBackgroundResource(if (keyboardMode) R.drawable.bg_overlay_tab_active else R.drawable.bg_overlay_button)
@@ -873,57 +878,77 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             else -> R.string.overlay_fixed_backspace
         })
         applyOrder()
-        view.findViewById<View>(R.id.btnArrangeFixed).setOnClickListener {
+        fun showDialog(dialog: android.app.AlertDialog) {
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.show()
+        }
+        fun arrange() {
             val order = ZolToolPrefs.getControlOrder(this)
-            val dialog = android.app.AlertDialog.Builder(overlayContext)
+            showDialog(android.app.AlertDialog.Builder(overlayContext)
                 .setTitle(R.string.overlay_arrange)
                 .setItems(order.map { label(it) }.toTypedArray()) { _, index ->
                     val key = order[index]
-                    val move = android.app.AlertDialog.Builder(overlayContext)
+                    showDialog(android.app.AlertDialog.Builder(overlayContext)
                         .setTitle(label(key))
                         .setItems(arrayOf(overlayContext.getString(R.string.overlay_left), overlayContext.getString(R.string.overlay_right))) { _, choice ->
                             ZolToolPrefs.setControlOrder(this, OverlayControlOrder.move(order, key, if (choice == 0) -1 else 1))
                             applyOrder()
-                        }.create()
-                    move.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-                    move.show()
-                }.create()
-            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            dialog.show()
+                        }.create())
+                }.create())
+        }
+        fun resize() {
+            val density = resources.displayMetrics.density
+            val maxWidth = ((getSafeScreenBounds().width() / density).toInt() - 20).coerceIn(270, 600)
+            val maxHeight = ((getSafeScreenBounds().height() / density).toInt() - 250).coerceIn(70, 500)
+            val layout = LinearLayout(overlayContext).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((20 * density).roundToInt(), 0, (20 * density).roundToInt(), 0)
+            }
+            fun addSlider(label: Int, minimum: Int, maximum: Int, initial: Int): android.widget.SeekBar {
+                val text = TextView(overlayContext)
+                val slider = android.widget.SeekBar(overlayContext).apply { max = (maximum - minimum).coerceAtLeast(0) }
+                fun show(value: Int) { text.text = "${overlayContext.getString(label)}: $value dp" }
+                slider.progress = initial.coerceIn(minimum, maximum) - minimum
+                show(slider.progress + minimum)
+                slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: android.widget.SeekBar?, value: Int, fromUser: Boolean) { show(value + minimum) }
+                    override fun onStartTrackingTouch(bar: android.widget.SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: android.widget.SeekBar?) = Unit
+                })
+                layout.addView(text); layout.addView(slider)
+                return slider
+            }
+            val width = addSlider(R.string.overlay_width, 270, maxWidth, ZolToolPrefs.getOverlayWidthDp(this))
+            val height = addSlider(R.string.overlay_height, 70, maxHeight, ZolToolPrefs.getOverlayHeightDp(this).takeIf { it > 0 } ?: 220)
+            showDialog(android.app.AlertDialog.Builder(overlayContext).setTitle(R.string.overlay_size_title).setView(layout)
+                .setNeutralButton(R.string.overlay_reset_size) { _, _ -> applyOverlaySize(view, 270, 220) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.overlay_done) { _, _ -> applyOverlaySize(view, width.progress + 270, height.progress + 70) }
+                .create())
+        }
+        view.findViewById<View>(R.id.btnArrangeFixed).setOnClickListener {
+            showDialog(android.app.AlertDialog.Builder(overlayContext).setTitle(R.string.overlay_controls_settings)
+                .setItems(arrayOf(overlayContext.getString(R.string.overlay_arrange), overlayContext.getString(R.string.overlay_size_title))) { _, choice ->
+                    if (choice == 0) arrange() else resize()
+                }.create())
         }
     }
 
-    @SuppressLint("ClickableViewAccessibility")
-    private fun attachResizeGrip(view: View) {
+    private fun applyOverlaySize(view: View, width: Int, height: Int) {
         val density = resources.displayMetrics.density
-        var startX = 0f
-        var startY = 0f
-        var startWidth = 0
-        var startHeight = 0
-        view.findViewById<View>(R.id.overlayResizeGrip).setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX; startY = event.rawY
-                    startWidth = ZolToolPrefs.getOverlayWidthDp(this)
-                    startHeight = ZolToolPrefs.getOverlayHeightDp(this).takeIf { it > 0 } ?: 220
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val maximumWidth = ((getSafeScreenBounds().width() / density).toInt() - 20).coerceIn(270, 600)
-                    val maximumHeight = ((getSafeScreenBounds().height() / density).toInt() - 250).coerceIn(70, 500)
-                    val width = (startWidth + ((event.rawX - startX) / density).roundToInt()).coerceIn(270, maximumWidth)
-                    val height = (startHeight + ((event.rawY - startY) / density).roundToInt()).coerceIn(70, maximumHeight)
-                    ZolToolPrefs.setOverlaySize(this, width, height)
-                    overlayPanel?.let { panel -> panel.layoutParams = panel.layoutParams.apply { this.width = (width * density).roundToInt() } }
-                    renderSharedMouse()
-                    populateCustomButtons()
-                    view.post { clampAndUpdatePosition() }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
-                else -> false
-            }
-        }
+        ZolToolPrefs.setOverlaySize(this, width, height)
+        val available = (getSafeScreenBounds().width() - (12 * density).roundToInt()).coerceAtLeast(1)
+        overlayPanel?.let { panel -> panel.layoutParams = panel.layoutParams.apply { this.width = min((width * density).roundToInt(), available) } }
+        renderSharedMouse()
+        populateCustomButtons()
+        view.post { clampAndUpdatePosition() }
+    }
+
+    private fun sendRemoteLeftClick() {
+        val id = java.util.UUID.randomUUID().toString()
+        focusProbeId = id
+        focusProbeAt = SystemClock.uptimeMillis()
+        if (!BluetoothBridgeClient.sendMouseClickWithFocusProbe(id)) focusProbeId = null
     }
 
     private fun sendOrWarn(action: () -> Boolean) {
@@ -1292,6 +1317,20 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         var multiTouch = false
         var lastMidX = 0f
         var lastMidY = 0f
+        var longPressed = false
+        val longPress = Runnable {
+            if (!moved && !multiTouch && activePointerId != MotionEvent.INVALID_POINTER_ID) {
+                longPressed = true
+                focusProbeId = null
+                BluetoothBridgeClient.sendMouseClick("right")
+                pad.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+        }
+        fun center(event: MotionEvent, skip: Int = -1): Pair<Float, Float> {
+            var x = 0f; var y = 0f; var count = 0
+            for (i in 0 until event.pointerCount) if (i != skip) { x += event.getX(i); y += event.getY(i); count++ }
+            return if (count > 0) Pair(x / count, y / count) else Pair(0f, 0f)
+        }
 
         fun scheduleFlush() {
             val elapsed = SystemClock.uptimeMillis() - lastFlushMs
@@ -1320,6 +1359,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             if (!moved) {
                 if (hypot(x - downX, y - downY) > touchSlop) {
                     moved = true
+                    mainHandler.removeCallbacks(longPress)
                     resetSmoothing()
                 }
                 return
@@ -1349,6 +1389,11 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             pendingMoveY += smoothDy
         }
 
+        pad.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) { mainHandler.removeCallbacks(longPress) }
+        })
+
         pad.setOnTouchListener { v, event ->
             v.parent?.requestDisallowInterceptTouchEvent(true)
             when (event.actionMasked) {
@@ -1365,6 +1410,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     lastEventTime = event.eventTime
                     moved = false
                     multiTouch = false
+                    longPressed = false
+                    mainHandler.removeCallbacks(longPress)
+                    mainHandler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                     resetSmoothing()
                     pendingMoveX = 0f
                     pendingMoveY = 0f
@@ -1374,17 +1422,20 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     if (event.pointerCount >= 2) {
                         multiTouch = true
                         moved = true
+                        mainHandler.removeCallbacks(longPress)
                         resetSmoothing()
-                        lastMidX = (event.getX(0) + event.getX(1)) / 2f
-                        lastMidY = (event.getY(0) + event.getY(1)) / 2f
+                        val midpoint = center(event)
+                        lastMidX = midpoint.first
+                        lastMidY = midpoint.second
                         lastEventTime = event.eventTime
                     }
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (event.pointerCount >= 2) {
-                        val midX = (event.getX(0) + event.getX(1)) / 2f
-                        val midY = (event.getY(0) + event.getY(1)) / 2f
+                        val midpoint = center(event)
+                        val midX = midpoint.first
+                        val midY = midpoint.second
                         val dx = midX - lastMidX
                         val dy = midY - lastMidY
                         lastMidX = midX
@@ -1417,6 +1468,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
                     val liftedIdx = event.actionIndex
+                    val midpoint = center(event, liftedIdx)
+                    lastMidX = midpoint.first
+                    lastMidY = midpoint.second
                     val liftedId = event.getPointerId(liftedIdx)
                     if (liftedId == activePointerId) {
                         val newIdx = if (liftedIdx == 0) 1 else 0
@@ -1439,26 +1493,24 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    mainHandler.removeCallbacks(longPress)
                     if (moved) {
                         flushTouchpadNow()
                     }
                     val duration = event.eventTime - downTime
-                    if (!moved && !multiTouch && duration < 260L) {
+                    if (!moved && !multiTouch && !longPressed && duration < ViewConfiguration.getLongPressTimeout().toLong()) {
                         val now = event.eventTime
                         val pending = pendingLeftClickRunnable
                         if (pending != null && (now - lastTapUpTime) <= DOUBLE_TAP_WINDOW_MS) {
                             mainHandler.removeCallbacks(pending)
                             pendingLeftClickRunnable = null
                             lastTapUpTime = 0L
-                            BluetoothBridgeClient.sendMouseClick("right")
+                            BluetoothBridgeClient.sendMouseClick("left", doubleClick = true)
                         } else {
                             lastTapUpTime = now
                             val clickRunnable = Runnable {
                                 pendingLeftClickRunnable = null
-                                val id = java.util.UUID.randomUUID().toString()
-                                focusProbeId = id
-                                focusProbeAt = SystemClock.uptimeMillis()
-                                if (!BluetoothBridgeClient.sendMouseClickWithFocusProbe(id)) focusProbeId = null
+                                sendRemoteLeftClick()
                             }
                             pendingLeftClickRunnable = clickRunnable
                             mainHandler.postDelayed(clickRunnable, DOUBLE_TAP_WINDOW_MS)
@@ -1474,6 +1526,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    mainHandler.removeCallbacks(longPress)
                     activePointerId = MotionEvent.INVALID_POINTER_ID
                     multiTouch = false
                     resetSmoothing()
@@ -1654,11 +1707,14 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         if (activeTab != 2) tabOverlayInput?.performClick()
         view.findViewById<View>(R.id.btnInputKeyboard).performClick()
         val input = view.findViewById<LiveRemoteEditText>(R.id.editRemoteText)
-        input.post {
-            if (rootView === view && keyboardMode && activeTab == 2 && input.requestFocus()) {
-                (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-                    ?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
-            }
+        val generation = ++focusAttemptGeneration
+        listOf(0L, 140L, 280L).forEach { delay ->
+            input.postDelayed({
+                if (rootView === view && keyboardMode && activeTab == 2 && generation == focusAttemptGeneration && input.requestFocus()) {
+                    (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                        ?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }, delay)
         }
     }
 

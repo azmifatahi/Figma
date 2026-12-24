@@ -7,6 +7,7 @@ import copy
 import ctypes
 import datetime
 import faulthandler
+import json
 import math
 import os
 import socket
@@ -202,58 +203,59 @@ def resource_path(relative: str) -> Path:
     return base / relative
 
 
+THEME_PALETTES = {'dark': {'bg': '#090E1A',
+          'surface': '#111827',
+          'surface_alt': '#182235',
+          'surface_hover': '#1F2C44',
+          'border': '#344762',
+          'border_strong': '#405675',
+          'text': '#F8FAFC',
+          'text_sec': '#CBD5E1',
+          'text_muted': '#ACBDD2',
+          'primary': '#818CF8',
+          'primary_hover': '#4F46E5',
+          'accent': '#06B6D4',
+          'accent_hover': '#0891B2',
+          'danger': '#EF4444',
+          'danger_hover': '#DC2626',
+          'danger_bg': 'rgba(239, 68, 68, 0.14)',
+          'badge_bg': 'rgba(6, 182, 212, 0.14)',
+          'badge_text': '#67E8F9',
+          'pill_bg': '#0F172A',
+          'pin_bg': '#0D1526',
+          'log_bg': '#0B1220',
+          'disabled_bg': '#131C2E',
+          'disabled_text': '#52647D',
+          'scroll_handle': '#405675'},
+ 'light': {'bg': '#EEF2F7',
+           'surface': '#FFFFFF',
+           'surface_alt': '#F1F5FA',
+           'surface_hover': '#E9EEF5',
+           'border': '#C7D3E3',
+           'border_strong': '#C5D0E0',
+           'text': '#0F172A',
+           'text_sec': '#405675',
+           'text_muted': '#52647D',
+           'primary': '#4F46E5',
+           'primary_hover': '#4338CA',
+           'accent': '#0891B2',
+           'accent_hover': '#0E7490',
+           'danger': '#DC2626',
+           'danger_hover': '#B91C1C',
+           'danger_bg': 'rgba(220, 38, 38, 0.10)',
+           'badge_bg': 'rgba(8, 145, 178, 0.11)',
+           'badge_text': '#0E7490',
+           'pill_bg': '#EEF2F6',
+           'pin_bg': '#EEF2FF',
+           'log_bg': '#F8FAFC',
+           'disabled_bg': '#E8EDF3',
+           'disabled_text': '#ACBDD2',
+           'scroll_handle': '#CBD5E1'}}
+
+
 def build_stylesheet(theme: str) -> str:
-    dark = theme != "light"
-    if dark:
-        bg = "#090E1A"
-        surface = "#111827"
-        surface_alt = "#182235"
-        surface_hover = "#1F2C44"
-        border = "#344762"
-        border_strong = "#405675"
-        text = "#F8FAFC"
-        text_sec = "#CBD5E1"
-        text_muted = "#ACBDD2"
-        primary = "#818CF8"
-        primary_hover = "#4F46E5"
-        accent = "#06B6D4"
-        accent_hover = "#0891B2"
-        danger = "#EF4444"
-        danger_hover = "#DC2626"
-        danger_bg = "rgba(239, 68, 68, 0.14)"
-        badge_bg = "rgba(6, 182, 212, 0.14)"
-        badge_text = "#67E8F9"
-        pill_bg = "#0F172A"
-        pin_bg = "#0D1526"
-        log_bg = "#0B1220"
-        disabled_bg = "#131C2E"
-        disabled_text = "#52647D"
-        scroll_handle = "#405675"
-    else:
-        bg = "#EEF2F7"
-        surface = "#FFFFFF"
-        surface_alt = "#F1F5FA"
-        surface_hover = "#E9EEF5"
-        border = "#C7D3E3"
-        border_strong = "#C5D0E0"
-        text = "#0F172A"
-        text_sec = "#405675"
-        text_muted = "#52647D"
-        primary = "#4F46E5"
-        primary_hover = "#4338CA"
-        accent = "#0891B2"
-        accent_hover = "#0E7490"
-        danger = "#DC2626"
-        danger_hover = "#B91C1C"
-        danger_bg = "rgba(220, 38, 38, 0.10)"
-        badge_bg = "rgba(8, 145, 178, 0.11)"
-        badge_text = "#0E7490"
-        pill_bg = "#EEF2F6"
-        pin_bg = "#EEF2FF"
-        log_bg = "#F8FAFC"
-        disabled_bg = "#E8EDF3"
-        disabled_text = "#ACBDD2"
-        scroll_handle = "#CBD5E1"
+    palette = THEME_PALETTES["light" if theme == "light" else "dark"]
+    bg, surface, surface_alt, surface_hover, border, border_strong, text, text_sec, text_muted, primary, primary_hover, accent, accent_hover, danger, danger_hover, danger_bg, badge_bg, badge_text, pill_bg, pin_bg, log_bg, disabled_bg, disabled_text, scroll_handle = (palette[key] for key in ('bg', 'surface', 'surface_alt', 'surface_hover', 'border', 'border_strong', 'text', 'text_sec', 'text_muted', 'primary', 'primary_hover', 'accent', 'accent_hover', 'danger', 'danger_hover', 'danger_bg', 'badge_bg', 'badge_text', 'pill_bg', 'pin_bg', 'log_bg', 'disabled_bg', 'disabled_text', 'scroll_handle'))
 
     return f"""
     QMainWindow, QDialog {{
@@ -757,7 +759,7 @@ def run_gui(*, self_test: bool = False) -> int:
         return 0
     _install_crash_hook(default_data_dir())
     from PySide6.QtCore import QObject, QSize, QTimer, Qt, Signal  # type: ignore
-    from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QIcon, QPixmap  # type: ignore
+    from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QIcon, QPixmap, QImageReader  # type: ignore
     from PySide6.QtWidgets import (  # type: ignore
         QApplication,
         QCheckBox,
@@ -2174,6 +2176,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 return div
 
             central = QWidget()
+            central.setObjectName("MainBackground")
             self.setCentralWidget(central)
             outer = QVBoxLayout(central)
             outer.setContentsMargins(16, 14, 16, 14)
@@ -2929,6 +2932,8 @@ def run_gui(*, self_test: bool = False) -> int:
             self.act_tray_record.triggered.connect(self._start_local_live_recording)
             self.act_tray_stop = QAction(self)
             self.act_tray_stop.triggered.connect(self._automator.stop_macro)
+            self.act_tray_settings = QAction(self)
+            self.act_tray_settings.triggered.connect(self._show_settings)
             self.act_tray_updates = QAction(self)
             self.act_tray_updates.triggered.connect(lambda: self._start_update_check(silent=False))
             self.act_tray_quit = QAction(self)
@@ -2940,6 +2945,7 @@ def run_gui(*, self_test: bool = False) -> int:
             menu.addAction(self.act_tray_record)
             menu.addAction(self.act_tray_stop)
             menu.addSeparator()
+            menu.addAction(self.act_tray_settings)
             menu.addAction(self.act_tray_updates)
             menu.addSeparator()
             menu.addAction(self.act_tray_quit)
@@ -2947,6 +2953,90 @@ def run_gui(*, self_test: bool = False) -> int:
             tray.activated.connect(self._on_tray_activated)
             tray.show()
             self._tray = tray
+
+        def _apply_background_image(self) -> None:
+            path = self._storage.data_dir / "appearance-background.png"
+            central = self.centralWidget()
+            if central is not None:
+                # Only our own fixed filename is interpolated; the image is outside config/backup.
+                image_path = str(path.resolve()).replace("\\", "/").replace('"', '')
+                central.setStyleSheet(f'QWidget#MainBackground {{ border-image: url("{image_path}") 0 0 0 0 stretch stretch; }}' if path.is_file() else "")
+
+        def _choose_background(self) -> None:
+            ar = is_rtl(self._lang)
+            source, _ = QFileDialog.getOpenFileName(self, "اختيار صورة خلفية" if ar else "Choose background image", str(Path.home()), "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
+            if not source:
+                return
+            try:
+                path = Path(source)
+                if path.stat().st_size > 15 * 1024 * 1024:
+                    raise ValueError("Image exceeds 15 MB")
+                reader = QImageReader(str(path))
+                size = reader.size()
+                if not size.isValid() or size.width() > 16000 or size.height() > 16000:
+                    raise ValueError("Invalid image size")
+                reader.setAutoTransform(True)
+                if max(size.width(), size.height()) > 2048:
+                    size.scale(2048, 2048, Qt.AspectRatioMode.KeepAspectRatio)
+                    reader.setScaledSize(size)
+                image = reader.read()
+                if image.isNull():
+                    raise ValueError("Invalid image")
+                self._storage.data_dir.mkdir(parents=True, exist_ok=True)
+                target = self._storage.data_dir / "appearance-background.png"
+                temp = self._storage.data_dir / "appearance-background.tmp.png"
+                if not image.save(str(temp), "PNG"):
+                    raise OSError("Could not save image")
+                os.replace(temp, target)
+                self._apply_background_image()
+            except Exception as exc:
+                QMessageBox.warning(self, "الإعدادات" if ar else "Settings", str(exc))
+
+        def _show_release_history(self) -> None:
+            ar = is_rtl(self._lang)
+            path = resource_path("updates/changelog_history.json")
+            if not path.exists():
+                path = _APP_DIR.parent / "updates" / "changelog_history.json"
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                text = "\n\n".join(f"{item.get('version', '')}\n{item.get('ar' if ar else 'en') or item.get('en', '')}" for item in data if isinstance(item, dict))
+            except (OSError, ValueError, TypeError):
+                text = "سجل الإصدارات غير متاح" if ar else "Release history unavailable"
+            dlg = QDialog(self)
+            dlg.setWindowTitle("جديد كل إصدار" if ar else "Release history")
+            dlg.resize(620, 500)
+            layout = QVBoxLayout(dlg)
+            editor = QPlainTextEdit()
+            editor.setReadOnly(True)
+            editor.setPlainText(text)
+            layout.addWidget(editor)
+            close = QPushButton("إغلاق" if ar else "Close")
+            close.clicked.connect(dlg.accept)
+            layout.addWidget(close)
+            dlg.exec()
+
+        def _show_settings(self) -> None:
+            self._show_from_tray()
+            ar = is_rtl(self._lang)
+            dialog = QDialog(self)
+            dialog.setWindowTitle("الإعدادات" if ar else "Settings")
+            dialog.setMinimumWidth(320)
+            layout = QVBoxLayout(dialog)
+            items = [
+                ("نسخ احتياطي الآن" if ar else "Back up now", self._backup_now),
+                ("التحقق من التحديثات" if ar else "Check for updates", lambda: self._start_update_check(silent=False)),
+                ("جديد كل إصدار" if ar else "Release history", self._show_release_history),
+                ("عن التطبيق" if ar else "About", lambda: QMessageBox.information(self, "ZolTools", f"ZolTools {APP_VERSION}")),
+                ("اختيار صورة خلفية" if ar else "Choose background image", self._choose_background),
+            ]
+            for label, action in items:
+                button = QPushButton(label)
+                button.clicked.connect(lambda _checked=False, fn=action: fn())
+                layout.addWidget(button)
+            close = QPushButton("إغلاق" if ar else "Close")
+            close.clicked.connect(dialog.accept)
+            layout.addWidget(close)
+            dialog.exec()
 
         def _on_tray_activated(self, reason) -> None:
             if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
@@ -3043,6 +3133,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._app.setLayoutDirection(direction)
             self.setLayoutDirection(direction)
             self._app.setStyleSheet(build_stylesheet(self._config.theme))
+            self._apply_background_image()
             self._retranslate()
 
         def _retranslate(self) -> None:
@@ -3146,6 +3237,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 self.act_tray_pick.setText(tr("tray_pick", lang))
                 self.act_tray_record.setText(tr("tray_record", lang))
                 self.act_tray_stop.setText(tr("tray_stop_macro", lang))
+                self.act_tray_settings.setText("الإعدادات" if is_rtl(lang) else "Settings")
                 self.act_tray_updates.setText(tr("tray_updates", lang))
                 self.act_tray_quit.setText(tr("tray_quit", lang))
 
@@ -5180,6 +5272,11 @@ def run_gui(*, self_test: bool = False) -> int:
         window = MainWindow(app)
         window.show()
         if self_test:
+            history_path = resource_path("updates/changelog_history.json")
+            if not history_path.exists():
+                history_path = _APP_DIR.parent / "updates" / "changelog_history.json"
+            history = json.loads(history_path.read_text(encoding="utf-8"))
+            assert history and history[0].get("version"), "Bundled release history missing"
             sample_steps = [
                 MacroStep(type=t, x=120, y=240, text="hello", keys=["ctrl", "c"], delay_ms=500, scroll_dy=3)
                 for t in ("CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "DRAG", "WAIT", "COPY_SELECTION", "PASTE_TEXT", "TYPE_TEXT", "HOTKEY", "SCROLL")

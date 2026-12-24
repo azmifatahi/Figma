@@ -10,7 +10,7 @@ APP_ROOT = Path(SPECPATH).resolve()
 ASSETS_DIR = APP_ROOT / "assets"
 ICON_PATH = ASSETS_DIR / "icon.ico"
 
-datas = []
+datas = [(str(APP_ROOT.parent / "updates" / "changelog_history.json"), "updates")]
 if ASSETS_DIR.exists():
     datas.append((str(ASSETS_DIR), "assets"))
 

@@ -1,5 +1,5 @@
 {
-  "version": "2.8.14",
-  "en": "Automatically open the phone keyboard after clicking a recognized editable laptop field; keep phone text shortcuts visible in every section. Rearrange the fixed controls and drag the corner to resize the overlay. Removes the large mouse pad and retains the compact one. Verifies desktop macro shortcut editing.",
-  "ar": "فتح كيبورد الهاتف تلقائياً عند النقر على حقل كتابة يتعرف عليه اللابتوب، وإظهار اختصارات الهاتف في جميع الأقسام. يمكن ترتيب الأزرار الثابتة وسحب الزاوية لتغيير حجم النافذة. إزالة الماوس الكبير والاكتفاء بالمصغّر، والتحقق من تعديل اختصار ماكرو اللابتوب."
+  "version": "2.8.15",
+  "en": "Restores the full mouse pad with tap, double click, long-press right click and multi-finger scrolling. Combines overlay controls into a gear with ordering and size sliders, retries phone keyboard focus, and adds settings, offline release history and independent background images.",
+  "ar": "إعادة الماوس الكامل بالنقر والنقر المزدوج والكليك الأيمن بالضغط المطوّل والتمرير بعدة أصابع. دمج ضبط ترتيب وحجم النافذة في ترس واحد، وإعادة محاولة تركيز كيبورد الهاتف، وإضافة الإعدادات وسجل الإصدارات دون إنترنت وصور خلفية مستقلة."
 }

@@ -489,4 +489,21 @@
     <string name="overlay_fixed_paste">Paste</string>
     <string name="overlay_fixed_enter">Enter</string>
     <string name="overlay_fixed_backspace">Backspace</string>
+    <string name="touchpad_left_click">Left click</string>
+    <string name="touchpad_right_click">Right click</string>
+    <string name="overlay_controls_settings">Overlay controls</string>
+    <string name="overlay_size_title">Window size</string>
+    <string name="overlay_width">Width</string>
+    <string name="overlay_height">Height</string>
+    <string name="overlay_reset_size">Reset to default</string>
+    <string name="overlay_done">Done</string>
+    <string name="app_settings">Settings</string>
+    <string name="settings_backup_now">Back up now</string>
+    <string name="settings_check_updates">Check for updates</string>
+    <string name="settings_history">What’s new in each release</string>
+    <string name="settings_about">About</string>
+    <string name="settings_background">Choose background image</string>
+    <string name="settings_background_error">Could not load image</string>
+    <string name="settings_background_saved">Background saved</string>
+    <string name="settings_history_error">Release history unavailable</string>
 </resources>
