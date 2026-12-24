@@ -154,6 +154,9 @@ from macro_recorder import (
 )
 from macro_shortcuts import GlobalMacroShortcuts, normalize_shortcut, shortcut_conflict, enable_saved_shortcuts_if_unconfigured
 from remote_edit_focus import request_probe
+from super_sequences import SuperStorage, SuperSequence
+from super_controller import SuperController
+from super_runtime import make_executor
 from macro_storage import (
     ACTION_TYPES,
     MACRO_COLOR_PALETTE,
@@ -844,6 +847,8 @@ def run_gui(*, self_test: bool = False) -> int:
         genesys_wrap_result = Signal(object)  # WrapUpResult
         log_line = Signal(str)
         copy_candidates = Signal(object)
+        super_status = Signal(object, object)
+        super_prompt = Signal(str, object)
 
     class SelectionHighlightOverlay(QWidget):
         """Brief, click-through, non-focus-stealing highlight around an auto-detected phone number."""
@@ -2020,6 +2025,15 @@ def run_gui(*, self_test: bool = False) -> int:
             if enable_saved_shortcuts_if_unconfigured(self._config):
                 self._storage.save_config(self._config)
             self._macros: List[CustomMacro] = self._storage.load_macros()
+            self._super_storage = SuperStorage(self._storage.data_dir / "super_buttons.json")
+            self._super_load_error = ""
+            try:
+                self._supers = self._super_storage.load()
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                self._supers = []
+                self._super_load_error = str(exc)
+            self._super_controller = None
+            self._super_phone_origin = False
             self._bridge = MainBridge()
             self._force_quit = False
             self._is_quitting = False
@@ -2175,6 +2189,8 @@ def run_gui(*, self_test: bool = False) -> int:
             self._bridge.genesys_wrap_result.connect(self._on_genesys_wrap_result)
             self._bridge.log_line.connect(self._append_log)
             self._bridge.copy_candidates.connect(self._show_copy_candidates)
+            self._bridge.super_status.connect(self._on_super_status)
+            self._bridge.super_prompt.connect(self._on_super_prompt)
 
         def _build_ui(self) -> None:
             screen = QGuiApplication.primaryScreen()
@@ -2878,6 +2894,10 @@ def run_gui(*, self_test: bool = False) -> int:
             action_bar.addWidget(self.btn_pick_points, 2)
             action_bar.addWidget(self.btn_record_live, 3)
             action_bar.addWidget(self.btn_new_macro, 1)
+            self.btn_super_manager = QPushButton("Super")
+            self.btn_super_manager.setFixedHeight(38)
+            self.btn_super_manager.clicked.connect(self._open_super_manager)
+            action_bar.addWidget(self.btn_super_manager)
             mc_lay.addLayout(action_bar)
 
             # Empty state
@@ -2958,7 +2978,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self.act_tray_record = QAction(self)
             self.act_tray_record.triggered.connect(self._start_local_live_recording)
             self.act_tray_stop = QAction(self)
-            self.act_tray_stop.triggered.connect(self._automator.stop_macro)
+            self.act_tray_stop.triggered.connect(self._stop_all_automation)
             self.act_tray_settings = QAction(self)
             self.act_tray_settings.triggered.connect(self._show_settings)
             self.act_tray_updates = QAction(self)
@@ -3094,6 +3114,8 @@ def run_gui(*, self_test: bool = False) -> int:
                 except Exception:
                     pass
             self._shortcut_listener.stop()
+            if self._super_controller is not None:
+                self._super_controller.stop()
             self._automator.stop_macro()
             self._cleanup_recorders()
             ed = getattr(self, "_editor_dialog", None)
@@ -3507,8 +3529,9 @@ def run_gui(*, self_test: bool = False) -> int:
 
         def _shortcut_snapshot(self):
             blocked = (self._is_quitting or self._rec_runner is not None or self._picker_overlay is not None
-                       or self._editor_dialog is not None or self._automator.is_running)
-            active = {m.id for m in self._macros}
+                       or self._editor_dialog is not None or self._automator.is_running
+                       or (self._super_controller is not None and self._super_controller.is_running))
+            active = {m.id for m in self._macros} | {m.id for m in self._supers}
             return self._config.macro_shortcut_mode, {k: v for k, v in self._config.macro_shortcuts.items() if k in active or k == COPY_SCAN_SHORTCUT_ID}, blocked
 
         def _configure_shortcut_listener(self) -> None:
@@ -3538,6 +3561,10 @@ def run_gui(*, self_test: bool = False) -> int:
             user32 = ctypes.windll.user32
             user32.GetForegroundWindow.restype = ctypes.c_void_p
             if int(user32.GetForegroundWindow() or 0) != hwnd:
+                return
+            super_button = next((item for item in self._supers if item.id == macro_id), None)
+            if super_button is not None:
+                self._start_super(super_button, from_phone=False)
                 return
             if macro_id == COPY_SCAN_SHORTCUT_ID:
                 self._start_copy_selection(auto_detect=True)
@@ -3598,6 +3625,8 @@ def run_gui(*, self_test: bool = False) -> int:
             prev_state = self._last_bt_status.state
             prev_detail = self._last_bt_status.detail
             self._last_bt_status = status
+            if prev_state == "connected" and status.state != "connected" and self._super_phone_origin and self._super_controller is not None:
+                self._super_controller.stop()
             self._render_bt_status(status)
             if status.state in ("listening_rfcomm", "listening_com") and prev_state in ("stopped", "unavailable", "error"):
                 self._refresh_qr_preview(scan_radios=True)
@@ -3611,6 +3640,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 if prev_state != "connected":
                     self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
                     self._push_macros_to_phone(mode="replace")
+                    self._push_super_buttons()
                     self._push_genesys_state_to_phone()
             elif status.state in ("listening_rfcomm", "listening_com"):
                 rotated_on_disc = self._pin_rotator.set_connected(False)
@@ -3731,6 +3761,9 @@ def run_gui(*, self_test: bool = False) -> int:
         def _start_copy_selection(self, session: Optional[BluetoothSession] = None,
                                   request_id: Any = None, auto_detect: bool = True) -> None:
             """Shared asynchronous path for the phone, desktop button and shortcut."""
+            if self._super_controller is not None and self._super_controller.is_running:
+                self._bridge.log_line.emit("Super is running")
+                return
             def send_copy_result(payload: Dict[str, Any]) -> None:
                 if session is not None:
                     if not getattr(session, "_closed", False):
@@ -3815,6 +3848,20 @@ def run_gui(*, self_test: bool = False) -> int:
             mtype = str(msg.get("type") or "").strip().upper()
             req_id = msg.get("requestId")
 
+            if mtype == "SUPER_CHOICE":
+                controller = self._super_controller
+                if controller is not None:
+                    controller.choose(str(msg.get("promptId") or ""), _safe_int(msg.get("index"), -1))
+                return
+            if mtype == "STOP_MACRO" and self._super_controller is not None and self._super_controller.is_running:
+                self._super_controller.stop()
+                return
+            if self._super_controller is not None and self._super_controller.is_running and mtype in {
+                    "MOUSE_MOVE", "MOUSE_CLICK", "LEFT_CLICK", "RIGHT_CLICK", "DOUBLE_CLICK", "SCROLL",
+                    "COPY_SELECTION", "COPY_PHONE", "SELECT_COPIED_PHONE", "PASTE_CLIPBOARD", "PASTE_LAST_COPIED",
+                    "PASTE_TEXT", "LIVE_TEXT_EDIT", "TYPE_TEXT", "HOTKEY", "RUN_MACRO", "RUN_SUPER"}:
+                session.send_json({"type": "COMMAND_RESULT", "command": mtype, "ok": False, "error": "Super is running"})
+                return
             if mtype == "MOUSE_MOVE":
                 self._automator.move_mouse(
                     _safe_float(msg.get("dx")),
@@ -3962,6 +4009,13 @@ def run_gui(*, self_test: bool = False) -> int:
             mtype = str(msg.get("type") or "").strip().upper()
             req_id = msg.get("requestId")
 
+            if mtype == "RUN_SUPER":
+                item = next((x for x in self._supers if x.id == str(msg.get("id") or "")), None)
+                if item is not None:
+                    self._start_super(item, from_phone=True)
+                else:
+                    self._bt_server.send({"type": "COMMAND_RESULT", "command": "RUN_SUPER", "ok": False, "error": "Super button not found"})
+                return
             if mtype == "RUN_MACRO":
                 raw_macro = msg.get("macro")
                 macro = None
@@ -4232,6 +4286,153 @@ def run_gui(*, self_test: bool = False) -> int:
                 self._bt_server.send({"type": "AUTO_WRAP_RESULT", "ok": res.ok,
                                       "dryRun": res.dry_run, "message": res.message})
 
+        def _push_super_buttons(self) -> None:
+            if self._bt_server.is_connected:
+                self._bt_server.send({"type": "SUPER_BUTTONS", "buttons": [{"id": x.id, "name": x.name} for x in self._supers]})
+
+        def _open_super_manager(self) -> None:
+            if self._super_load_error:
+                QMessageBox.warning(self, "Super", self._super_load_error)
+                return
+            from super_ui import SuperEditor
+            dlg = QDialog(self)
+            dlg.setWindowTitle("Super")
+            dlg.resize(540, 360)
+            layout = QVBoxLayout(dlg)
+            items = QListWidget(); layout.addWidget(items)
+            def refresh():
+                items.clear()
+                for item in self._supers:
+                    shortcut = self._config.macro_shortcuts.get(item.id, "")
+                    items.addItem(item.name + (" — " + shortcut if shortcut else ""))
+            def edit(existing):
+                editor = SuperEditor(sequence=existing, macros=self._macros,
+                    shortcut=self._config.macro_shortcuts.get(existing.id, "") if existing else "",
+                    shortcut_map=self._config.macro_shortcuts, language=self._lang, parent=dlg)
+                if editor.exec() != int(QDialog.DialogCode.Accepted): return
+                result = editor.result_sequence
+                updated = [x for x in self._supers if x.id != result.id] + [result]
+                try: self._super_storage.save(updated)
+                except (OSError, ValueError) as exc:
+                    QMessageBox.warning(dlg, "Super", str(exc)); return
+                self._supers = updated
+                if editor.result_shortcut: self._config.macro_shortcuts[result.id] = editor.result_shortcut
+                else: self._config.macro_shortcuts.pop(result.id, None)
+                enabled = enable_saved_shortcuts_if_unconfigured(self._config)
+                self._storage.save_config(self._config)
+                if enabled:
+                    self.cmb_shortcut_mode.blockSignals(True)
+                    self.cmb_shortcut_mode.setCurrentIndex(self.cmb_shortcut_mode.findData(self._config.macro_shortcut_mode))
+                    self.cmb_shortcut_mode.blockSignals(False)
+                    self._configure_shortcut_listener()
+                refresh(); self._push_super_buttons()
+            def chosen():
+                n = items.currentRow()
+                return self._supers[n] if 0 <= n < len(self._supers) else None
+            def remove():
+                item = chosen()
+                if item is None or QMessageBox.question(dlg, "Super", item.name + "?") != QMessageBox.StandardButton.Yes: return
+                updated = [x for x in self._supers if x.id != item.id]
+                try: self._super_storage.save(updated)
+                except (OSError, ValueError) as exc:
+                    QMessageBox.warning(dlg, "Super", str(exc)); return
+                self._supers = updated
+                self._config.macro_shortcuts.pop(item.id, None)
+                self._storage.save_config(self._config)
+                refresh(); self._push_super_buttons()
+            def run_selected():
+                item = chosen()
+                if item is not None:
+                    dlg.accept()
+                    self._run_super_from_button(item)
+            row = QHBoxLayout()
+            ar = self._lang == "ar"
+            for label, action in [("إضافة زر مركّب" if ar else "Add", lambda: edit(None)),
+                                  ("تعديل" if ar else "Edit", lambda: edit(chosen()) if chosen() else None),
+                                  ("حذف" if ar else "Delete", remove),
+                                  ("اختبار" if ar else "Test", run_selected),
+                                  ("إيقاف" if ar else "Stop", lambda: self._super_controller.stop() if self._super_controller else None)]:
+                button = QPushButton(label); button.clicked.connect(action); row.addWidget(button)
+            layout.addLayout(row); refresh(); dlg.exec()
+
+        def _run_super_from_button(self, sequence: SuperSequence) -> None:
+            target = self._last_external_hwnd
+            if sys.platform != "win32" or not target:
+                self._copy_scan_target_error(); return
+            try:
+                user32 = ctypes.windll.user32
+                pid = ctypes.c_uint32()
+                user32.GetWindowThreadProcessId(ctypes.c_void_p(target), ctypes.byref(pid))
+                if not user32.IsWindow(ctypes.c_void_p(target)) or pid.value != self._last_external_pid:
+                    raise ValueError("window closed")
+                user32.SetForegroundWindow(ctypes.c_void_p(target))
+            except Exception:
+                self._copy_scan_target_error(); return
+            def go():
+                user32.GetForegroundWindow.restype = ctypes.c_void_p
+                if not self._is_quitting and int(user32.GetForegroundWindow() or 0) == target:
+                    self._start_super(sequence, from_phone=False)
+                elif not self._is_quitting: self._copy_scan_target_error()
+            QTimer.singleShot(100, go)
+
+        def _start_super(self, sequence: SuperSequence, from_phone: bool) -> None:
+            if (self._super_controller is not None and self._super_controller.is_running) or self._automator.is_running or self._copy_in_flight or self._rec_runner is not None:
+                self._append_log("Super: automation busy")
+                self._bt_server.send({"type": "COMMAND_RESULT", "command": "RUN_SUPER", "ok": False, "error": "Automation busy"})
+                return
+            macros = copy.deepcopy(self._macros)
+            self._super_phone_origin = from_phone
+            def copied(text):
+                if self._bt_server.is_connected:
+                    self._bt_server.send({"type": "COPY_SUCCESS", "text": text, "phone": text, "normalized": False, "source": "super"})
+            def factory(**kwargs): return make_executor(self._automator, macros, sequence, on_copied=copied, **kwargs)
+            def candidates(prompt, values):
+                if from_phone:
+                    if not self._bt_server.send({"type": "SUPER_CANDIDATES", "promptId": prompt, "candidates": list(values)}):
+                        self._super_controller.stop()
+                else: self._bridge.super_prompt.emit(prompt, values)
+            controller = SuperController(factory, self._bridge.super_status.emit, candidates)
+            self._super_controller = controller
+            controller.start(sequence)
+
+        def _on_super_prompt(self, prompt: str, values: Any) -> None:
+            controller = self._super_controller
+            if controller is None or not controller.is_running: return
+            target, pid = self._last_external_hwnd, self._last_external_pid
+            dlg = QDialog(self); dlg.setWindowTitle("Super — " + tr("copy_scan_candidates", self._lang))
+            layout = QVBoxLayout(dlg)
+            for index, candidate in enumerate(values):
+                btn = QPushButton(str(candidate.get("phone") or ""))
+                def choose(_checked=False, idx=index):
+                    dlg.done(idx + 1)
+                btn.clicked.connect(choose); layout.addWidget(btn)
+            cancel = QPushButton(tr("btn_cancel", self._lang)); cancel.clicked.connect(dlg.reject); layout.addWidget(cancel)
+            guard = QTimer(dlg)
+            guard.setInterval(200)
+            guard.timeout.connect(lambda: dlg.reject() if not controller.is_running else None)
+            guard.start()
+            choice = dlg.exec() - 1
+            if choice < 0:
+                controller.stop(); return
+            if sys.platform == "win32":
+                try:
+                    user32 = ctypes.windll.user32
+                    p = ctypes.c_uint32()
+                    user32.GetWindowThreadProcessId(ctypes.c_void_p(target), ctypes.byref(p))
+                    if not target or p.value != pid or not user32.IsWindow(ctypes.c_void_p(target)):
+                        controller.stop(); return
+                    user32.SetForegroundWindow(ctypes.c_void_p(target))
+                    user32.GetForegroundWindow.restype = ctypes.c_void_p
+                    if int(user32.GetForegroundWindow() or 0) != target:
+                        controller.stop(); return
+                except Exception:
+                    controller.stop(); return
+            controller.choose(prompt, choice)
+
+        def _on_super_status(self, sequence: SuperSequence, status: Any) -> None:
+            converted = MacroRunStatus(sequence.id, sequence.name, status.state, status.step_index, status.total_steps, 0, status.message)
+            self._on_macro_status(converted)
+
         def _push_macros_to_phone(self, mode: str = "replace") -> bool:
             if not self._bt_server.is_connected:
                 return False
@@ -4367,7 +4568,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     on_record_live=self._run_live_record_callback,
                     on_test_run=self._run_macro,
                     shortcut=self._config.macro_shortcuts.get(initial.id, "") if initial is not None else "",
-                    shortcut_map={k: v for k, v in self._config.macro_shortcuts.items() if k == COPY_SCAN_SHORTCUT_ID or any(m.id == k for m in self._macros)},
+                    shortcut_map={k: v for k, v in self._config.macro_shortcuts.items() if k == COPY_SCAN_SHORTCUT_ID or any(m.id == k for m in self._macros) or any(m.id == k for m in self._supers)},
                     parent=self,
                 )
             except Exception as exc:
@@ -4444,7 +4645,15 @@ def run_gui(*, self_test: bool = False) -> int:
                     _record_handled_exception("delete_macro", exc)
 
         # --- Macro Execution & HUD ---
+        def _stop_all_automation(self) -> None:
+            if self._super_controller is not None:
+                self._super_controller.stop()
+            self._automator.stop_macro()
+
         def _run_macro(self, macro: CustomMacro) -> None:
+            if self._super_controller is not None and self._super_controller.is_running:
+                self._append_log("Super is running")
+                return
             self._append_log(tr("log_macro_started", self._lang, name=macro.name, total=len(macro.steps)))
             self._automator.run_macro(macro, on_status=lambda st: self._bridge.macro_status.emit(st), blocking=False)
 
@@ -5191,6 +5400,9 @@ def run_gui(*, self_test: bool = False) -> int:
                 return False
 
             self._macros = res.desktop_macros
+            self._supers = self._super_storage.load()
+            self._super_load_error = ""
+            self._push_super_buttons()
             if res.settings_applied:
                 self._config = res.config
                 self.edit_copy_scan_shortcut.setText(self._config.macro_shortcuts.get(COPY_SCAN_SHORTCUT_ID, ""))
@@ -5459,6 +5671,17 @@ def run_gui(*, self_test: bool = False) -> int:
             window._save_copy_scan_shortcut()
             assert window._config.macro_shortcuts.get(COPY_SCAN_SHORTCUT_ID) == "copy1"
             assert COPY_SCAN_SHORTCUT_ID in window._shortcut_snapshot()[1]
+            from super_ui import SuperEditor
+            from super_sequences import SuperStep
+            editor = SuperEditor(sequence=None, macros=window._macros, shortcut="", shortcut_map=window._config.macro_shortcuts, language="ar", parent=window)
+            editor.name.setText("CI Super")
+            editor.kind.setCurrentIndex(editor.kind.findData("copy")); editor.add_step()
+            editor.kind.setCurrentIndex(editor.kind.findData("tab_next")); editor.count.setValue(2); editor.add_step()
+            editor.kind.setCurrentIndex(editor.kind.findData("macro")); editor.add_step()
+            editor.kind.setCurrentIndex(editor.kind.findData("paste")); editor.add_step()
+            editor.shortcut.setText("su1"); editor.save()
+            assert editor.result_sequence is not None and len(editor.result_sequence.steps) == 4
+            assert editor.result_sequence.steps[1].count == 2 and editor.result_shortcut == "su1"
             calls = []
             class _CopySession:
                 _closed = False
@@ -5481,6 +5704,19 @@ def run_gui(*, self_test: bool = False) -> int:
                 app.processEvents()
                 time.sleep(.01)
             assert ("scan", True) in calls, "Desktop scan did not use the same copy path"
+            calls.clear()
+            from super_sequences import SuperSequence
+            smoke_super = SuperSequence.create("CI super", [SuperStep("copy"), SuperStep("tab_next", count=2), SuperStep("paste")])
+            window._supers = [smoke_super]
+            window._automator.hotkey = lambda keys: calls.append(("hotkey", keys))
+            window._automator.paste_text = lambda *args, **kwargs: calls.append(("paste",))
+            window._automator.backend.set_clipboard = lambda text: calls.append(("clipboard", text))
+            window._dispatch_bt_ui_message({"type": "RUN_SUPER", "id": smoke_super.id})
+            limit = time.monotonic() + 3
+            while window._super_controller and window._super_controller.is_running and time.monotonic() < limit:
+                app.processEvents(); time.sleep(.01)
+            assert ("scan", True) in calls and ("clipboard", "123456789") in calls and ("paste",) in calls
+            assert calls.count(("hotkey", ["ctrl", "tab"])) == 2
             window._quit_app(fast_for_update=True)
             app.processEvents()
             return 0

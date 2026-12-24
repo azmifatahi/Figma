@@ -322,3 +322,25 @@ def test_background_file_survives_replace_restore(tmp_path: Path):
     mgr.import_from_file(saved, mode="replace", apply_settings=True, timestamp_ms=BASE_TS + 1)
     assert image.read_bytes() == b"local appearance stays independent"
     assert "appearance-background" not in saved.read_text(encoding="utf-8")
+
+
+def test_compound_buttons_backup_restore_and_old_backup_preserves_them(tmp_path):
+    from super_sequences import SuperStorage, SuperSequence, SuperStep
+    storage, mgr, data_dir, _ = _make_env(tmp_path)
+    super_store = SuperStorage(data_dir / 'super_buttons.json')
+    one = SuperSequence.create('First', [SuperStep('copy'), SuperStep('paste')])
+    two = SuperSequence.create('Second', [SuperStep('tab_next', count=2)])
+    super_store.save([one])
+    backup = mgr.export_to_file(tmp_path / 'backup.json', timestamp_ms=BASE_TS)
+    assert json.loads(backup.read_text(encoding='utf-8'))['data']['superButtons'][0]['id'] == one.id
+    super_store.save([two])
+    mgr.import_from_file(backup, mode='merge', apply_settings=False, timestamp_ms=BASE_TS+1)
+    assert {x.id for x in super_store.load()} == {one.id, two.id}
+    mgr.import_from_file(backup, mode='replace', apply_settings=False, timestamp_ms=BASE_TS+2)
+    assert super_store.load() == [one]
+    old = json.loads(backup.read_text(encoding='utf-8'))
+    del old['data']['superButtons']
+    old.pop('checksumSha256', None)
+    old_path = tmp_path / 'old.json'; old_path.write_text(json.dumps(old), encoding='utf-8')
+    mgr.import_from_file(old_path, mode='replace', apply_settings=False, timestamp_ms=BASE_TS+3)
+    assert super_store.load() == [one]

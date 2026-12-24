@@ -100,11 +100,17 @@ object BluetoothBridgeClient {
             source: String,
         ) {}
         fun onMacrosSyncedFromDesktop(count: Int) {}
+        fun onSuperButtonsChanged() {}
+        fun onSuperCandidates(promptId: String, candidates: List<CopiedPhoneCandidate>) {}
         fun onAutoWrapStateChanged(enabled: Boolean, state: String, dryRun: Boolean) {}
         fun onAutoWrapResult(ok: Boolean, dryRun: Boolean, message: String) {}
         fun onCommandResult(command: String, ok: Boolean, message: String?) {}
         fun onError(code: String, message: String) {}
     }
+
+    data class SuperButton(val id: String, val name: String)
+    @Volatile var superButtons: List<SuperButton> = emptyList()
+        private set
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArraySet<Listener>()
@@ -320,6 +326,8 @@ object BluetoothBridgeClient {
 
     private fun clearSessionMacros() {
         MacroStorage.clearSession(appContext)
+        superButtons = emptyList()
+        mainHandler.post { listeners.forEach { it.onSuperButtonsChanged() } }
     }
 
     private fun disconnectInternal(keepIntent: Boolean) {
@@ -615,6 +623,26 @@ object BluetoothBridgeClient {
                 // Connected laptop is authoritative; never push phone-side cache back to overwrite it.
             }
 
+            "SUPER_BUTTONS" -> {
+                val arr = msg.optJSONArray("buttons") ?: JSONArray()
+                val buttons = mutableListOf<SuperButton>()
+                for (i in 0 until minOf(arr.length(), 200)) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val id = item.optString("id").take(128)
+                    val name = item.optString("name").take(80)
+                    if (id.isNotBlank() && name.isNotBlank()) buttons.add(SuperButton(id, name))
+                }
+                superButtons = buttons
+                mainHandler.post { listeners.forEach { it.onSuperButtonsChanged() } }
+            }
+            "SUPER_CANDIDATES" -> {
+                val id = msg.optString("promptId")
+                val candidates = parseCopiedPhoneCandidates(msg.optJSONArray("candidates"))
+                if (id.isNotBlank() && candidates.size >= 2) mainHandler.post {
+                    listeners.forEach { it.onSuperCandidates(id, candidates) }
+                }
+            }
+
             "AUTO_WRAP_STATE" -> {
                 publishAutoWrapState(
                     enabled = msg.optBoolean("enabled", false),
@@ -900,6 +928,11 @@ object BluetoothBridgeClient {
     )
 
     fun sendStopMacro(): Boolean = send(JSONObject().put("type", "STOP_MACRO"))
+
+    fun sendRunSuper(id: String): Boolean = send(JSONObject().put("type", "RUN_SUPER").put("id", id))
+    fun sendSuperChoice(id: String, index: Int): Boolean = send(
+        JSONObject().put("type", "SUPER_CHOICE").put("promptId", id).put("index", index),
+    )
 
     fun sendPickCoordinate(stepIndex: Int): String? {
         val reqId = newRequestId()

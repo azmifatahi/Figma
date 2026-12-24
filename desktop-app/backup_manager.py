@@ -293,6 +293,18 @@ def parse_and_validate_backup(raw_text: str) -> Tuple[Dict[str, Any], BackupPrev
             warnings.append(f"Ignored {len(val) - len(dict_entries)} invalid entries in {key}.")
         counts[key] = len(dict_entries)
 
+    if "superButtons" in data:
+        from super_sequences import SuperSequence
+        raw = data["superButtons"]
+        if not isinstance(raw, list) or len(raw) > 200 or not all(isinstance(x, dict) for x in raw):
+            raise BackupValidationError("Invalid compound button list.")
+        try:
+            parsed = [SuperSequence.from_dict(x) for x in raw]
+            if len({x.id for x in parsed}) != len(parsed):
+                raise ValueError("Duplicate compound button ID")
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise BackupValidationError(f"Invalid compound button: {exc}") from exc
+
     voice_scroll = data.get("voiceScrollConfig")
     if voice_scroll is not None and not isinstance(voice_scroll, dict):
         raise BackupValidationError("Field 'data.voiceScrollConfig' must be a JSON object.")
@@ -424,10 +436,15 @@ class BackupManager:
             "scheduledTasks": scheduled_tasks,
             "settings": settings_obj,
         }
+        from super_sequences import SuperStorage
+        super_store = SuperStorage(self.data_dir / "super_buttons.json")
+        super_buttons = super_store.load()
+        if super_store.path.exists():
+            data["superButtons"] = [item.to_dict() for item in super_buttons]
         if voice_scroll is not None:
             data["voiceScrollConfig"] = voice_scroll
 
-        has_user_data = bool(macros or phone_macros or voice_commands or scheduled_tasks or
+        has_user_data = bool(macros or phone_macros or voice_commands or scheduled_tasks or super_buttons or
                              (android_settings and android_settings.get("keyboardShortcuts")))
         return data, has_user_data
 
@@ -651,6 +668,17 @@ class BackupManager:
             timestamp_ms=ts,
             update_meta=False,
         )
+
+        # Older backups do not contain this field and must not erase newer buttons.
+        if "superButtons" in data:
+            from super_sequences import SuperSequence, SuperStorage
+            super_store = SuperStorage(self.data_dir / "super_buttons.json")
+            incoming = [SuperSequence.from_dict(x) for x in data["superButtons"]]
+            if normalized_mode == "merge":
+                by_id = {x.id: x for x in super_store.load()}
+                by_id.update({x.id: x for x in incoming})
+                incoming = list(by_id.values())
+            super_store.save(incoming)
 
         # 1. Desktop macros
         raw_macros = [m for m in (data.get("desktopMacros") or []) if isinstance(m, dict)]
