@@ -1,28 +1,28 @@
 {
-  "version": "2.8.17",
-  "version_code": 67,
-  "released_at": "2026-12-24T17:25:29Z",
+  "version": "2.8.18",
+  "version_code": 71,
+  "released_at": "2026-12-24T21:23:37Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.17/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.17",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.18/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.18",
   "changelog": {
-    "en": "Type directly from the phone keyboard without leaving the current overlay section. Add desktop Copy number using the same selection and screen scan as the phone, with a configurable shortcut. Move copy feedback, candidate numbers and macro progress beneath the fixed controls.",
-    "ar": "الكتابة مباشرة من كيبورد الهاتف دون مغادرة قسم النافذة الحالي. إضافة نسخ الرقم في اللابتوب بنفس نسخ التحديد والبحث في الشاشة الموجودين في الهاتف، مع اختصار قابل للتعيين. نقل رسائل النسخ والأرقام المقترحة وتقدم الماكرو إلى أسفل الأزرار الثابتة."
+    "en": "Create Super compound buttons on the desktop to run copy/number scan, saved macros, browser tab navigation, paste and configurable waits in order. Run them from the phone overlay or a configurable desktop shortcut, select among multiple detected numbers, monitor progress and stop execution. Compound buttons are included in desktop backups.",
+    "ar": "إنشاء أزرار Super المركّبة من اللابتوب لتنفيذ نسخ التحديد أو البحث عن الرقم، والماكروهات المحفوظة، والتنقل بين تبويبات المتصفح، واللصق والانتظار بالترتيب. تشغيلها من النافذة العائمة أو باختصار قابل للتعيين في اللابتوب، مع اختيار الرقم عند تعدد النتائج وعرض التقدم والإيقاف. تشمل النسخة الاحتياطية في اللابتوب الأزرار المركّبة."
   },
   "desktop": {
-    "version": "2.8.17",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.17/ZolTools-Desktop.exe",
-    "sha256": "26b96cdaf6cc41ca4f57cf5b3cd685fd8c98f351a5be23fed5c70f1897e39b57",
-    "changelog_en": "Type directly from the phone keyboard without leaving the current overlay section. Add desktop Copy number using the same selection and screen scan as the phone, with a configurable shortcut. Move copy feedback, candidate numbers and macro progress beneath the fixed controls.",
-    "changelog_ar": "الكتابة مباشرة من كيبورد الهاتف دون مغادرة قسم النافذة الحالي. إضافة نسخ الرقم في اللابتوب بنفس نسخ التحديد والبحث في الشاشة الموجودين في الهاتف، مع اختصار قابل للتعيين. نقل رسائل النسخ والأرقام المقترحة وتقدم الماكرو إلى أسفل الأزرار الثابتة."
+    "version": "2.8.18",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.18/ZolTools-Desktop.exe",
+    "sha256": "6aa4d106a3254ae1b74ce841d4f9d1e51dee5770e594f8ff8ede7e3a35e6363d",
+    "changelog_en": "Create Super compound buttons on the desktop to run copy/number scan, saved macros, browser tab navigation, paste and configurable waits in order. Run them from the phone overlay or a configurable desktop shortcut, select among multiple detected numbers, monitor progress and stop execution. Compound buttons are included in desktop backups.",
+    "changelog_ar": "إنشاء أزرار Super المركّبة من اللابتوب لتنفيذ نسخ التحديد أو البحث عن الرقم، والماكروهات المحفوظة، والتنقل بين تبويبات المتصفح، واللصق والانتظار بالترتيب. تشغيلها من النافذة العائمة أو باختصار قابل للتعيين في اللابتوب، مع اختيار الرقم عند تعدد النتائج وعرض التقدم والإيقاف. تشمل النسخة الاحتياطية في اللابتوب الأزرار المركّبة."
   },
   "android": {
-    "version": "2.8.17",
-    "version_code": 67,
+    "version": "2.8.18",
+    "version_code": 71,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.17/zoltools.apk",
-    "sha256": "02b13eb53aec78e100bf1bde1257a9cae7d7f62c394bd640e74d6cfd9d389c8d",
-    "changelog_en": "Type directly from the phone keyboard without leaving the current overlay section. Add desktop Copy number using the same selection and screen scan as the phone, with a configurable shortcut. Move copy feedback, candidate numbers and macro progress beneath the fixed controls.",
-    "changelog_ar": "الكتابة مباشرة من كيبورد الهاتف دون مغادرة قسم النافذة الحالي. إضافة نسخ الرقم في اللابتوب بنفس نسخ التحديد والبحث في الشاشة الموجودين في الهاتف، مع اختصار قابل للتعيين. نقل رسائل النسخ والأرقام المقترحة وتقدم الماكرو إلى أسفل الأزرار الثابتة."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.18/zoltools.apk",
+    "sha256": "ae072289d4b2dfaf443645caef082b054a20050835d294a90f5ae1f2441408b0",
+    "changelog_en": "Create Super compound buttons on the desktop to run copy/number scan, saved macros, browser tab navigation, paste and configurable waits in order. Run them from the phone overlay or a configurable desktop shortcut, select among multiple detected numbers, monitor progress and stop execution. Compound buttons are included in desktop backups.",
+    "changelog_ar": "إنشاء أزرار Super المركّبة من اللابتوب لتنفيذ نسخ التحديد أو البحث عن الرقم، والماكروهات المحفوظة، والتنقل بين تبويبات المتصفح، واللصق والانتظار بالترتيب. تشغيلها من النافذة العائمة أو باختصار قابل للتعيين في اللابتوب، مع اختيار الرقم عند تعدد النتائج وعرض التقدم والإيقاف. تشمل النسخة الاحتياطية في اللابتوب الأزرار المركّبة."
   }
 }
