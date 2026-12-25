@@ -524,4 +524,5 @@
     <string name="dashboard_super_detail">Compound actions</string>
     <string name="dashboard_connected_detail">Connected by Bluetooth</string>
     <string name="dashboard_disconnected_detail">Tap to manage the connection</string>
+    <string name="dashboard_super_name">Super</string>
 </resources>

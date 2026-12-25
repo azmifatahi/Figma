@@ -28,7 +28,7 @@
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:contentDescription="@string/app_name"
-            android:src="@mipmap/ic_launcher" />
+            android:src="@drawable/ic_bluetooth" app:tint="@color/dashboard_blue" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -212,26 +212,26 @@
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
                     android:text="@string/dashboard_shortcuts" android:textColor="@color/text_primary" android:textSize="18sp" android:textStyle="bold" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <com.google.android.material.card.MaterialCardView android:id="@+id/btnHomeMacros" style="@style/Widget.ZolTool.Card"
+                    <com.google.android.material.card.MaterialCardView android:id="@+id/btnHomeSuper" style="@style/Widget.ZolTool.Card"
                         android:layout_width="0dp" android:layout_weight="1" android:layout_height="96dp" android:clickable="true" android:focusable="true"
                         app:cardBackgroundColor="@color/dashboard_button_bg" app:strokeColor="@color/dashboard_outline" app:cardCornerRadius="12dp">
                         <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="12dp" android:gravity="center_vertical" android:orientation="horizontal">
+                            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_auto_awesome" android:contentDescription="@null" app:tint="@color/dashboard_teal" />
+                            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dashboard_super_name" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="16sp" />
+                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dashboard_super_detail" android:textColor="@color/text_muted" android:textSize="11sp" android:maxLines="2" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                    <com.google.android.material.card.MaterialCardView android:id="@+id/btnHomeMacros" style="@style/Widget.ZolTool.Card"
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="96dp" android:layout_marginStart="8dp" android:clickable="true" android:focusable="true"
+                        app:cardBackgroundColor="@color/dashboard_button_bg" app:strokeColor="@color/dashboard_outline" app:cardCornerRadius="12dp">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="12dp" android:gravity="center_vertical" android:orientation="horizontal">
+                            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_auto_awesome" android:contentDescription="@null" app:tint="@color/dashboard_violet" />
                             <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
                                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dashboard_macros" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="16sp" />
                                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dashboard_macro_detail" android:textColor="@color/text_muted" android:textSize="11sp" android:maxLines="2" />
                             </LinearLayout>
-                            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_auto_awesome" android:contentDescription="@null" app:tint="@color/dashboard_violet" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-                    <com.google.android.material.card.MaterialCardView android:id="@+id/btnHomeSuper" style="@style/Widget.ZolTool.Card"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="96dp" android:layout_marginStart="8dp" android:clickable="true" android:focusable="true"
-                        app:cardBackgroundColor="@color/dashboard_button_bg" app:strokeColor="@color/dashboard_outline" app:cardCornerRadius="12dp">
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="12dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
-                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Super" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="16sp" />
-                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dashboard_super_detail" android:textColor="@color/text_muted" android:textSize="11sp" android:maxLines="2" />
-                            </LinearLayout>
-                            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_auto_awesome" android:contentDescription="@null" app:tint="@color/dashboard_teal" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>

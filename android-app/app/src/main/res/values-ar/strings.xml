@@ -524,4 +524,5 @@
     <string name="dashboard_super_detail">الأوامر المركّبة</string>
     <string name="dashboard_connected_detail">متصل عبر البلوتوث</string>
     <string name="dashboard_disconnected_detail">اضغط لإدارة الاتصال</string>
+    <string name="dashboard_super_name">سوبر</string>
 </resources>

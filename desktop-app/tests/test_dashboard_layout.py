@@ -50,3 +50,18 @@ def test_dashboard_uses_bundled_arabic_font_and_semantic_colors():
         resources = ET.parse(main / 'res' / folder / 'colors.xml').getroot()
         names = {x.get('name') for x in resources}
         assert {'dashboard_teal', 'dashboard_violet', 'dashboard_bg_top', 'dashboard_button_bg'} <= names
+
+
+def test_dashboard_shortcut_order_follows_rtl_reference():
+    main = ROOT / 'android-app/app/src/main/res/layout/activity_main.xml'
+    root = ET.parse(main).getroot()
+    ids = [node.get(NS + 'id') for node in root.iter()]
+    # Android places the first child at the start edge, i.e. the right in Arabic.
+    assert ids.index('@+id/btnHomeCopy') < ids.index('@+id/btnHomePaste')
+    assert ids.index('@+id/btnHomeSuper') < ids.index('@+id/btnHomeMacros')
+
+
+def test_desktop_overview_editor_opens_existing_macro_page():
+    source = (ROOT / 'desktop-app/main.py').read_text(encoding='utf-8')
+    assert 'self.btn_dashboard_editor.clicked.connect(lambda: self._select_dashboard_page("macros"))' in source
+    assert 'self.overview_super_layout = QHBoxLayout()' in source
