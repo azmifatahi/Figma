@@ -520,4 +520,8 @@
     <string name="dashboard_automation">Automation</string>
     <string name="dashboard_settings">Settings</string>
     <string name="dashboard_super_empty">Create Super buttons on the laptop to see them here.</string>
+    <string name="dashboard_macro_detail">Run repeated tasks</string>
+    <string name="dashboard_super_detail">Compound actions</string>
+    <string name="dashboard_connected_detail">Connected by Bluetooth</string>
+    <string name="dashboard_disconnected_detail">Tap to manage the connection</string>
 </resources>

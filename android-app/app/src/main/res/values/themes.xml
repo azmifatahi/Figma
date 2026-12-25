@@ -16,6 +16,12 @@
         <item name="android:navigationBarColor">@color/bg_screen</item>
     </style>
 
+    <!-- Dashboard-only typeface: the floating overlay retains its compact typography. -->
+    <style name="Theme.ZolTool.Dashboard" parent="Theme.ZolTool">
+        <item name="android:fontFamily">@font/cairo_family</item>
+        <item name="fontFamily">@font/cairo_family</item>
+    </style>
+
     <style name="Widget.ZolTool.Card" parent="Widget.Material3.CardView.Outlined">
         <item name="cardBackgroundColor">@color/bg_surface</item>
         <item name="cardCornerRadius">16dp</item>

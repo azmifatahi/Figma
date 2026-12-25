@@ -520,4 +520,8 @@
     <string name="dashboard_automation">الأتمتة</string>
     <string name="dashboard_settings">الإعدادات</string>
     <string name="dashboard_super_empty">أنشئ أزرار Super من اللابتوب لتظهر هنا.</string>
+    <string name="dashboard_macro_detail">تشغيل المهام المتكررة</string>
+    <string name="dashboard_super_detail">الأوامر المركّبة</string>
+    <string name="dashboard_connected_detail">متصل عبر البلوتوث</string>
+    <string name="dashboard_disconnected_detail">اضغط لإدارة الاتصال</string>
 </resources>

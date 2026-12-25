@@ -4,7 +4,7 @@
     android:id="@+id/mainScreenRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_screen"
+    android:background="@drawable/bg_dashboard_screen"
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
@@ -16,7 +16,7 @@
         android:layout_marginTop="10dp"
         android:layout_marginEnd="14dp"
         android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_header_bar"
+        android:background="@android:color/transparent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
@@ -45,7 +45,7 @@
                 android:maxLines="1"
                 android:text="@string/app_name"
                 android:textColor="@color/text_primary"
-                android:textSize="18sp"
+                android:textSize="21sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -171,41 +171,69 @@
 
             <LinearLayout android:id="@+id/sectionHome" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:orientation="vertical">
-                <com.google.android.material.card.MaterialCardView style="@style/Widget.ZolTool.Card"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginBottom="18dp" app:strokeColor="@color/color_accent" app:strokeWidth="1dp">
-                    <TextView android:id="@+id/tvHomeConnection" android:layout_width="match_parent"
-                        android:layout_height="wrap_content" android:padding="18dp" android:text="@string/status_disconnected"
-                        android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                <com.google.android.material.card.MaterialCardView android:id="@+id/cardHomeConnection"
+                    style="@style/Widget.ZolTool.Card" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginBottom="22dp" android:clickable="true" android:focusable="true"
+                    app:cardBackgroundColor="@color/dashboard_status_bg" app:cardCornerRadius="14dp"
+                    app:strokeColor="@color/dashboard_teal" app:strokeWidth="2dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="88dp" android:padding="16dp" android:orientation="horizontal" android:gravity="center_vertical">
+                        <ImageView android:layout_width="32dp" android:layout_height="32dp" android:layout_marginEnd="12dp"
+                            android:contentDescription="@null" android:src="@drawable/ic_dashboard_laptop" app:tint="@color/dashboard_blue" />
+                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                            <TextView android:id="@+id/tvHomeConnection" android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:text="@string/status_disconnected" android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/tvHomeConnectionDetail" android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:text="@string/dashboard_disconnected_detail" android:textColor="@color/text_muted" android:textSize="12sp" />
+                        </LinearLayout>
+                        <View android:id="@+id/viewHomeStatusDot" android:layout_width="12dp" android:layout_height="12dp"
+                            android:background="@drawable/bg_status_dot" android:layout_marginStart="12dp" />
+                    </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="@string/dashboard_quick" android:textColor="@color/text_primary"
-                    android:textSize="18sp" android:textStyle="bold" android:layout_marginBottom="8dp" />
+                    android:textSize="20sp" android:textStyle="bold" android:layout_marginBottom="8dp" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
                     <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeCopy" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_copy_num" app:iconSize="18dp" app:iconGravity="textStart"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp"
-                        android:text="@string/dashboard_copy" app:cornerRadius="12dp" />
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="62dp"
+                        android:text="@string/dashboard_copy" app:cornerRadius="10dp" app:strokeWidth="2dp" app:strokeColor="@color/dashboard_teal" app:iconTint="@color/dashboard_teal" app:backgroundTint="@color/dashboard_button_bg" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
                     <com.google.android.material.button.MaterialButton android:id="@+id/btnHomePaste" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_paste" app:iconSize="18dp" app:iconGravity="textStart"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp" android:layout_marginStart="8dp"
-                        android:text="@string/dashboard_paste" app:cornerRadius="12dp" />
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="62dp" android:layout_marginStart="8dp"
+                        android:text="@string/dashboard_paste" app:cornerRadius="10dp" app:strokeWidth="2dp" app:strokeColor="@color/dashboard_blue" app:iconTint="@color/dashboard_blue" app:backgroundTint="@color/dashboard_button_bg" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
                     <com.google.android.material.button.MaterialButton android:id="@+id/btnHomePrev" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_tab_prev" app:iconSize="18dp" app:iconGravity="textStart"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp"
-                        android:text="@string/dashboard_previous" app:cornerRadius="12dp" />
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="62dp"
+                        android:text="@string/dashboard_previous" app:cornerRadius="10dp" app:strokeWidth="2dp" app:strokeColor="@color/dashboard_violet" app:iconTint="@color/dashboard_violet" app:backgroundTint="@color/dashboard_button_bg" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
                     <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeNext" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_tab_next" app:iconSize="18dp" app:iconGravity="textStart"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp" android:layout_marginStart="8dp"
-                        android:text="@string/dashboard_next" app:cornerRadius="12dp" />
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="62dp" android:layout_marginStart="8dp"
+                        android:text="@string/dashboard_next" app:cornerRadius="10dp" app:strokeWidth="2dp" app:strokeColor="@color/dashboard_blue" app:iconTint="@color/dashboard_blue" app:backgroundTint="@color/dashboard_button_bg" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
                 </LinearLayout>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
                     android:text="@string/dashboard_shortcuts" android:textColor="@color/text_primary" android:textSize="18sp" android:textStyle="bold" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeMacros" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_auto_awesome" app:iconSize="18dp" app:iconGravity="textStart"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="64dp"
-                        android:text="@string/dashboard_macros" app:cornerRadius="12dp" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeSuper" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_auto_awesome" app:iconSize="18dp" app:iconGravity="textStart"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="64dp" android:layout_marginStart="8dp"
-                        android:text="Super" app:cornerRadius="12dp" />
+                    <com.google.android.material.card.MaterialCardView android:id="@+id/btnHomeMacros" style="@style/Widget.ZolTool.Card"
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="96dp" android:clickable="true" android:focusable="true"
+                        app:cardBackgroundColor="@color/dashboard_button_bg" app:strokeColor="@color/dashboard_outline" app:cardCornerRadius="12dp">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="12dp" android:gravity="center_vertical" android:orientation="horizontal">
+                            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dashboard_macros" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="16sp" />
+                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dashboard_macro_detail" android:textColor="@color/text_muted" android:textSize="11sp" android:maxLines="2" />
+                            </LinearLayout>
+                            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_auto_awesome" android:contentDescription="@null" app:tint="@color/dashboard_violet" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                    <com.google.android.material.card.MaterialCardView android:id="@+id/btnHomeSuper" style="@style/Widget.ZolTool.Card"
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="96dp" android:layout_marginStart="8dp" android:clickable="true" android:focusable="true"
+                        app:cardBackgroundColor="@color/dashboard_button_bg" app:strokeColor="@color/dashboard_outline" app:cardCornerRadius="12dp">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="12dp" android:gravity="center_vertical" android:orientation="horizontal">
+                            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Super" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="16sp" />
+                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dashboard_super_detail" android:textColor="@color/text_muted" android:textSize="11sp" android:maxLines="2" />
+                            </LinearLayout>
+                            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_auto_awesome" android:contentDescription="@null" app:tint="@color/dashboard_teal" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
             </LinearLayout>
 
@@ -919,7 +947,7 @@
     </androidx.core.widget.NestedScrollView>
 
     <LinearLayout android:id="@+id/mainNavigation" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:padding="6dp" android:background="@drawable/bg_header_bar">
+        android:orientation="horizontal" android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:layout_marginBottom="8dp" android:padding="4dp" android:background="@drawable/bg_dashboard_nav">
         <com.google.android.material.button.MaterialButton android:id="@+id/navHome" style="@style/Widget.Material3.Button.TextButton" app:icon="@drawable/ic_home_dashboard" app:iconSize="20dp" app:iconGravity="textTop" app:iconPadding="2dp"
             android:layout_width="0dp" android:layout_weight="1" android:layout_height="64dp" android:minWidth="0dp"
             android:paddingStart="2dp" android:paddingEnd="2dp" android:textSize="11sp" android:text="@string/dashboard_home" />

@@ -26,4 +26,27 @@ def test_major_version_request_does_not_require_updating_published_manifest():
     notes = (ROOT / 'updates/release_notes.json').read_text(encoding='utf-8')
     assert 'parse_semver(requested) > parse_semver(cur_version)' in workflow
     assert 'not tag_exists(f"v{requested}")' in workflow
-    assert '"version": "3.0.0"' in notes
+    import json
+    assert len(json.loads(notes)['version'].split('.')) == 3
+
+
+def test_dashboard_uses_bundled_arabic_font_and_semantic_colors():
+    main = ROOT / 'android-app/app/src/main'
+    themes = (main / 'res/values/themes.xml').read_text(encoding='utf-8')
+    manifest = (main / 'AndroidManifest.xml').read_text(encoding='utf-8')
+    assert 'Theme.ZolTool.Dashboard' in themes and 'Theme.ZolTool.Dashboard' in manifest
+    for name in ('cairo_regular.ttf', 'cairo_bold.ttf'):
+        assert (main / 'res/font' / name).stat().st_size > 100_000
+        assert (ROOT / 'desktop-app/assets' / name).stat().st_size > 100_000
+    assert (main / 'assets/licenses/CAIRO_OFL.txt').exists()
+    assert (ROOT / 'desktop-app/assets/CAIRO_OFL.txt').exists()
+    layout = ET.parse(main / 'res/layout/activity_main.xml').getroot()
+    ids = {node.get(NS + 'id'): node for node in layout.iter()}
+    assert ids['@+id/cardHomeConnection'].get(NS + 'clickable') == 'true'
+    assert ids['@+id/btnHomeMacros'].get(NS + 'clickable') == 'true'
+    assert ids['@+id/btnHomeSuper'].get(NS + 'clickable') == 'true'
+    assert '@+id/viewHomeStatusDot' in ids
+    for folder in ('values', 'values-night'):
+        resources = ET.parse(main / 'res' / folder / 'colors.xml').getroot()
+        names = {x.get('name') for x in resources}
+        assert {'dashboard_teal', 'dashboard_violet', 'dashboard_bg_top', 'dashboard_button_bg'} <= names

@@ -54,4 +54,14 @@
     <color name="overlay_touchpad_bottom">#F2CBD5E1</color>
     <color name="touchpad_stroke">#330F172A</color>
     <color name="ripple_tint">#224F46E5</color>
+    <color name="dashboard_bg_top">#F2F5FA</color>
+    <color name="dashboard_bg_bottom">#E8EDF5</color>
+    <color name="dashboard_surface">#FFFFFF</color>
+    <color name="dashboard_teal">#087F86</color>
+    <color name="dashboard_violet">#7252BA</color>
+    <color name="dashboard_blue">#557AA0</color>
+    <color name="dashboard_outline">#AEBCCF</color>
+    <color name="dashboard_button_bg">#FAFCFF</color>
+    <color name="dashboard_status_bg">#EBF8F7</color>
+    <color name="dashboard_nav_bg">#E8EDF5</color>
 </resources>
