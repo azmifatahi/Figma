@@ -508,4 +508,16 @@
     <string name="settings_history_error">سجل الإصدارات غير متاح</string>
     <string name="overlay_temp_mouse">ماوس النافذة المؤقت</string>
     <string name="overlay_temp_mouse_hint">ماوس · يعود بعد ٣ ثوانٍ من عدم اللمس</string>
+    <string name="dashboard_quick">التحكم السريع</string>
+    <string name="dashboard_copy">نسخ الرقم</string>
+    <string name="dashboard_paste">لصق</string>
+    <string name="dashboard_previous">التبويب السابق</string>
+    <string name="dashboard_next">التبويب التالي</string>
+    <string name="dashboard_shortcuts">الاختصارات</string>
+    <string name="dashboard_macros">ماكرو</string>
+    <string name="dashboard_home">الرئيسية</string>
+    <string name="dashboard_control">التحكم</string>
+    <string name="dashboard_automation">الأتمتة</string>
+    <string name="dashboard_settings">الإعدادات</string>
+    <string name="dashboard_super_empty">أنشئ أزرار Super من اللابتوب لتظهر هنا.</string>
 </resources>
