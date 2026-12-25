@@ -85,6 +85,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.ZolTool.Dashboard"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">

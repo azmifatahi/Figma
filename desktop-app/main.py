@@ -209,19 +209,19 @@ def resource_path(relative: str) -> Path:
     return base / relative
 
 
-THEME_PALETTES = {'dark': {'bg': '#090E1A',
-          'surface': '#111827',
-          'surface_alt': '#182235',
-          'surface_hover': '#1F2C44',
-          'border': '#344762',
-          'border_strong': '#405675',
+THEME_PALETTES = {'dark': {'bg': '#0B1024',
+          'surface': '#121931',
+          'surface_alt': '#151D37',
+          'surface_hover': '#202B48',
+          'border': '#303D59',
+          'border_strong': '#526484',
           'text': '#F8FAFC',
           'text_sec': '#CBD5E1',
           'text_muted': '#ACBDD2',
-          'primary': '#818CF8',
-          'primary_hover': '#4F46E5',
-          'accent': '#06B6D4',
-          'accent_hover': '#0891B2',
+          'primary': '#A589E7',
+          'primary_hover': '#725AB7',
+          'accent': '#53D3C9',
+          'accent_hover': '#259B96',
           'danger': '#EF4444',
           'danger_hover': '#DC2626',
           'danger_bg': 'rgba(239, 68, 68, 0.14)',
@@ -263,16 +263,35 @@ def build_stylesheet(theme: str) -> str:
     palette = THEME_PALETTES["light" if theme == "light" else "dark"]
     bg, surface, surface_alt, surface_hover, border, border_strong, text, text_sec, text_muted, primary, primary_hover, accent, accent_hover, danger, danger_hover, danger_bg, badge_bg, badge_text, pill_bg, pin_bg, log_bg, disabled_bg, disabled_text, scroll_handle = (palette[key] for key in ('bg', 'surface', 'surface_alt', 'surface_hover', 'border', 'border_strong', 'text', 'text_sec', 'text_muted', 'primary', 'primary_hover', 'accent', 'accent_hover', 'danger', 'danger_hover', 'danger_bg', 'badge_bg', 'badge_text', 'pill_bg', 'pin_bg', 'log_bg', 'disabled_bg', 'disabled_text', 'scroll_handle'))
 
+    dark = theme != "light"
+    sidebar = "#0D1328" if dark else "#E9EEF7"
+    nav_active = "#50478D" if dark else "#E7DFF8"
+    dash_border = "#465979" if dark else "#B9CADD"
+    dash_teal_bg = "#142A36" if dark else "#E7F8F5"
+    accent_foreground = "#071A21" if dark else "#FFFFFF"
+    primary_foreground = "#101329" if dark else "#FFFFFF"
+
     return f"""
+    QFrame#DashboardSidebar {{ background: {sidebar}; border: 1px solid {border}; border-radius: 12px; }}
+    QFrame#DashboardOverview {{ background: transparent; border: none; }}
+    QFrame#DashboardSurface {{ background: {surface}; border: 1px solid {dash_border}; border-radius: 12px; }}
+    QFrame#DashboardStatus {{ background: {dash_teal_bg}; border: 1px solid {accent}; border-radius: 10px; }}
+    QLabel#DashboardTitle {{ font-size: 25px; font-weight: 700; color: {text}; }}
+    QLabel#DashboardSection {{ font-size: 17px; font-weight: 700; color: {text}; }}
+    QPushButton#DashboardNav {{ background: transparent; border: 1px solid transparent; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 8px 12px; }}
+    QPushButton#DashboardNav:hover {{ background: {surface_hover}; border-color: {dash_border}; }}
+    QPushButton#DashboardNavActive {{ background: {nav_active}; border: 1px solid {accent}; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 8px 12px; }}
+    QPushButton#DashboardAction {{ background: {surface}; border: 1px solid {primary}; border-radius: 9px; font-size: 13px; font-weight: 700; padding: 7px 10px; }}
+    QPushButton#DashboardAction:hover {{ background: {surface_hover}; border-color: {accent}; }}
     QMainWindow, QDialog {{
         background-color: {bg};
         color: {text};
-        font-family: "Segoe UI", "Cairo", "Tahoma", sans-serif;
+        font-family: "Cairo", "Segoe UI", "Tahoma", sans-serif;
         font-size: 13px;
     }}
     QWidget {{
         color: {text};
-        font-family: "Segoe UI", "Cairo", "Tahoma", sans-serif;
+        font-family: "Cairo", "Segoe UI", "Tahoma", sans-serif;
     }}
     QFrame#HeaderBar {{
         background-color: {surface};
@@ -528,7 +547,7 @@ def build_stylesheet(theme: str) -> str:
     }}
     QPushButton#PrimaryBtn {{
         background-color: {primary};
-        color: #FFFFFF;
+        color: {primary_foreground};
         border: none;
     }}
     QPushButton#PrimaryBtn:hover {{
@@ -540,7 +559,7 @@ def build_stylesheet(theme: str) -> str:
     }}
     QPushButton#AccentBtn {{
         background-color: {accent};
-        color: #FFFFFF;
+        color: {accent_foreground};
         border: none;
     }}
     QPushButton#AccentBtn:hover {{
@@ -765,7 +784,7 @@ def run_gui(*, self_test: bool = False) -> int:
         return 0
     _install_crash_hook(default_data_dir())
     from PySide6.QtCore import QObject, QSize, QTimer, Qt, Signal  # type: ignore
-    from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QIcon, QPixmap, QImageReader  # type: ignore
+    from PySide6.QtGui import QAction, QCloseEvent, QFontDatabase, QGuiApplication, QIcon, QPixmap, QImageReader  # type: ignore
     from PySide6.QtWidgets import (  # type: ignore
         QApplication,
         QCheckBox,
@@ -2844,34 +2863,124 @@ def run_gui(*, self_test: bool = False) -> int:
             right_col.setContentsMargins(2, 2, 2, 4)
             right_col.setSpacing(12)
 
+            # Overview is a dedicated, scrollable dashboard. Existing editor and
+            # connection widgets remain in their own sections and retain their state.
+            dashboard_scroll = QScrollArea()
+            dashboard_scroll.setWidgetResizable(True)
+            dashboard_scroll.setFrameShape(QFrame.Shape.NoFrame)
+            dashboard_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
             dashboard_card = QFrame()
-            dashboard_card.setObjectName("Card")
+            dashboard_card.setObjectName("DashboardOverview")
             dashboard_layout = QVBoxLayout(dashboard_card)
-            dashboard_layout.setContentsMargins(18, 14, 18, 14)
-            dashboard_layout.setSpacing(10)
+            dashboard_layout.setContentsMargins(6, 6, 6, 10)
+            dashboard_layout.setSpacing(12)
             self.lbl_dashboard_title = QLabel()
-            self.lbl_dashboard_title.setObjectName("Title")
+            self.lbl_dashboard_title.setObjectName("DashboardTitle")
+            self.lbl_dashboard_subtitle = QLabel()
+            self.lbl_dashboard_subtitle.setObjectName("Muted")
+            self.lbl_dashboard_subtitle.setWordWrap(True)
+            dashboard_layout.addWidget(self.lbl_dashboard_title)
+            dashboard_layout.addWidget(self.lbl_dashboard_subtitle)
+
+            connection_card = QFrame()
+            connection_card.setObjectName("DashboardStatus")
+            connection_row = QHBoxLayout(connection_card)
+            connection_row.setContentsMargins(16, 10, 16, 10)
+            self.lbl_dashboard_status_dot = QLabel("●")
+            self.lbl_dashboard_status_dot.setStyleSheet("color: #94A3B8; font-size: 16px;")
             self.lbl_dashboard_status = QLabel()
             self.lbl_dashboard_status.setObjectName("Secondary")
             self.lbl_dashboard_status.setWordWrap(True)
-            dashboard_layout.addWidget(self.lbl_dashboard_title)
-            dashboard_layout.addWidget(self.lbl_dashboard_status)
+            self.btn_dashboard_connection = QPushButton()
+            self.btn_dashboard_connection.setObjectName("DashboardAction")
+            self.btn_dashboard_connection.clicked.connect(lambda: self._select_dashboard_page("control"))
+            connection_row.addWidget(self.lbl_dashboard_status_dot)
+            connection_row.addWidget(self.lbl_dashboard_status, 1)
+            connection_row.addWidget(self.btn_dashboard_connection)
+            dashboard_layout.addWidget(connection_card)
+
+            columns = QHBoxLayout()
+            columns.setSpacing(12)
+            macro_summary = QFrame()
+            macro_summary.setObjectName("DashboardSurface")
+            macro_summary_layout = QVBoxLayout(macro_summary)
+            macro_summary_layout.setContentsMargins(14, 12, 14, 12)
+            self.lbl_overview_macros = QLabel()
+            self.lbl_overview_macros.setObjectName("DashboardSection")
+            macro_summary_layout.addWidget(self.lbl_overview_macros)
+            self.overview_macros_layout = QVBoxLayout()
+            self.overview_macros_layout.setSpacing(6)
+            macro_summary_layout.addLayout(self.overview_macros_layout)
+            macro_summary_layout.addStretch(1)
+            self.btn_overview_macros = QPushButton()
+            self.btn_overview_macros.setObjectName("DashboardAction")
+            self.btn_overview_macros.clicked.connect(lambda: self._select_dashboard_page("macros"))
+            macro_summary_layout.addWidget(self.btn_overview_macros)
+            columns.addWidget(macro_summary, 2)
+
+            action_column = QVBoxLayout()
+            action_column.setSpacing(12)
+            quick_card = QFrame()
+            quick_card.setObjectName("DashboardSurface")
+            quick_layout = QVBoxLayout(quick_card)
+            quick_layout.setContentsMargins(14, 12, 14, 12)
+            self.lbl_overview_quick = QLabel()
+            self.lbl_overview_quick.setObjectName("DashboardSection")
+            quick_layout.addWidget(self.lbl_overview_quick)
             dashboard_actions = QHBoxLayout()
             self.btn_dashboard_copy = QPushButton()
             self.btn_dashboard_copy.setObjectName("AccentBtn")
-            self.btn_dashboard_copy.setMinimumHeight(40)
+            self.btn_dashboard_copy.setMinimumHeight(42)
             self.btn_dashboard_copy.clicked.connect(self._copy_scan_from_button)
-            self.btn_dashboard_super = QPushButton("Super")
-            self.btn_dashboard_super.setMinimumHeight(40)
-            self.btn_dashboard_super.clicked.connect(self._open_super_manager)
             self.btn_dashboard_paste = QPushButton()
-            self.btn_dashboard_paste.setMinimumHeight(40)
+            self.btn_dashboard_paste.setObjectName("DashboardAction")
+            self.btn_dashboard_paste.setMinimumHeight(42)
             self.btn_dashboard_paste.clicked.connect(self._paste_from_dashboard)
-            dashboard_actions.addWidget(self.btn_dashboard_copy)
-            dashboard_actions.addWidget(self.btn_dashboard_paste)
-            dashboard_actions.addWidget(self.btn_dashboard_super)
-            dashboard_layout.addLayout(dashboard_actions)
-            right_col.addWidget(dashboard_card)
+            dashboard_actions.addWidget(self.btn_dashboard_copy, 1)
+            dashboard_actions.addWidget(self.btn_dashboard_paste, 1)
+            quick_layout.addLayout(dashboard_actions)
+            action_column.addWidget(quick_card)
+
+            super_card = QFrame()
+            super_card.setObjectName("DashboardSurface")
+            super_layout = QVBoxLayout(super_card)
+            super_layout.setContentsMargins(14, 12, 14, 12)
+            self.lbl_overview_super = QLabel()
+            self.lbl_overview_super.setObjectName("DashboardSection")
+            super_layout.addWidget(self.lbl_overview_super)
+            self.overview_super_layout = QHBoxLayout()
+            self.overview_super_layout.setSpacing(6)
+            super_layout.addLayout(self.overview_super_layout)
+            self.btn_dashboard_super = QPushButton("Super")
+            self.btn_dashboard_super.setObjectName("DashboardAction")
+            self.btn_dashboard_super.setMinimumHeight(38)
+            self.btn_dashboard_super.clicked.connect(self._open_super_manager)
+            super_layout.addWidget(self.btn_dashboard_super)
+            action_column.addWidget(super_card)
+            action_column.addStretch(1)
+            columns.addLayout(action_column, 3)
+            dashboard_layout.addLayout(columns)
+            editor_card = QFrame()
+            editor_card.setObjectName("DashboardSurface")
+            editor_row = QHBoxLayout(editor_card)
+            editor_row.setContentsMargins(14, 10, 14, 10)
+            editor_text = QVBoxLayout()
+            self.lbl_dashboard_editor = QLabel()
+            self.lbl_dashboard_editor.setObjectName("DashboardSection")
+            self.lbl_dashboard_editor_detail = QLabel()
+            self.lbl_dashboard_editor_detail.setObjectName("Muted")
+            self.lbl_dashboard_editor_detail.setWordWrap(True)
+            editor_text.addWidget(self.lbl_dashboard_editor)
+            editor_text.addWidget(self.lbl_dashboard_editor_detail)
+            self.btn_dashboard_editor = QPushButton()
+            self.btn_dashboard_editor.setObjectName("DashboardAction")
+            self.btn_dashboard_editor.clicked.connect(lambda: self._select_dashboard_page("macros"))
+            editor_row.addLayout(editor_text, 1)
+            editor_row.addWidget(self.btn_dashboard_editor)
+            dashboard_layout.addWidget(editor_card)
+            dashboard_layout.addStretch(1)
+            dashboard_scroll.setWidget(dashboard_card)
+            right_col.addWidget(dashboard_scroll, 1)
 
             macro_card = QFrame()
             macro_card.setObjectName("Card")
@@ -2993,14 +3102,14 @@ def run_gui(*, self_test: bool = False) -> int:
             splitter.setSizes([init_left, max(340, init_w - init_left - 44)])
             self._dashboard_cards = {"bluetooth": bt_card, "settings": set_card, "genesys": gen_card,
                                      "backup": bkp_card, "updates": upd_card, "macros": macro_card,
-                                     "log": log_card, "overview": dashboard_card}
+                                     "log": log_card, "overview": dashboard_scroll}
             self._dashboard_left = left_scroll
             self._dashboard_right = right_widget
             self._dashboard_page = "overview"
             body = QHBoxLayout()
             body.setSpacing(10)
             navigation = QFrame()
-            navigation.setObjectName("Card")
+            navigation.setObjectName("DashboardSidebar")
             navigation.setMinimumWidth(145)
             navigation.setMaximumWidth(190)
             nav_layout = QVBoxLayout(navigation)
@@ -3008,7 +3117,12 @@ def run_gui(*, self_test: bool = False) -> int:
             nav_layout.setSpacing(6)
             self.lbl_dashboard_brand = QLabel("ZolTools")
             self.lbl_dashboard_brand.setObjectName("Title")
+            self.lbl_dashboard_brand_sub = QLabel()
+            self.lbl_dashboard_brand_sub.setObjectName("Muted")
+            self.lbl_dashboard_brand_sub.setWordWrap(True)
             nav_layout.addWidget(self.lbl_dashboard_brand)
+            nav_layout.addWidget(self.lbl_dashboard_brand_sub)
+            nav_layout.addSpacing(8)
             self._nav_buttons = {}
             for page in ("overview", "control", "macros", "super", "genesys", "settings"):
                 button = QPushButton()
@@ -3031,7 +3145,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 return
             self._dashboard_page = page
             enabled = {
-                "overview": {"overview", "macros", "log"},
+                "overview": {"overview"},
                 "control": {"bluetooth"},
                 "macros": {"macros", "log"},
                 "genesys": {"genesys"},
@@ -3042,7 +3156,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._dashboard_left.setVisible(page in ("control", "genesys", "settings"))
             self._dashboard_right.setVisible(page in ("overview", "macros"))
             for key, button in self._nav_buttons.items():
-                button.setObjectName("PrimaryBtn" if key == page else "SmallBtn")
+                button.setObjectName("DashboardNavActive" if key == page else "DashboardNav")
                 button.style().unpolish(button)
                 button.style().polish(button)
 
@@ -3277,10 +3391,20 @@ def run_gui(*, self_test: bool = False) -> int:
             }
             for key, (en, ar) in nav_labels.items():
                 self._nav_buttons[key].setText(ar if is_rtl(lang) else en)
+            self.lbl_dashboard_brand_sub.setText("رفيق البلوتوث والماكرو" if is_rtl(lang) else "Bluetooth & macro companion")
             self.lbl_dashboard_title.setText("نظرة عامة" if is_rtl(lang) else "Overview")
+            self.lbl_dashboard_subtitle.setText("لوحة التحكم — الاتصال والإجراءات السريعة والماكرو" if is_rtl(lang) else "Your connection, quick actions and automations")
+            self.lbl_overview_quick.setText("الإجراءات السريعة" if is_rtl(lang) else "Quick actions")
+            self.lbl_overview_macros.setText("الماكرو المنشأة" if is_rtl(lang) else "Your macros")
+            self.lbl_overview_super.setText("سوبر — أزرار مركّبة" if is_rtl(lang) else "Super — compound buttons")
+            self.btn_overview_macros.setText("إدارة الماكرو" if is_rtl(lang) else "Manage macros")
+            self.btn_dashboard_connection.setText("إدارة الاتصال" if is_rtl(lang) else "Connection")
             self.btn_dashboard_copy.setText(tr("copy_scan_button", lang))
             self.btn_dashboard_paste.setText("لصق" if is_rtl(lang) else "Paste")
-            self.btn_dashboard_super.setText("سوبر" if is_rtl(lang) else "Super")
+            self.btn_dashboard_super.setText("إدارة سوبر" if is_rtl(lang) else "Manage Super")
+            self.lbl_dashboard_editor.setText("محرر الأتمتة" if is_rtl(lang) else "Automation editor")
+            self.lbl_dashboard_editor_detail.setText("أنشئ أو عدّل الماكرو بسهولة" if is_rtl(lang) else "Create or edit your macros")
+            self.btn_dashboard_editor.setText("فتح محرر الأتمتة" if is_rtl(lang) else "Open automation editor")
             self.lbl_title.setText(tr("app_title", lang))
             self.lbl_subtitle.setText(tr("app_subtitle", lang))
             self.lbl_enterprise.setText(tr("enterprise_badge", lang))
@@ -3692,7 +3816,8 @@ def run_gui(*, self_test: bool = False) -> int:
             else:
                 text = tr("status_stopped", lang)
             self.lbl_status_text.setText(text)
-            self.lbl_dashboard_status.setText("●  " + text)
+            self.lbl_dashboard_status.setText(text)
+            self.lbl_dashboard_status_dot.setStyleSheet(f"color: {dot_color}; font-size: 16px;")
             if self._tray is not None:
                 self._tray.setToolTip(f"ZolTools Desktop — {text}")
             is_bad = status.state in ("unavailable", "error")
@@ -3808,6 +3933,29 @@ def run_gui(*, self_test: bool = False) -> int:
                 elif not self._is_quitting:
                     self._copy_scan_target_error()
             QTimer.singleShot(100, paste_if_focused)
+
+        def _run_macro_from_dashboard(self, macro: CustomMacro) -> None:
+            target = self._last_external_hwnd
+            if sys.platform != "win32" or not target:
+                self._copy_scan_target_error()
+                return
+            try:
+                user32 = ctypes.windll.user32
+                pid = ctypes.c_uint32()
+                user32.GetWindowThreadProcessId(ctypes.c_void_p(target), ctypes.byref(pid))
+                if not user32.IsWindow(ctypes.c_void_p(target)) or pid.value != self._last_external_pid:
+                    raise ValueError("window closed or replaced")
+                user32.SetForegroundWindow(ctypes.c_void_p(target))
+            except Exception:
+                self._copy_scan_target_error()
+                return
+            def run_if_focused():
+                user32.GetForegroundWindow.restype = ctypes.c_void_p
+                if not self._is_quitting and int(user32.GetForegroundWindow() or 0) == target:
+                    self._run_macro(macro)
+                elif not self._is_quitting:
+                    self._copy_scan_target_error()
+            QTimer.singleShot(100, run_if_focused)
 
         def _copy_scan_from_button(self) -> None:
             target = self._last_external_hwnd
@@ -4446,7 +4594,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     self.cmb_shortcut_mode.setCurrentIndex(self.cmb_shortcut_mode.findData(self._config.macro_shortcut_mode))
                     self.cmb_shortcut_mode.blockSignals(False)
                     self._configure_shortcut_listener()
-                refresh(); self._push_super_buttons()
+                refresh(); self._refresh_overview(); self._push_super_buttons()
             def chosen():
                 n = items.currentRow()
                 return self._supers[n] if 0 <= n < len(self._supers) else None
@@ -4460,7 +4608,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 self._supers = updated
                 self._config.macro_shortcuts.pop(item.id, None)
                 self._storage.save_config(self._config)
-                refresh(); self._push_super_buttons()
+                refresh(); self._refresh_overview(); self._push_super_buttons()
             def run_selected():
                 item = chosen()
                 if item is not None:
@@ -4573,7 +4721,43 @@ def run_gui(*, self_test: bool = False) -> int:
             if not self._push_macros_to_phone(mode="replace"):
                 QMessageBox.information(self, tr("app_title", self._lang), tr("err_not_connected", self._lang))
 
+        def _refresh_overview(self) -> None:
+            def clear(layout):
+                while layout.count():
+                    item = layout.takeAt(0)
+                    if item.widget() is not None:
+                        item.widget().deleteLater()
+            def add_empty(layout, text):
+                label = QLabel(text)
+                label.setObjectName("Muted")
+                label.setWordWrap(True)
+                layout.addWidget(label)
+            if not hasattr(self, "overview_macros_layout"):
+                return
+            clear(self.overview_macros_layout)
+            clear(self.overview_super_layout)
+            ar = is_rtl(self._lang)
+            for macro in self._macros[:4]:
+                button = QPushButton(macro.name)
+                button.setObjectName("DashboardAction")
+                button.setMinimumHeight(38)
+                button.setToolTip(macro.name)
+                button.clicked.connect(lambda _checked=False, item=macro: self._run_macro_from_dashboard(item))
+                self.overview_macros_layout.addWidget(button)
+            if not self._macros:
+                add_empty(self.overview_macros_layout, "لا توجد ماكروهات بعد" if ar else "No macros yet")
+            for sequence in self._supers[:3]:
+                button = QPushButton(sequence.name)
+                button.setObjectName("DashboardAction")
+                button.setMinimumHeight(38)
+                button.setToolTip(sequence.name)
+                button.clicked.connect(lambda _checked=False, item=sequence: self._run_super_from_button(item))
+                self.overview_super_layout.addWidget(button)
+            if not self._supers:
+                add_empty(self.overview_super_layout, "لا توجد أزرار مركّبة بعد" if ar else "No compound buttons yet")
+
         def _render_macros(self) -> None:
+            self._refresh_overview()
             while self.macros_layout.count() > 1:
                 item = self.macros_layout.takeAt(0)
                 widget = item.widget()
@@ -5737,6 +5921,10 @@ def run_gui(*, self_test: bool = False) -> int:
 
     enable_dpi_awareness()
     app = QApplication(sys.argv)
+    for font_name in ("cairo_regular.ttf", "cairo_bold.ttf"):
+        font_path = resource_path("assets/" + font_name)
+        if font_path.exists():
+            QFontDatabase.addApplicationFont(str(font_path))
     app.setStyle("Fusion")
     app.setApplicationName("ZolTools Desktop")
     app.setApplicationVersion(APP_VERSION)
@@ -5767,6 +5955,10 @@ def run_gui(*, self_test: bool = False) -> int:
             window._macros = window._storage.upsert_macro(sample)
             window._render_macros()
             app.processEvents()
+            assert window.overview_macros_layout.count() > 0
+            assert window.overview_macros_layout.itemAt(0).widget().text() == sample.name
+            assert "Cairo" in QFontDatabase.families(), "Bundled Cairo font not registered"
+            assert window._dashboard_cards["overview"].widget().objectName() == "DashboardOverview"
             for lang_code in ("en", "ar"):
                 window._config.language = lang_code
                 window._apply_theme_and_locale()

@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
-  "en": "A redesigned ZolTools experience: a clearer phone dashboard and navigation, quick copy, paste and browser-tab controls, and organized desktop sections for connection, macros, Super, Genesys and settings. Existing macros, Super buttons, Bluetooth, backups and updates remain available.",
-  "ar": "واجهة ZolTools جديدة: صفحة رئيسية للهاتف وأقسام أوضح، مع النسخ واللصق وتغيير تبويبات المتصفح بسرعة، وتنظيم أقسام اللابتوب للاتصال والماكرو وSuper وGenesys والإعدادات. تظل الماكروهات وأزرار Super والبلوتوث والنسخ الاحتياطية والتحديثات متاحة."
+  "version": "3.0.1",
+  "en": "A closer visual match to the selected ZolTools designs: Cairo typography, deeper navy surfaces, turquoise and violet accents, redesigned connection and shortcut cards, and a desktop overview showing your actual macros and Super buttons. Existing light and dark theme preferences, controls, and floating overlay remain available.",
+  "ar": "تحسين الشكل ليقترب من تصميم ZolTools المختار: خط Cairo، وخلفيات كحلية أعمق، ولمسات تركوازية وبنفسجية، وبطاقات اتصال واختصارات جديدة، وصفحة لابتوب تعرض الماكرو وأزرار Super الفعلية. تظل خيارات المظهر الفاتح والداكن والوظائف والنافذة العائمة متاحة."
 }

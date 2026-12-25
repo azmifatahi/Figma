@@ -1209,7 +1209,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
             if (!ok) Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
             return ok
         }
-        findViewById<View>(R.id.tvHomeConnection).setOnClickListener { showDashboardSection(1) }
+        findViewById<View>(R.id.cardHomeConnection).setOnClickListener { showDashboardSection(1) }
         findViewById<View>(R.id.btnHomeCopy).setOnClickListener { view ->
             if (pendingDashboardCopy) return@setOnClickListener
             pendingDashboardCopy = send { BluetoothBridgeClient.sendCopySelection(autoDetect = true) }
@@ -1233,10 +1233,10 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         listOf(R.id.navHome, R.id.navControl, R.id.navAutomation, R.id.navSettings).forEachIndexed { i, id ->
             findViewById<com.google.android.material.button.MaterialButton>(id).apply {
                 isSelected = i == index
-                val color = ContextCompat.getColor(this@MainActivity, if (i == index) R.color.color_accent else R.color.text_muted)
+                val color = ContextCompat.getColor(this@MainActivity, if (i == index) R.color.dashboard_teal else R.color.text_muted)
                 setTextColor(color)
                 iconTint = ColorStateList.valueOf(color)
-                typeface = if (i == index) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+                setTypeface(typeface, if (i == index) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             }
         }
         findViewById<androidx.core.widget.NestedScrollView>(R.id.mainScroll).post {
@@ -1338,6 +1338,12 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         viewStatusDot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
         tvConnectionStatus.text = label
         findViewById<TextView>(R.id.tvHomeConnection).text = label
+        findViewById<TextView>(R.id.tvHomeConnectionDetail).setText(
+            if (snapshot.isConnected) R.string.dashboard_connected_detail else R.string.dashboard_disconnected_detail,
+        )
+        findViewById<View>(R.id.viewHomeStatusDot).backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
+        findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardHomeConnection).strokeColor =
+            ContextCompat.getColor(this, if (snapshot.isConnected) R.color.dashboard_teal else R.color.dashboard_outline)
 
         if (!snapshot.errorMessage.isNullOrBlank() &&
             (snapshot.state == BluetoothBridgeClient.ConnectionState.ERROR ||
