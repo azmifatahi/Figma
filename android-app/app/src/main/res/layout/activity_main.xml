@@ -182,28 +182,28 @@
                     android:text="@string/dashboard_quick" android:textColor="@color/text_primary"
                     android:textSize="18sp" android:textStyle="bold" android:layout_marginBottom="8dp" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeCopy" style="@style/Widget.Material3.Button.OutlinedButton"
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeCopy" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_copy_num" app:iconSize="18dp" app:iconGravity="textStart"
                         android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp"
                         android:text="@string/dashboard_copy" app:cornerRadius="12dp" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomePaste" style="@style/Widget.Material3.Button.OutlinedButton"
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomePaste" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_paste" app:iconSize="18dp" app:iconGravity="textStart"
                         android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp" android:layout_marginStart="8dp"
                         android:text="@string/dashboard_paste" app:cornerRadius="12dp" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomePrev" style="@style/Widget.Material3.Button.OutlinedButton"
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomePrev" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_tab_prev" app:iconSize="18dp" app:iconGravity="textStart"
                         android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp"
                         android:text="@string/dashboard_previous" app:cornerRadius="12dp" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeNext" style="@style/Widget.Material3.Button.OutlinedButton"
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeNext" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_tab_next" app:iconSize="18dp" app:iconGravity="textStart"
                         android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp" android:layout_marginStart="8dp"
                         android:text="@string/dashboard_next" app:cornerRadius="12dp" />
                 </LinearLayout>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
                     android:text="@string/dashboard_shortcuts" android:textColor="@color/text_primary" android:textSize="18sp" android:textStyle="bold" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeMacros" style="@style/Widget.Material3.Button.OutlinedButton"
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeMacros" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_auto_awesome" app:iconSize="18dp" app:iconGravity="textStart"
                         android:layout_width="0dp" android:layout_weight="1" android:layout_height="64dp"
                         android:text="@string/dashboard_macros" app:cornerRadius="12dp" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeSuper" style="@style/Widget.Material3.Button.OutlinedButton"
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnHomeSuper" style="@style/Widget.Material3.Button.OutlinedButton" app:icon="@drawable/ic_auto_awesome" app:iconSize="18dp" app:iconGravity="textStart"
                         android:layout_width="0dp" android:layout_weight="1" android:layout_height="64dp" android:layout_marginStart="8dp"
                         android:text="Super" app:cornerRadius="12dp" />
                 </LinearLayout>
@@ -549,6 +549,7 @@
                     android:layout_height="wrap_content" android:orientation="vertical" />
             <!-- Custom Buttons & Macros Header -->
             <LinearLayout
+                android:id="@+id/layoutMacrosHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -919,17 +920,17 @@
 
     <LinearLayout android:id="@+id/mainNavigation" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:padding="6dp" android:background="@drawable/bg_header_bar">
-        <com.google.android.material.button.MaterialButton android:id="@+id/navHome" style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:minWidth="0dp"
+        <com.google.android.material.button.MaterialButton android:id="@+id/navHome" style="@style/Widget.Material3.Button.TextButton" app:icon="@drawable/ic_home_dashboard" app:iconSize="20dp" app:iconGravity="textTop" app:iconPadding="2dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="64dp" android:minWidth="0dp"
             android:paddingStart="2dp" android:paddingEnd="2dp" android:textSize="11sp" android:text="@string/dashboard_home" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/navControl" style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:minWidth="0dp"
+        <com.google.android.material.button.MaterialButton android:id="@+id/navControl" style="@style/Widget.Material3.Button.TextButton" app:icon="@drawable/ic_touchpad" app:iconSize="20dp" app:iconGravity="textTop" app:iconPadding="2dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="64dp" android:minWidth="0dp"
             android:paddingStart="2dp" android:paddingEnd="2dp" android:textSize="11sp" android:text="@string/dashboard_control" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/navAutomation" style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:minWidth="0dp"
+        <com.google.android.material.button.MaterialButton android:id="@+id/navAutomation" style="@style/Widget.Material3.Button.TextButton" app:icon="@drawable/ic_auto_awesome" app:iconSize="20dp" app:iconGravity="textTop" app:iconPadding="2dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="64dp" android:minWidth="0dp"
             android:paddingStart="2dp" android:paddingEnd="2dp" android:textSize="11sp" android:text="@string/dashboard_automation" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/navSettings" style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:minWidth="0dp"
+        <com.google.android.material.button.MaterialButton android:id="@+id/navSettings" style="@style/Widget.Material3.Button.TextButton" app:icon="@drawable/ic_settings" app:iconSize="20dp" app:iconGravity="textTop" app:iconPadding="2dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="64dp" android:minWidth="0dp"
             android:paddingStart="2dp" android:paddingEnd="2dp" android:textSize="11sp" android:text="@string/dashboard_settings" />
     </LinearLayout>
 

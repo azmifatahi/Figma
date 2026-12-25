@@ -1192,7 +1192,17 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     private fun setupDashboard(initialSection: Int) {
         val nav = listOf(R.id.navHome, R.id.navControl, R.id.navAutomation, R.id.navSettings)
         nav.forEachIndexed { index, id -> findViewById<View>(id).setOnClickListener { showDashboardSection(index) } }
-        findViewById<View>(R.id.btnHomeMacros).setOnClickListener { showDashboardSection(2) }
+        findViewById<View>(R.id.btnHomeMacros).setOnClickListener {
+            showDashboardSection(2)
+            findViewById<View>(R.id.layoutMacrosHeader).post {
+                val header = findViewById<View>(R.id.layoutMacrosHeader)
+                val scroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.mainScroll)
+                val bounds = android.graphics.Rect()
+                header.getDrawingRect(bounds)
+                scroll.offsetDescendantRectToMyCoords(header, bounds)
+                scroll.smoothScrollTo(0, bounds.top)
+            }
+        }
         findViewById<View>(R.id.btnHomeSuper).setOnClickListener { showDashboardSection(2) }
         fun send(action: () -> Boolean): Boolean {
             val ok = BluetoothBridgeClient.lastStatus.isConnected && action()
@@ -1223,7 +1233,9 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         listOf(R.id.navHome, R.id.navControl, R.id.navAutomation, R.id.navSettings).forEachIndexed { i, id ->
             findViewById<com.google.android.material.button.MaterialButton>(id).apply {
                 isSelected = i == index
-                setTextColor(ContextCompat.getColor(this@MainActivity, if (i == index) R.color.color_accent else R.color.text_muted))
+                val color = ContextCompat.getColor(this@MainActivity, if (i == index) R.color.color_accent else R.color.text_muted)
+                setTextColor(color)
+                iconTint = ColorStateList.valueOf(color)
                 typeface = if (i == index) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
             }
         }
