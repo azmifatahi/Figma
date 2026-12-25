@@ -1,4 +1,4 @@
-# ZolTools v2.8.18 — Bluetooth Desktop Control & Macro Hub
+# ZolTools v3.0.0 — Bluetooth Desktop Control & Macro Hub
 
 **Zero-network, firewall-friendly Android ↔ Windows remote control & macro automation over Bluetooth Classic SPP/RFCOMM.**
 
@@ -6,7 +6,10 @@
 
 ---
 
-## جديد في الإصدار 2.8.18
+## جديد في الإصدار 3.0.0
+
+- تنظيم واجهة الهاتف إلى الرئيسية والتحكم والأتمتة والإعدادات، مع أزرار سريعة للنسخ واللصق والتنقل بين التبويبات.
+- واجهة اللابتوب بقائمة أقسام واضحة للاتصال والماكرو وSuper وGenesys والإعدادات، مع الإبقاء على البيانات والوظائف السابقة.
 
 - أزرار **Super** المركّبة تُنشأ من اللابتوب، وتجمع النسخ والبحث عن الرقم والماكرو والتبويبات واللصق والانتظار بالترتيب. يمكن اختبارها وتشغيلها باختصار نصي أو من قسم Super في الهاتف.
 - يتوقف التنفيذ عند فشل النسخ أو إلغائه، ويطلب اختيار الرقم عند تعدد النتائج. تُحفظ الأزرار المركّبة ضمن نسخ اللابتوب الاحتياطية.
@@ -24,7 +27,10 @@
 
 ## English
 
-### What's new in v2.8.18
+### What's new in v3.0.0
+
+- A new phone dashboard separates home, controls, automation and settings, with quick copy, paste and browser-tab actions.
+- The desktop app groups connection, macros, Super, Genesys and settings in a clearer navigation while retaining existing data and features.
 
 - Create **Super** compound buttons on the desktop with copy/scan, macros, browser tabs, paste and waits. Run them by desktop text shortcut or from the phone overlay.
 - A failed or cancelled copy stops the sequence; choose a number when several are found. Desktop backups include compound buttons.
@@ -43,7 +49,7 @@
 
 ### Overview
 
-**ZolTools v2.8.18** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
+**ZolTools v3.0.0** is a standalone, firewall-friendly desktop & mobile companion designed to run smoothly on locked-down corporate Windows laptops (including strict enterprise firewalls such as **Symantec Endpoint Protection**):
 
 - **Zero TCP/UDP sockets:** No `127.0.0.1` or `0.0.0.0` listeners, no local HTTP/WebSocket servers, no Wi-Fi/Hotspot requirement, and no browser extension needed.
 - **Standalone Windows Desktop App (`ZolTools-Desktop.exe`):** Single-file Python 3.11 + PySide6 executable that communicates directly with your Android phone over **Bluetooth Classic SPP/RFCOMM** (UUID `00001101-0000-1000-8000-00805F9B34FB`), with an automatic **Bluetooth COM port** fallback.

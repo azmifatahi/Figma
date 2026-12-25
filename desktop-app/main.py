@@ -2283,7 +2283,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self.btn_banner_stop = QPushButton()
             self.btn_banner_stop.setObjectName("DangerBtn")
             self.btn_banner_stop.setCursor(hand)
-            self.btn_banner_stop.clicked.connect(self._automator.stop_macro)
+            self.btn_banner_stop.clicked.connect(self._stop_all_automation)
             b_lay.addWidget(self.lbl_banner_macro, 1)
             b_lay.addWidget(self.btn_banner_stop)
             outer.addWidget(self.banner_macro)
@@ -2844,6 +2844,35 @@ def run_gui(*, self_test: bool = False) -> int:
             right_col.setContentsMargins(2, 2, 2, 4)
             right_col.setSpacing(12)
 
+            dashboard_card = QFrame()
+            dashboard_card.setObjectName("Card")
+            dashboard_layout = QVBoxLayout(dashboard_card)
+            dashboard_layout.setContentsMargins(18, 14, 18, 14)
+            dashboard_layout.setSpacing(10)
+            self.lbl_dashboard_title = QLabel()
+            self.lbl_dashboard_title.setObjectName("Title")
+            self.lbl_dashboard_status = QLabel()
+            self.lbl_dashboard_status.setObjectName("Secondary")
+            self.lbl_dashboard_status.setWordWrap(True)
+            dashboard_layout.addWidget(self.lbl_dashboard_title)
+            dashboard_layout.addWidget(self.lbl_dashboard_status)
+            dashboard_actions = QHBoxLayout()
+            self.btn_dashboard_copy = QPushButton()
+            self.btn_dashboard_copy.setObjectName("AccentBtn")
+            self.btn_dashboard_copy.setMinimumHeight(40)
+            self.btn_dashboard_copy.clicked.connect(self._copy_scan_from_button)
+            self.btn_dashboard_super = QPushButton("Super")
+            self.btn_dashboard_super.setMinimumHeight(40)
+            self.btn_dashboard_super.clicked.connect(self._open_super_manager)
+            self.btn_dashboard_paste = QPushButton()
+            self.btn_dashboard_paste.setMinimumHeight(40)
+            self.btn_dashboard_paste.clicked.connect(self._paste_from_dashboard)
+            dashboard_actions.addWidget(self.btn_dashboard_copy)
+            dashboard_actions.addWidget(self.btn_dashboard_paste)
+            dashboard_actions.addWidget(self.btn_dashboard_super)
+            dashboard_layout.addLayout(dashboard_actions)
+            right_col.addWidget(dashboard_card)
+
             macro_card = QFrame()
             macro_card.setObjectName("Card")
             mc_lay = QVBoxLayout(macro_card)
@@ -2962,7 +2991,60 @@ def run_gui(*, self_test: bool = False) -> int:
             splitter.setStretchFactor(1, 1)
             init_left = min(430, max(360, int(init_w * 0.37)))
             splitter.setSizes([init_left, max(340, init_w - init_left - 44)])
-            outer.addWidget(splitter, 1)
+            self._dashboard_cards = {"bluetooth": bt_card, "settings": set_card, "genesys": gen_card,
+                                     "backup": bkp_card, "updates": upd_card, "macros": macro_card,
+                                     "log": log_card, "overview": dashboard_card}
+            self._dashboard_left = left_scroll
+            self._dashboard_right = right_widget
+            self._dashboard_page = "overview"
+            body = QHBoxLayout()
+            body.setSpacing(10)
+            navigation = QFrame()
+            navigation.setObjectName("Card")
+            navigation.setMinimumWidth(145)
+            navigation.setMaximumWidth(190)
+            nav_layout = QVBoxLayout(navigation)
+            nav_layout.setContentsMargins(10, 14, 10, 14)
+            nav_layout.setSpacing(6)
+            self.lbl_dashboard_brand = QLabel("ZolTools")
+            self.lbl_dashboard_brand.setObjectName("Title")
+            nav_layout.addWidget(self.lbl_dashboard_brand)
+            self._nav_buttons = {}
+            for page in ("overview", "control", "macros", "super", "genesys", "settings"):
+                button = QPushButton()
+                button.setMinimumHeight(40)
+                button.setCursor(hand)
+                button.clicked.connect(lambda _checked=False, selected=page: self._select_dashboard_page(selected))
+                nav_layout.addWidget(button)
+                self._nav_buttons[page] = button
+            nav_layout.addStretch(1)
+            body.addWidget(navigation)
+            body.addWidget(splitter, 1)
+            outer.addLayout(body, 1)
+            self._select_dashboard_page("overview")
+
+        def _select_dashboard_page(self, page: str) -> None:
+            if page == "super":
+                self._open_super_manager()
+                return
+            if page not in ("overview", "control", "macros", "genesys", "settings"):
+                return
+            self._dashboard_page = page
+            enabled = {
+                "overview": {"overview", "macros", "log"},
+                "control": {"bluetooth"},
+                "macros": {"macros", "log"},
+                "genesys": {"genesys"},
+                "settings": {"settings", "backup", "updates"},
+            }[page]
+            for key, card in self._dashboard_cards.items():
+                card.setVisible(key in enabled)
+            self._dashboard_left.setVisible(page in ("control", "genesys", "settings"))
+            self._dashboard_right.setVisible(page in ("overview", "macros"))
+            for key, button in self._nav_buttons.items():
+                button.setObjectName("PrimaryBtn" if key == page else "SmallBtn")
+                button.style().unpolish(button)
+                button.style().polish(button)
 
         def _setup_tray(self) -> None:
             self._tray: Optional[QSystemTrayIcon] = None
@@ -3188,6 +3270,17 @@ def run_gui(*, self_test: bool = False) -> int:
         def _retranslate(self) -> None:
             lang = self._lang
             self.setWindowTitle(f"{tr('app_title', lang)} v{APP_VERSION}")
+            nav_labels = {
+                "overview": ("Overview", "نظرة عامة"), "control": ("Phone control", "التحكم بالهاتف"),
+                "macros": ("Macros", "الماكرو"), "super": ("Super", "سوبر"),
+                "genesys": ("Genesys", "جينيسيس"), "settings": ("Settings", "الإعدادات"),
+            }
+            for key, (en, ar) in nav_labels.items():
+                self._nav_buttons[key].setText(ar if is_rtl(lang) else en)
+            self.lbl_dashboard_title.setText("نظرة عامة" if is_rtl(lang) else "Overview")
+            self.btn_dashboard_copy.setText(tr("copy_scan_button", lang))
+            self.btn_dashboard_paste.setText("لصق" if is_rtl(lang) else "Paste")
+            self.btn_dashboard_super.setText("سوبر" if is_rtl(lang) else "Super")
             self.lbl_title.setText(tr("app_title", lang))
             self.lbl_subtitle.setText(tr("app_subtitle", lang))
             self.lbl_enterprise.setText(tr("enterprise_badge", lang))
@@ -3599,6 +3692,7 @@ def run_gui(*, self_test: bool = False) -> int:
             else:
                 text = tr("status_stopped", lang)
             self.lbl_status_text.setText(text)
+            self.lbl_dashboard_status.setText("●  " + text)
             if self._tray is not None:
                 self._tray.setToolTip(f"ZolTools Desktop — {text}")
             is_bad = status.state in ("unavailable", "error")
@@ -3687,6 +3781,33 @@ def run_gui(*, self_test: bool = False) -> int:
             message = tr("copy_scan_no_target", self._lang)
             self._append_log(message)
             QMessageBox.information(self, tr("copy_scan_button", self._lang), message)
+
+        def _paste_from_dashboard(self) -> None:
+            if self._automator.is_running or self._copy_in_flight or (self._super_controller is not None and self._super_controller.is_running):
+                self._append_log("Automation busy")
+                return
+            target = self._last_external_hwnd
+            if sys.platform != "win32" or not target:
+                self._copy_scan_target_error()
+                return
+            try:
+                user32 = ctypes.windll.user32
+                pid = ctypes.c_uint32()
+                user32.GetWindowThreadProcessId(ctypes.c_void_p(target), ctypes.byref(pid))
+                if not user32.IsWindow(ctypes.c_void_p(target)) or pid.value != self._last_external_pid:
+                    raise ValueError("window closed or replaced")
+                user32.SetForegroundWindow(ctypes.c_void_p(target))
+            except Exception:
+                self._copy_scan_target_error()
+                return
+            def paste_if_focused():
+                user32.GetForegroundWindow.restype = ctypes.c_void_p
+                if not self._is_quitting and int(user32.GetForegroundWindow() or 0) == target:
+                    if not self._automator.is_running and not self._copy_in_flight and not (self._super_controller and self._super_controller.is_running):
+                        self._automator.paste_text(None, normalize_phone_clipboard=True)
+                elif not self._is_quitting:
+                    self._copy_scan_target_error()
+            QTimer.singleShot(100, paste_if_focused)
 
         def _copy_scan_from_button(self) -> None:
             target = self._last_external_hwnd
@@ -5630,6 +5751,14 @@ def run_gui(*, self_test: bool = False) -> int:
                 history_path = _APP_DIR.parent / "updates" / "changelog_history.json"
             history = json.loads(history_path.read_text(encoding="utf-8"))
             assert history and history[0].get("version"), "Bundled release history missing"
+            for page in ("control", "macros", "genesys", "settings", "overview"):
+                window._select_dashboard_page(page)
+                app.processEvents()
+                assert window._dashboard_page == page
+                if page == "control": assert not window._dashboard_cards["bluetooth"].isHidden()
+                if page == "settings": assert not window._dashboard_cards["backup"].isHidden()
+                if page == "overview": assert not window._dashboard_cards["overview"].isHidden()
+
             sample_steps = [
                 MacroStep(type=t, x=120, y=240, text="hello", keys=["ctrl", "c"], delay_ms=500, scroll_dy=3)
                 for t in ("CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "DRAG", "WAIT", "COPY_SELECTION", "PASTE_TEXT", "TYPE_TEXT", "HOTKEY", "SCROLL")

@@ -53,6 +53,9 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, UpdateManager.Listener {
+    private var dashboardSection = 0
+    private var pendingDashboardCopy = false
+
 
     companion object {
         @Volatile
@@ -347,6 +350,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         findViewById<View>(R.id.btnAppSettings).setOnClickListener { showAppSettings() }
         hydrateSettings()
         setupListeners()
+        setupDashboard(savedInstanceState?.getInt("dashboardSection") ?: 0)
 
         macrosAdapter = MacrosAdapter()
         rvMacros.layoutManager = LinearLayoutManager(this)
@@ -1180,6 +1184,108 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         btnOverlayToggle.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("dashboardSection", dashboardSection)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun setupDashboard(initialSection: Int) {
+        val nav = listOf(R.id.navHome, R.id.navControl, R.id.navAutomation, R.id.navSettings)
+        nav.forEachIndexed { index, id -> findViewById<View>(id).setOnClickListener { showDashboardSection(index) } }
+        findViewById<View>(R.id.btnHomeMacros).setOnClickListener { showDashboardSection(2) }
+        findViewById<View>(R.id.btnHomeSuper).setOnClickListener { showDashboardSection(2) }
+        fun send(action: () -> Boolean): Boolean {
+            val ok = BluetoothBridgeClient.lastStatus.isConnected && action()
+            if (!ok) Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
+            return ok
+        }
+        findViewById<View>(R.id.tvHomeConnection).setOnClickListener { showDashboardSection(1) }
+        findViewById<View>(R.id.btnHomeCopy).setOnClickListener { view ->
+            if (pendingDashboardCopy) return@setOnClickListener
+            pendingDashboardCopy = send { BluetoothBridgeClient.sendCopySelection(autoDetect = true) }
+            if (pendingDashboardCopy) {
+                Toast.makeText(this, R.string.overlay_copy_scanning, Toast.LENGTH_SHORT).show()
+                view.postDelayed({ pendingDashboardCopy = false }, 15_000L)
+            }
+        }
+        findViewById<View>(R.id.btnHomePaste).setOnClickListener { send { BluetoothBridgeClient.sendPasteText() } }
+        findViewById<View>(R.id.btnHomePrev).setOnClickListener { send { BluetoothBridgeClient.sendHotkey(listOf("ctrl", "shift", "tab")) } }
+        findViewById<View>(R.id.btnHomeNext).setOnClickListener { send { BluetoothBridgeClient.sendHotkey(listOf("ctrl", "tab")) } }
+        showDashboardSection(initialSection.coerceIn(0, 3))
+        renderDashboardSuper()
+    }
+
+    private fun showDashboardSection(index: Int) {
+        dashboardSection = index
+        listOf(R.id.sectionHome, R.id.sectionControl, R.id.sectionAutomation, R.id.sectionSettings).forEachIndexed { i, id ->
+            findViewById<View>(id).visibility = if (i == index) View.VISIBLE else View.GONE
+        }
+        listOf(R.id.navHome, R.id.navControl, R.id.navAutomation, R.id.navSettings).forEachIndexed { i, id ->
+            findViewById<com.google.android.material.button.MaterialButton>(id).apply {
+                isSelected = i == index
+                setTextColor(ContextCompat.getColor(this@MainActivity, if (i == index) R.color.color_accent else R.color.text_muted))
+                typeface = if (i == index) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+            }
+        }
+        findViewById<androidx.core.widget.NestedScrollView>(R.id.mainScroll).post {
+            findViewById<androidx.core.widget.NestedScrollView>(R.id.mainScroll).scrollTo(0, 0)
+        }
+    }
+
+    private fun renderDashboardSuper() {
+        val container = findViewById<LinearLayout>(R.id.containerMainSuper)
+        container.removeAllViews()
+        val title = TextView(this).apply {
+            text = "Super"
+            textSize = 17f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            setPadding(0, 8, 0, 8)
+        }
+        container.addView(title)
+        val buttons = if (BluetoothBridgeClient.lastStatus.isConnected) BluetoothBridgeClient.superButtons else emptyList()
+        if (buttons.isEmpty()) container.addView(TextView(this).apply {
+            setText(R.string.dashboard_super_empty)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+            setPadding(0, 0, 0, 12)
+        })
+        buttons.forEach { item ->
+            val button = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = item.name
+                setOnClickListener {
+                    if (!BluetoothBridgeClient.sendRunSuper(item.id)) Toast.makeText(this@MainActivity, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
+                }
+            }
+            container.addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    override fun onSuperButtonsChanged() { renderDashboardSuper() }
+
+    override fun onPhoneCandidatesDetected(selected: String, candidates: List<BluetoothBridgeClient.CopiedPhoneCandidate>, source: String) {
+        if (!pendingDashboardCopy) return
+        pendingDashboardCopy = false
+        if (candidates.size < 2 || isFinishing || isDestroyed) return
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dashboard_copy)
+            .setItems(candidates.map { it.phone }.toTypedArray()) { _, index -> BluetoothBridgeClient.sendSelectCopiedPhone(candidates[index]) }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    override fun onSuperCandidates(promptId: String, candidates: List<BluetoothBridgeClient.CopiedPhoneCandidate>) {
+        if (isFinishing || isDestroyed || FloatingOverlayService.isRunning) return
+        var responded = false
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dashboard_copy)
+            .setItems(candidates.map { it.phone }.toTypedArray()) { _, index ->
+                responded = true
+                BluetoothBridgeClient.sendSuperChoice(promptId, index)
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> responded = true; BluetoothBridgeClient.sendStopMacro() }
+            .setOnCancelListener { if (!responded) BluetoothBridgeClient.sendStopMacro() }
+            .show()
+    }
+
     private fun renderConnectionStatus(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         val colorRes: Int
         val label: String
@@ -1219,6 +1325,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
 
         viewStatusDot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
         tvConnectionStatus.text = label
+        findViewById<TextView>(R.id.tvHomeConnection).text = label
 
         if (!snapshot.errorMessage.isNullOrBlank() &&
             (snapshot.state == BluetoothBridgeClient.ConnectionState.ERROR ||
@@ -1472,6 +1579,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     // BluetoothBridgeClient.Listener
     override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
         renderConnectionStatus(snapshot)
+        renderDashboardSuper()
         reloadMacros()
     }
 
@@ -1495,6 +1603,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
     }
 
     override fun onCommandResult(command: String, ok: Boolean, message: String?) {
+        if (!ok && command == "COPY_SELECTION") pendingDashboardCopy = false
         if (!ok && !message.isNullOrBlank()) {
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         }

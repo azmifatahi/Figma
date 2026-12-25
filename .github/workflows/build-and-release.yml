@@ -120,6 +120,21 @@ jobs:
                       candidate = f"{major}.{minor}.{patch}"
               version = candidate
 
+          # An explicitly prepared future release note may request a major/minor
+          # release without publishing a premature update manifest. Existing tags,
+          # manual versions, and tag builds retain their established behaviour.
+          if not input_ver and not is_tag:
+              try:
+                  release_notes = json.loads(Path("updates/release_notes.json").read_text(encoding="utf-8"))
+                  requested = str(release_notes.get("version", "")) if isinstance(release_notes, dict) else ""
+                  if (re.fullmatch(r"\d+\.\d+\.\d+", requested)
+                          and parse_semver(requested) > parse_semver(cur_version)
+                          and parse_semver(requested) >= parse_semver(version)
+                          and not tag_exists(f"v{requested}")):
+                      version = requested
+              except (OSError, ValueError, TypeError):
+                  pass
+
           version_code = max(cur_code + 1, run_number, 3)
           tag_name = f"v{version}"
           repo = os.environ["GITHUB_REPOSITORY"]
