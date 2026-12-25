@@ -1,28 +1,28 @@
 {
-  "version": "3.0.0",
-  "version_code": 74,
-  "released_at": "2026-12-25T01:47:01Z",
+  "version": "3.0.1",
+  "version_code": 78,
+  "released_at": "2026-12-25T02:51:32Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.0/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v3.0.0",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.1/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v3.0.1",
   "changelog": {
-    "en": "A redesigned ZolTools experience: a clearer phone dashboard and navigation, quick copy, paste and browser-tab controls, and organized desktop sections for connection, macros, Super, Genesys and settings. Existing macros, Super buttons, Bluetooth, backups and updates remain available.",
-    "ar": "واجهة ZolTools جديدة: صفحة رئيسية للهاتف وأقسام أوضح، مع النسخ واللصق وتغيير تبويبات المتصفح بسرعة، وتنظيم أقسام اللابتوب للاتصال والماكرو وSuper وGenesys والإعدادات. تظل الماكروهات وأزرار Super والبلوتوث والنسخ الاحتياطية والتحديثات متاحة."
+    "en": "A closer visual match to the selected ZolTools designs: Cairo typography, deeper navy surfaces, turquoise and violet accents, redesigned connection and shortcut cards, and a desktop overview showing your actual macros and Super buttons. Existing light and dark theme preferences, controls, and floating overlay remain available.",
+    "ar": "تحسين الشكل ليقترب من تصميم ZolTools المختار: خط Cairo، وخلفيات كحلية أعمق، ولمسات تركوازية وبنفسجية، وبطاقات اتصال واختصارات جديدة، وصفحة لابتوب تعرض الماكرو وأزرار Super الفعلية. تظل خيارات المظهر الفاتح والداكن والوظائف والنافذة العائمة متاحة."
   },
   "desktop": {
-    "version": "3.0.0",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.0/ZolTools-Desktop.exe",
-    "sha256": "61e339b33f2c3b2d2e5398ca44579576c2301c2048a2d0c79b1c6f5db4d17ce5",
-    "changelog_en": "A redesigned ZolTools experience: a clearer phone dashboard and navigation, quick copy, paste and browser-tab controls, and organized desktop sections for connection, macros, Super, Genesys and settings. Existing macros, Super buttons, Bluetooth, backups and updates remain available.",
-    "changelog_ar": "واجهة ZolTools جديدة: صفحة رئيسية للهاتف وأقسام أوضح، مع النسخ واللصق وتغيير تبويبات المتصفح بسرعة، وتنظيم أقسام اللابتوب للاتصال والماكرو وSuper وGenesys والإعدادات. تظل الماكروهات وأزرار Super والبلوتوث والنسخ الاحتياطية والتحديثات متاحة."
+    "version": "3.0.1",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.1/ZolTools-Desktop.exe",
+    "sha256": "4b47e830d14453dda4df646ed674ea4293b5fc42b506cc65e5e02e66183b26da",
+    "changelog_en": "A closer visual match to the selected ZolTools designs: Cairo typography, deeper navy surfaces, turquoise and violet accents, redesigned connection and shortcut cards, and a desktop overview showing your actual macros and Super buttons. Existing light and dark theme preferences, controls, and floating overlay remain available.",
+    "changelog_ar": "تحسين الشكل ليقترب من تصميم ZolTools المختار: خط Cairo، وخلفيات كحلية أعمق، ولمسات تركوازية وبنفسجية، وبطاقات اتصال واختصارات جديدة، وصفحة لابتوب تعرض الماكرو وأزرار Super الفعلية. تظل خيارات المظهر الفاتح والداكن والوظائف والنافذة العائمة متاحة."
   },
   "android": {
-    "version": "3.0.0",
-    "version_code": 74,
+    "version": "3.0.1",
+    "version_code": 78,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.0/zoltools.apk",
-    "sha256": "682fbae0240d1b01e1750bcb452addf74b80f656e87b8924e0444b7dee097b38",
-    "changelog_en": "A redesigned ZolTools experience: a clearer phone dashboard and navigation, quick copy, paste and browser-tab controls, and organized desktop sections for connection, macros, Super, Genesys and settings. Existing macros, Super buttons, Bluetooth, backups and updates remain available.",
-    "changelog_ar": "واجهة ZolTools جديدة: صفحة رئيسية للهاتف وأقسام أوضح، مع النسخ واللصق وتغيير تبويبات المتصفح بسرعة، وتنظيم أقسام اللابتوب للاتصال والماكرو وSuper وGenesys والإعدادات. تظل الماكروهات وأزرار Super والبلوتوث والنسخ الاحتياطية والتحديثات متاحة."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.1/zoltools.apk",
+    "sha256": "6cd8186b93fe1b5291fb9cd6c8f86359c3acea3ffab08f22c091e9590b69a739",
+    "changelog_en": "A closer visual match to the selected ZolTools designs: Cairo typography, deeper navy surfaces, turquoise and violet accents, redesigned connection and shortcut cards, and a desktop overview showing your actual macros and Super buttons. Existing light and dark theme preferences, controls, and floating overlay remain available.",
+    "changelog_ar": "تحسين الشكل ليقترب من تصميم ZolTools المختار: خط Cairo، وخلفيات كحلية أعمق، ولمسات تركوازية وبنفسجية، وبطاقات اتصال واختصارات جديدة، وصفحة لابتوب تعرض الماكرو وأزرار Super الفعلية. تظل خيارات المظهر الفاتح والداكن والوظائف والنافذة العائمة متاحة."
   }
 }
