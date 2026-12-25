@@ -1,28 +1,28 @@
 {
-  "version": "2.8.18",
-  "version_code": 71,
-  "released_at": "2026-12-24T21:23:37Z",
+  "version": "3.0.0",
+  "version_code": 74,
+  "released_at": "2026-12-25T01:47:01Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.18/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v2.8.18",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.0/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v3.0.0",
   "changelog": {
-    "en": "Create Super compound buttons on the desktop to run copy/number scan, saved macros, browser tab navigation, paste and configurable waits in order. Run them from the phone overlay or a configurable desktop shortcut, select among multiple detected numbers, monitor progress and stop execution. Compound buttons are included in desktop backups.",
-    "ar": "إنشاء أزرار Super المركّبة من اللابتوب لتنفيذ نسخ التحديد أو البحث عن الرقم، والماكروهات المحفوظة، والتنقل بين تبويبات المتصفح، واللصق والانتظار بالترتيب. تشغيلها من النافذة العائمة أو باختصار قابل للتعيين في اللابتوب، مع اختيار الرقم عند تعدد النتائج وعرض التقدم والإيقاف. تشمل النسخة الاحتياطية في اللابتوب الأزرار المركّبة."
+    "en": "A redesigned ZolTools experience: a clearer phone dashboard and navigation, quick copy, paste and browser-tab controls, and organized desktop sections for connection, macros, Super, Genesys and settings. Existing macros, Super buttons, Bluetooth, backups and updates remain available.",
+    "ar": "واجهة ZolTools جديدة: صفحة رئيسية للهاتف وأقسام أوضح، مع النسخ واللصق وتغيير تبويبات المتصفح بسرعة، وتنظيم أقسام اللابتوب للاتصال والماكرو وSuper وGenesys والإعدادات. تظل الماكروهات وأزرار Super والبلوتوث والنسخ الاحتياطية والتحديثات متاحة."
   },
   "desktop": {
-    "version": "2.8.18",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.18/ZolTools-Desktop.exe",
-    "sha256": "6aa4d106a3254ae1b74ce841d4f9d1e51dee5770e594f8ff8ede7e3a35e6363d",
-    "changelog_en": "Create Super compound buttons on the desktop to run copy/number scan, saved macros, browser tab navigation, paste and configurable waits in order. Run them from the phone overlay or a configurable desktop shortcut, select among multiple detected numbers, monitor progress and stop execution. Compound buttons are included in desktop backups.",
-    "changelog_ar": "إنشاء أزرار Super المركّبة من اللابتوب لتنفيذ نسخ التحديد أو البحث عن الرقم، والماكروهات المحفوظة، والتنقل بين تبويبات المتصفح، واللصق والانتظار بالترتيب. تشغيلها من النافذة العائمة أو باختصار قابل للتعيين في اللابتوب، مع اختيار الرقم عند تعدد النتائج وعرض التقدم والإيقاف. تشمل النسخة الاحتياطية في اللابتوب الأزرار المركّبة."
+    "version": "3.0.0",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.0/ZolTools-Desktop.exe",
+    "sha256": "61e339b33f2c3b2d2e5398ca44579576c2301c2048a2d0c79b1c6f5db4d17ce5",
+    "changelog_en": "A redesigned ZolTools experience: a clearer phone dashboard and navigation, quick copy, paste and browser-tab controls, and organized desktop sections for connection, macros, Super, Genesys and settings. Existing macros, Super buttons, Bluetooth, backups and updates remain available.",
+    "changelog_ar": "واجهة ZolTools جديدة: صفحة رئيسية للهاتف وأقسام أوضح، مع النسخ واللصق وتغيير تبويبات المتصفح بسرعة، وتنظيم أقسام اللابتوب للاتصال والماكرو وSuper وGenesys والإعدادات. تظل الماكروهات وأزرار Super والبلوتوث والنسخ الاحتياطية والتحديثات متاحة."
   },
   "android": {
-    "version": "2.8.18",
-    "version_code": 71,
+    "version": "3.0.0",
+    "version_code": 74,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v2.8.18/zoltools.apk",
-    "sha256": "ae072289d4b2dfaf443645caef082b054a20050835d294a90f5ae1f2441408b0",
-    "changelog_en": "Create Super compound buttons on the desktop to run copy/number scan, saved macros, browser tab navigation, paste and configurable waits in order. Run them from the phone overlay or a configurable desktop shortcut, select among multiple detected numbers, monitor progress and stop execution. Compound buttons are included in desktop backups.",
-    "changelog_ar": "إنشاء أزرار Super المركّبة من اللابتوب لتنفيذ نسخ التحديد أو البحث عن الرقم، والماكروهات المحفوظة، والتنقل بين تبويبات المتصفح، واللصق والانتظار بالترتيب. تشغيلها من النافذة العائمة أو باختصار قابل للتعيين في اللابتوب، مع اختيار الرقم عند تعدد النتائج وعرض التقدم والإيقاف. تشمل النسخة الاحتياطية في اللابتوب الأزرار المركّبة."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.0/zoltools.apk",
+    "sha256": "682fbae0240d1b01e1750bcb452addf74b80f656e87b8924e0444b7dee097b38",
+    "changelog_en": "A redesigned ZolTools experience: a clearer phone dashboard and navigation, quick copy, paste and browser-tab controls, and organized desktop sections for connection, macros, Super, Genesys and settings. Existing macros, Super buttons, Bluetooth, backups and updates remain available.",
+    "changelog_ar": "واجهة ZolTools جديدة: صفحة رئيسية للهاتف وأقسام أوضح، مع النسخ واللصق وتغيير تبويبات المتصفح بسرعة، وتنظيم أقسام اللابتوب للاتصال والماكرو وSuper وGenesys والإعدادات. تظل الماكروهات وأزرار Super والبلوتوث والنسخ الاحتياطية والتحديثات متاحة."
   }
 }
