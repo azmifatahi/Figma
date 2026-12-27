@@ -152,3 +152,35 @@ def test_copy_scan_shortcut_is_persisted_and_conflicts_with_macros():
     for i, char in enumerate('cp1'):
         result = matcher.feed(char, 'anywhere', restored.macro_shortcuts, 'target', False, 1 + i * .1)
     assert result == COPY_SCAN_SHORTCUT_ID
+
+
+def test_text_shortcut_dispatch_only_from_editable_focus(monkeypatch):
+    import pytest
+    import types
+    import macro_shortcuts as ms
+    import screen_scanner as ss
+    class Element:
+        def GetCachedPropertyValue(self, prop): return {30019: False, 30003: 50004, 30002: 42}[prop]
+        def GetRuntimeId(self): return [42, 99]
+    class Automation:
+        def CreateCacheRequest(self): return types.SimpleNamespace(AddProperty=lambda _: None)
+        def GetFocusedElementBuildCache(self, _): return Element()
+    class Worker:
+        def run(self, fn, **kwargs): return fn()
+    class Events:
+        def __init__(self): self.items = [(83, 0, False, False, 10, 1), (51, 0, False, False, 10, 1.1)]
+        def get(self, timeout):
+            if self.items: return self.items.pop(0)
+            listener._stop.set()
+            raise __import__('queue').Empty()
+    monkeypatch.setattr(ms, '_FOCUS_WORKER', Worker())
+    monkeypatch.setattr(ss, '_get_uia_client', lambda: (None, Automation(), ''))
+    monkeypatch.setattr(ms.time, 'monotonic', lambda: 1.2)
+    events = []
+    listener = ms.GlobalMacroShortcuts(lambda: ('anywhere', {'__text__:a': 's3'}, False),
+                                       lambda *_: pytest.fail('macro handler must not run'),
+                                       lambda key, hwnd, focus: events.append((key, hwnd, focus)))
+    listener._queue = Events()
+    listener._work(types.SimpleNamespace(to_unicode=lambda vk, scan, shift, altgr: chr(vk).lower()),
+                   types.SimpleNamespace(GetForegroundWindow=lambda: 10))
+    assert events == [('__text__:a', 10, (42, (42, 99)))]

@@ -2121,7 +2121,9 @@ def run_gui(*, self_test: bool = False) -> int:
             self.setWindowIcon(self._app_icon)
             self._app.setWindowIcon(self._app_icon)
 
-            self._shortcut_listener = GlobalMacroShortcuts(self._shortcut_snapshot, self._bridge.macro_shortcut.emit)
+            self._text_expanding = threading.Event()
+            self._shortcut_listener = GlobalMacroShortcuts(self._shortcut_snapshot, self._bridge.macro_shortcut.emit,
+                                                           self._expand_text_shortcut)
             self._connect_signals()
             self._build_ui()
             self._setup_tray()
@@ -2601,6 +2603,9 @@ def run_gui(*, self_test: bool = False) -> int:
             self.edit_copy_scan_shortcut.setMaxLength(24)
             self.edit_copy_scan_shortcut.editingFinished.connect(self._save_copy_scan_shortcut)
             set_lay.addWidget(self.edit_copy_scan_shortcut)
+            self.btn_text_snippets = QPushButton()
+            self.btn_text_snippets.clicked.connect(self._open_text_snippets)
+            set_lay.addWidget(self.btn_text_snippets)
             self.lbl_shortcut_mode = QLabel()
             set_lay.addWidget(self.lbl_shortcut_mode)
             self.cmb_shortcut_mode = _NoWheelComboBox()
@@ -3400,6 +3405,7 @@ def run_gui(*, self_test: bool = False) -> int:
             }
             for key, (en, ar) in nav_labels.items():
                 self._nav_buttons[key].setText(ar if is_rtl(lang) else en)
+            self.btn_text_snippets.setText("إدارة الاختصارات النصية" if is_rtl(lang) else "Manage text shortcuts")
             self.chk_super_recovery.setText("مراقبة ماكرو Super (تجريبي)" if is_rtl(lang) else "Monitor Super macros (Beta)")
             self.lbl_super_recovery_hint.setText("قد تعيد الضغطات. تعمل على خطوات الماكرو داخل Super فقط؛ أوقفها قبل الأوامر الحساسة." if is_rtl(lang) else "May repeat clicks. Applies only to macro steps within Super; disable for sensitive actions.")
             self.lbl_dashboard_brand_sub.setText("رفيق البلوتوث والماكرو" if is_rtl(lang) else "Bluetooth & macro companion")
@@ -3755,6 +3761,81 @@ def run_gui(*, self_test: bool = False) -> int:
             self.lbl_normalize_hint.setText(tr("chk_normalize_hint", self._lang, cc=cc))
             self._storage.save_config(self._config)
 
+        def _open_text_snippets(self) -> None:
+            from text_expansion import validate_snippet
+            ar = is_rtl(self._lang)
+            dialog = QDialog(self)
+            dialog.setWindowTitle("الاختصارات النصية" if ar else "Text shortcuts")
+            dialog.resize(560, 390)
+            layout = QVBoxLayout(dialog)
+            info = QLabel("للكتابة التلقائية اختر F8 أو جميع الحقول غير المحمية. قد لا تدعم بعض البرامج التحقق من النص." if ar else "Use F8 or unprotected fields mode. Some apps do not expose text for safe verification.")
+            info.setWordWrap(True)
+            layout.addWidget(info)
+            items = QListWidget()
+            layout.addWidget(items)
+            def refresh():
+                items.clear()
+                for key in self._config.text_snippets:
+                    item = QListWidgetItem(self._config.macro_shortcuts.get(key, ""))
+                    item.setData(Qt.ItemDataRole.UserRole, key)
+                    items.addItem(item)
+            def selected():
+                item = items.currentItem()
+                return item.data(Qt.ItemDataRole.UserRole) if item else None
+            def edit(existing=None):
+                form = QDialog(dialog)
+                form.setWindowTitle("تعديل الاختصار" if ar else "Edit shortcut")
+                form.resize(480, 300)
+                form_layout = QVBoxLayout(form)
+                form_layout.addWidget(QLabel("الاختصار (حروف وأرقام إنجليزية)" if ar else "Shortcut (ASCII letters and numbers)"))
+                trigger = QLineEdit(self._config.macro_shortcuts.get(existing, ""))
+                trigger.setMaxLength(16)
+                form_layout.addWidget(trigger)
+                form_layout.addWidget(QLabel("النص" if ar else "Text"))
+                text = QPlainTextEdit()
+                text.setPlainText(self._config.text_snippets.get(existing, ""))
+                form_layout.addWidget(text)
+                save = QPushButton("حفظ" if ar else "Save")
+                form_layout.addWidget(save)
+                def submit():
+                    key = existing or ("__text__:" + str(uuid.uuid4()))
+                    try:
+                        word = trigger.text().strip()
+                        if not word or not word.isascii() or not all(c.isalnum() or c == '_' for c in word):
+                            raise ValueError("Use ASCII letters, digits or underscore")
+                        snippet = validate_snippet(word, text.toPlainText(), self._config.macro_shortcuts,
+                                                   editing_key=key if existing else "", snippet_count=len(self._config.text_snippets))
+                    except (ValueError, UnicodeError) as exc:
+                        QMessageBox.warning(form, form.windowTitle(), str(exc))
+                        return
+                    self._config.text_snippets[key] = snippet.text
+                    self._config.macro_shortcuts[key] = snippet.shortcut
+                    self._storage.save_config(self._config)
+                    form.accept()
+                    refresh()
+                save.clicked.connect(submit)
+                form.exec()
+            def remove():
+                key = selected()
+                if not key:
+                    return
+                if QMessageBox.question(dialog, dialog.windowTitle(), self._config.macro_shortcuts.get(key, "") + "?") != QMessageBox.StandardButton.Yes:
+                    return
+                self._config.text_snippets.pop(key, None)
+                self._config.macro_shortcuts.pop(key, None)
+                self._storage.save_config(self._config)
+                refresh()
+            buttons = QHBoxLayout()
+            for label, action in (("إضافة" if ar else "Add", lambda: edit()),
+                                  ("تعديل" if ar else "Edit", lambda: edit(selected()) if selected() else None),
+                                  ("حذف" if ar else "Delete", remove)):
+                button = QPushButton(label)
+                button.clicked.connect(action)
+                buttons.addWidget(button)
+            layout.addLayout(buttons)
+            refresh()
+            dialog.exec()
+
         def _set_super_recovery(self, enabled: bool) -> None:
             enabled = bool(enabled)
             if self._config.super_recovery_beta != enabled:
@@ -3774,8 +3855,9 @@ def run_gui(*, self_test: bool = False) -> int:
         def _shortcut_snapshot(self):
             blocked = (self._is_quitting or self._rec_runner is not None or self._picker_overlay is not None
                        or self._editor_dialog is not None or self._automator.is_running
-                       or (self._super_controller is not None and self._super_controller.is_running))
-            active = {m.id for m in self._macros} | {m.id for m in self._supers}
+                       or (self._super_controller is not None and self._super_controller.is_running)
+                       or (hasattr(self, "_text_expanding") and self._text_expanding.is_set()))
+            active = {m.id for m in self._macros} | {m.id for m in self._supers} | set(self._config.text_snippets)
             return self._config.macro_shortcut_mode, {k: v for k, v in self._config.macro_shortcuts.items() if k in active or k == COPY_SCAN_SHORTCUT_ID}, blocked
 
         def _configure_shortcut_listener(self) -> None:
@@ -3796,6 +3878,50 @@ def run_gui(*, self_test: bool = False) -> int:
             self._config.macro_shortcut_mode_configured = True
             self._storage.save_config(self._config)
             self._configure_shortcut_listener()
+
+        def _expand_text_shortcut(self, key: str, hwnd: int, focus_id: Any) -> None:
+            # Runs on the listener worker, not Qt's UI thread. Refuse to edit if
+            # the target cannot prove the typed shortcut immediately before its caret.
+            import screen_scanner as scanner
+            import macro_shortcuts as shortcuts
+            from text_expansion import focus_matches, verify_text_before_caret
+            if sys.platform != "win32" or self._text_expanding.is_set():
+                return
+            mode, mapping, blocked = self._shortcut_snapshot()
+            trigger = mapping.get(key, "")
+            text = self._config.text_snippets.get(key)
+            if (blocked or mode not in ("f8", "anywhere") or not trigger or not text or
+                    not trigger.isascii() or not all(c.isalnum() or c == '_' for c in trigger)):
+                return
+            user32 = ctypes.windll.user32
+            user32.GetForegroundWindow.restype = ctypes.c_void_p
+            def verified():
+                uia, automation, _ = scanner._get_uia_client()
+                return bool(uia and automation and verify_text_before_caret(automation, uia, focus_id, trigger))
+            worker = shortcuts._focus_worker()
+            if not worker.run(verified, timeout_s=.25, skip_if_busy=True, recycle_on_timeout=False):
+                return
+            if (int(user32.GetForegroundWindow() or 0) != hwnd or not self._shortcut_listener._queue.empty()
+                    or self._shortcut_snapshot()[2] or self._config.text_snippets.get(key) != text
+                    or self._config.macro_shortcuts.get(key) != trigger):
+                return
+            def same_focus():
+                _, automation, _ = scanner._get_uia_client()
+                return bool(automation and focus_matches(automation, focus_id))
+            self._text_expanding.set()
+            try:
+                # Never replace a selection or an unverified suffix. If focus or
+                # physical keyboard input changes while typing, stop immediately.
+                self._automator.backend.delete_backwards(len(trigger))
+                for char in text:
+                    if (self._is_quitting or int(user32.GetForegroundWindow() or 0) != hwnd
+                            or not self._shortcut_listener._queue.empty()
+                            or not worker.run(same_focus, timeout_s=.25, skip_if_busy=True, recycle_on_timeout=False)):
+                        self._bridge.log_line.emit("Text shortcut stopped: focus or input changed")
+                        break
+                    self._automator.backend.type_text(char)
+            finally:
+                self._text_expanding.clear()
 
         def _on_macro_shortcut(self, macro_id: str, hwnd: int) -> None:
             if self._shortcut_snapshot()[2] or self._config.macro_shortcut_mode == "off":
@@ -4058,6 +4184,9 @@ def run_gui(*, self_test: bool = False) -> int:
         def _start_copy_selection(self, session: Optional[BluetoothSession] = None,
                                   request_id: Any = None, auto_detect: bool = True) -> None:
             """Shared asynchronous path for the phone, desktop button and shortcut."""
+            if self._text_expanding.is_set():
+                self._bridge.log_line.emit("Text shortcut is running")
+                return
             if self._super_controller is not None and self._super_controller.is_running:
                 self._bridge.log_line.emit("Super is running")
                 return
@@ -4144,6 +4273,14 @@ def run_gui(*, self_test: bool = False) -> int:
             """Called from the Bluetooth worker thread. Low-latency input runs immediately."""
             mtype = str(msg.get("type") or "").strip().upper()
             req_id = msg.get("requestId")
+
+            if self._text_expanding.is_set() and mtype in {
+                    "MOUSE_MOVE", "MOUSE_CLICK", "LEFT_CLICK", "RIGHT_CLICK", "DOUBLE_CLICK", "SCROLL",
+                    "COPY_SELECTION", "COPY_PHONE", "PASTE_CLIPBOARD", "PASTE_LAST_COPIED", "PASTE_TEXT",
+                    "LIVE_TEXT_EDIT", "TYPE_TEXT", "HOTKEY", "RUN_MACRO", "RUN_SUPER"}:
+                session.send_json({"type": "COMMAND_RESULT", "command": mtype, "requestId": req_id,
+                                   "ok": False, "error": "Text shortcut is running"})
+                return
 
             if mtype == "SUPER_CHOICE":
                 controller = self._super_controller
@@ -4678,7 +4815,7 @@ def run_gui(*, self_test: bool = False) -> int:
             QTimer.singleShot(100, go)
 
         def _start_super(self, sequence: SuperSequence, from_phone: bool) -> None:
-            if (self._super_controller is not None and self._super_controller.is_running) or self._automator.is_running or self._copy_in_flight or self._rec_runner is not None:
+            if (self._super_controller is not None and self._super_controller.is_running) or self._automator.is_running or self._copy_in_flight or self._rec_runner is not None or self._text_expanding.is_set():
                 self._append_log("Super: automation busy")
                 self._bt_server.send({"type": "COMMAND_RESULT", "command": "RUN_SUPER", "ok": False, "error": "Automation busy"})
                 return
@@ -4912,7 +5049,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     on_record_live=self._run_live_record_callback,
                     on_test_run=self._run_macro,
                     shortcut=self._config.macro_shortcuts.get(initial.id, "") if initial is not None else "",
-                    shortcut_map={k: v for k, v in self._config.macro_shortcuts.items() if k == COPY_SCAN_SHORTCUT_ID or any(m.id == k for m in self._macros) or any(m.id == k for m in self._supers)},
+                    shortcut_map={k: v for k, v in self._config.macro_shortcuts.items() if k == COPY_SCAN_SHORTCUT_ID or k in self._config.text_snippets or any(m.id == k for m in self._macros) or any(m.id == k for m in self._supers)},
                     parent=self,
                 )
             except Exception as exc:
@@ -4995,6 +5132,9 @@ def run_gui(*, self_test: bool = False) -> int:
             self._automator.stop_macro()
 
         def _run_macro(self, macro: CustomMacro) -> None:
+            if self._text_expanding.is_set():
+                self._append_log("Text shortcut is running")
+                return
             if self._super_controller is not None and self._super_controller.is_running:
                 self._append_log("Super is running")
                 return

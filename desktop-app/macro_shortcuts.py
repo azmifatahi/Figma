@@ -29,7 +29,8 @@ def enable_saved_shortcuts_if_unconfigured(config: Any) -> bool:
     """Enable direct matching once for saved shortcuts, without undoing a user's later choice."""
     if config.macro_shortcut_mode_configured or config.macro_shortcut_mode != 'off':
         return False
-    if not any(normalize_shortcut(value) for value in config.macro_shortcuts.values()):
+    if not any(normalize_shortcut(value) for key, value in config.macro_shortcuts.items()
+               if not str(key).startswith('__text__:')):
         return False
     config.macro_shortcut_mode = 'anywhere'
     config.macro_shortcut_mode_configured = True
@@ -100,8 +101,10 @@ class ShortcutMatcher:
 class GlobalMacroShortcuts:
     """One listener and a bounded worker; no key hook is installed while disabled."""
     def __init__(self, snapshot: Callable[[], Tuple[str, Dict[str, str], bool]],
-                 on_match: Callable[[str, int], None]) -> None:
+                 on_match: Callable[[str, int], None],
+                 on_text_match: Optional[Callable[[str, int, Any], None]] = None) -> None:
         self.snapshot, self.on_match = snapshot, on_match
+        self.on_text_match = on_text_match
         self._listener: Any = None
         self._stop = threading.Event()
         self._queue: queue.Queue = queue.Queue(maxsize=64)
@@ -196,7 +199,11 @@ class GlobalMacroShortcuts:
                     confirmed = worker.run(probe, timeout_s=.25, skip_if_busy=True, recycle_on_timeout=False)
                     if (confirmed == focus and int(user32.GetForegroundWindow() or 0) == hwnd
                             and (mode != 'outside' or not confirmed[1])):
-                        self.on_match(match, hwnd)
+                        if match.startswith('__text__:') and self.on_text_match is not None:
+                            if confirmed[1]:
+                                self.on_text_match(match, hwnd, focus_id)
+                        else:
+                            self.on_match(match, hwnd)
             except Exception:
                 matcher.reset()
 
