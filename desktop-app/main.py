@@ -3847,7 +3847,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     form.hide()
                     def done(steps):
                         try:
-                            picked = [step.to_dict() for step in steps if step.type in ("CLICK", "LEFT_CLICK")]
+                            picked = [step.to_dict() for step in steps if step.type in ("CLICK", "LEFT_CLICK", "DOUBLE_CLICK")]
                             if not picked:
                                 raise ValueError("No left click recorded")
                             validated = normalize_clicks(picked)

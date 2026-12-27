@@ -105,7 +105,7 @@ def normalize_clicks(value) -> list[dict]:
         raise ValueError('Record one or two left clicks only')
     result = []
     for item in value:
-        if not isinstance(item, dict) or item.get('type') not in ('CLICK', 'LEFT_CLICK'):
+        if not isinstance(item, dict) or item.get('type') not in ('CLICK', 'LEFT_CLICK', 'DOUBLE_CLICK'):
             raise ValueError('Only left clicks are supported')
         x, y = item.get('x'), item.get('y')
         delay = item.get('delayMs', 0)
@@ -114,6 +114,10 @@ def normalize_clicks(value) -> list[dict]:
         if not (-100000 <= x <= 100000 and -100000 <= y <= 100000 and 0 <= delay <= 10000):
             raise ValueError('Click coordinates or delay out of range')
         result.append({'type': 'CLICK', 'x': x, 'y': y, 'delayMs': delay})
+        if item.get('type') == 'DOUBLE_CLICK':
+            result.append({'type': 'CLICK', 'x': x, 'y': y, 'delayMs': 0})
+        if len(result) > 2:
+            raise ValueError('Record one or two left clicks only')
     return result
 
 

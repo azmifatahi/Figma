@@ -99,3 +99,13 @@ def test_shortcut_clicks_survive_config_and_backup_shape():
     actions = [{'type': 'CLICK', 'x': 10, 'y': 20, 'delayMs': 0}]
     cfg = DesktopConfig.from_dict({'textSnippets': {'__text__:1': 'hello'}, 'textSnippetClicks': {'__text__:1': actions}})
     assert DesktopConfig.from_dict(cfg.to_dict()).text_snippet_clicks['__text__:1'] == actions
+
+
+def test_recorded_double_click_counts_as_two_left_clicks():
+    from text_expansion import normalize_clicks
+    double = {'type': 'DOUBLE_CLICK', 'x': 12, 'y': 34, 'delayMs': 100}
+    assert normalize_clicks([double]) == [
+        {'type': 'CLICK', 'x': 12, 'y': 34, 'delayMs': 100},
+        {'type': 'CLICK', 'x': 12, 'y': 34, 'delayMs': 0}]
+    with pytest.raises(ValueError):
+        normalize_clicks([double, {'type': 'CLICK', 'x': 1, 'y': 2}])
