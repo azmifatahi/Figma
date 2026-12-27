@@ -924,9 +924,9 @@ def test_overlay_shared_controls_outside_three_sections():
     assert find('btnOverlayTheme') in list(find('overlayHeader').iter())
     assert find('fullWindowTouchpad') not in list(panel.iter())
     assert not any(e.get(aid) == '@+id/overlayResizeGrip' for e in root.iter())
-    assert find('viewInputTouchpad') in list(sections[2].iter())
-    assert find('btnInputLeft') in list(sections[2].iter())
-    assert find('btnInputRight') in list(sections[2].iter())
+    for name in ('viewInputTouchpad', 'btnInputLeft', 'btnInputRight', 'btnInputMouse'):
+        assert not any(e.get(aid) == '@+id/' + name for e in root.iter())
+    assert find('viewMiniTouchpad') in list(find('layoutTabSwitchRow').iter())
     for name in ('tabOverlayMain', 'tabOverlayMacros', 'tabOverlayInput'):
         find(name)
 

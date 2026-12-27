@@ -23,6 +23,16 @@ class MacroModelsTest {
     }
 
     @Test
+    fun startScrollRoundTripsAndOldMacroDefaultsToNone() {
+        assertEquals("none", CustomMacro.fromJson(JSONObject().put("name", "old")).startScroll)
+        for (direction in listOf("none", "top", "bottom")) {
+            val saved = CustomMacro(name = "Macro", startScroll = direction)
+            assertEquals(direction, CustomMacro.fromJson(saved.toJson()).startScroll)
+        }
+        assertEquals("none", CustomMacro.fromJson(JSONObject().put("startScroll", "invalid")).startScroll)
+    }
+
+    @Test
     fun dragStepRoundTripsAndNonDragOmitsEndCoords() {
         val drag = MacroStep(
             type = ActionType.DRAG,

@@ -43,6 +43,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
     private lateinit var btnStopRecordingBanner: MaterialButton
     private lateinit var etMacroName: TextInputEditText
     private lateinit var switchPinOverlay: SwitchMaterial
+    private lateinit var spinnerMacroStartScroll: android.widget.Spinner
     private lateinit var layoutColorSwatches: LinearLayout
     private lateinit var toggleGroupMode: MaterialButtonToggleGroup
     private lateinit var tvTotalDelay: TextView
@@ -99,6 +100,9 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
         btnStopRecordingBanner = findViewById(R.id.btnStopRecordingBanner)
         etMacroName = findViewById(R.id.etMacroName)
         switchPinOverlay = findViewById(R.id.switchPinOverlay)
+        spinnerMacroStartScroll = findViewById(R.id.spinnerMacroStartScroll)
+        spinnerMacroStartScroll.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            listOf(getString(R.string.macro_scroll_none), getString(R.string.macro_scroll_top), getString(R.string.macro_scroll_bottom)))
         layoutColorSwatches = findViewById(R.id.layoutColorSwatches)
         toggleGroupMode = findViewById(R.id.toggleGroupMode)
         tvTotalDelay = findViewById(R.id.tvTotalDelay)
@@ -116,6 +120,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
             btnDeleteCurrent.visibility = View.VISIBLE
             etMacroName.setText(existing.name)
             switchPinOverlay.isChecked = existing.showOnOverlay
+            spinnerMacroStartScroll.setSelection(listOf("none", "top", "bottom").indexOf(existing.startScroll).coerceAtLeast(0))
             selectedColorHex = existing.colorHex
             currentMode = existing.mode
             steps.addAll(existing.steps)
@@ -375,6 +380,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
             name = rawName.ifBlank { "Test Macro" },
             colorHex = selectedColorHex,
             showOnOverlay = switchPinOverlay.isChecked,
+            startScroll = listOf("none", "top", "bottom").getOrElse(spinnerMacroStartScroll.selectedItemPosition) { "none" },
             mode = if (currentMode == ButtonMode.MACRO || finalSteps.size > 1) ButtonMode.MACRO else ButtonMode.SINGLE,
             steps = finalSteps,
             updatedAt = System.currentTimeMillis(),

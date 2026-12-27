@@ -157,6 +157,7 @@ data class CustomMacro(
     val mode: ButtonMode = ButtonMode.SINGLE,
     val steps: List<MacroStep> = listOf(MacroStep()),
     val updatedAt: Long = System.currentTimeMillis(),
+    val startScroll: String = "none",
 ) {
     fun totalDelayMs(): Long = steps.sumOf { it.delayMs.coerceAtLeast(0L) }
 
@@ -173,6 +174,7 @@ data class CustomMacro(
         put("name", name)
         put("colorHex", colorHex)
         put("showOnOverlay", showOnOverlay)
+        put("startScroll", if (startScroll in listOf("top", "bottom")) startScroll else "none")
         put("mode", if (mode == ButtonMode.MACRO || steps.size > 1) ButtonMode.MACRO.wireValue else ButtonMode.SINGLE.wireValue)
         put("updatedAt", updatedAt)
         val arr = JSONArray()
@@ -201,6 +203,7 @@ data class CustomMacro(
                 name = obj.optString("name", "Macro").ifBlank { "Macro" },
                 colorHex = obj.optString("colorHex", obj.optString("color_hex", "#4F46E5")).uppercase(Locale.US),
                 showOnOverlay = obj.optBoolean("showOnOverlay", obj.optBoolean("show_on_overlay", true)),
+                startScroll = obj.optString("startScroll", "none").let { if (it in listOf("top", "bottom")) it else "none" },
                 mode = mode,
                 steps = safeSteps,
                 updatedAt = obj.optLong("updatedAt", obj.optLong("updated_at", System.currentTimeMillis())),

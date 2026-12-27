@@ -162,6 +162,14 @@
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
 
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="@string/macro_start_scroll"
+                        android:textColor="@color/text_primary" />
+                    <Spinner android:id="@+id/spinnerMacroStartScroll" android:layout_width="match_parent"
+                        android:layout_height="48dp" android:contentDescription="@string/macro_start_scroll" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/macro_start_scroll_hint" android:textColor="@color/text_muted" android:textSize="11sp" />
+
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/switchPinOverlay"
                         android:layout_width="match_parent"

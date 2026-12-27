@@ -212,6 +212,7 @@ class CustomMacro:
     mode: str = "single"
     steps: List[MacroStep] = field(default_factory=lambda: [MacroStep()])
     updated_at: int = field(default_factory=now_ms)
+    start_scroll: str = "none"  # none | top | bottom
 
     def total_delay_ms(self) -> int:
         return sum(max(0, int(s.delay_ms)) for s in self.steps)
@@ -222,6 +223,7 @@ class CustomMacro:
             "name": str(self.name or "Macro").strip() or "Macro",
             "colorHex": normalize_color_hex(self.color_hex),
             "showOnOverlay": bool(self.show_on_overlay),
+            "startScroll": self.start_scroll if self.start_scroll in ("top", "bottom") else "none",
             "mode": "macro" if (self.mode == "macro" or len(self.steps) > 1) else "single",
             "updatedAt": int(self.updated_at or now_ms()),
             "steps": [s.to_dict() for s in self.steps],
@@ -244,6 +246,7 @@ class CustomMacro:
             name=str(data.get("name") or "Macro").strip() or "Macro",
             color_hex=normalize_color_hex(data.get("colorHex", data.get("color_hex"))),
             show_on_overlay=bool(data.get("showOnOverlay", data.get("show_on_overlay", True))),
+            start_scroll=data.get("startScroll", "none") if data.get("startScroll") in ("top", "bottom") else "none",
             mode=mode,
             steps=steps,
             updated_at=int(data.get("updatedAt", data.get("updated_at", now_ms())) or 0),
@@ -269,6 +272,7 @@ class DesktopConfig:
     genesys: Dict[str, Any] = field(default_factory=dict)
     super_recovery_beta: bool = False
     text_snippets: Dict[str, str] = field(default_factory=dict)
+    text_snippet_clicks: Dict[str, Any] = field(default_factory=dict)
     macro_shortcut_mode: str = "off"
     macro_shortcut_mode_configured: bool = False
     macro_shortcuts: Dict[str, str] = field(default_factory=dict)
@@ -292,6 +296,7 @@ class DesktopConfig:
             "genesys": dict(self.genesys) if isinstance(self.genesys, dict) else {},
             "superRecoveryBeta": bool(self.super_recovery_beta),
             "textSnippets": dict(self.text_snippets),
+            "textSnippetClicks": copy.deepcopy(self.text_snippet_clicks),
             "macroShortcutModeConfigured": bool(self.macro_shortcut_mode_configured),
             "macroShortcutMode": self.macro_shortcut_mode if self.macro_shortcut_mode in ("off", "f8", "outside", "anywhere") else "off",
             "macroShortcuts": {str(k): str(v)[:24] for k, v in self.macro_shortcuts.items() if str(k) and str(v).strip()} if isinstance(self.macro_shortcuts, dict) else {},
@@ -329,6 +334,7 @@ class DesktopConfig:
             text_snippets={str(k): v for k, v in data.get("textSnippets", {}).items()
                            if str(k).startswith("__text__:") and isinstance(v, str)}
                            if isinstance(data.get("textSnippets"), dict) else {},
+            text_snippet_clicks=copy.deepcopy(data.get("textSnippetClicks", {})) if isinstance(data.get("textSnippetClicks"), dict) else {},
             macro_shortcut_mode_configured=bool(data.get("macroShortcutModeConfigured", data.get("macroShortcutMode") in ("f8", "outside", "anywhere"))),
             macro_shortcut_mode=str(data.get("macroShortcutMode", "off")) if data.get("macroShortcutMode") in ("off", "f8", "outside", "anywhere") else "off",
             macro_shortcuts={str(k): str(v)[:24] for k, v in data.get("macroShortcuts", {}).items() if str(k) and isinstance(v, str) and v.strip()} if isinstance(data.get("macroShortcuts"), dict) else {},

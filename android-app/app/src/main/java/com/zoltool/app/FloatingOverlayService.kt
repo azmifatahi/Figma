@@ -486,7 +486,9 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
 
         btnMinimize.setOnClickListener {
             focusProbeId = null
-            if (keyboardMode) view.findViewById<View>(R.id.btnInputMouse).performClick()
+            keyboardMode = false
+            preKeyboardY?.let { layoutParams.y = it }
+            preKeyboardY = null
             setKeyboardFocusable(false)
             isMinimized = true
             ZolToolPrefs.setOverlayMinimized(this, true)
@@ -500,10 +502,19 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         fun selectSection(section: Int) {
             focusProbeId = null
             if (activeTab == section) return
-            if (keyboardMode) view.findViewById<View>(R.id.btnInputMouse).performClick()
+            if (keyboardMode) {
+                preKeyboardY?.let { layoutParams.y = it }
+                preKeyboardY = null
+            }
             activeTab = section
-            setKeyboardFocusable(false)
+            keyboardMode = section == 2
+            if (keyboardMode) {
+                preKeyboardY = layoutParams.y
+                layoutParams.y = 0
+            }
+            setKeyboardFocusable(keyboardMode)
             applyActiveTab()
+            rootView?.post { clampAndUpdatePosition() }
             if (activeTab == 1) populateCustomButtons()
         }
         tabOverlayMain?.setOnClickListener { selectSection(0) }
@@ -608,9 +619,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         attachKeyboardControls(view)
         attachTouchpadBehavior(view.findViewById(R.id.viewMiniTouchpad), onSingleTap = { showFullTouchpad() })
         attachTouchpadBehavior(view.findViewById(R.id.fullWindowTouchpad), trackIdle = true)
-        attachTouchpadBehavior(view.findViewById(R.id.viewInputTouchpad))
-        view.findViewById<View>(R.id.btnInputLeft).setOnClickListener { sendRemoteLeftClick() }
-        view.findViewById<View>(R.id.btnInputRight).setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendMouseClick("right") } }
         view.findViewById<View>(R.id.btnFixedPaste).setOnClickListener {
             resetLiveText?.invoke()
             clearPhoneCandidates()
@@ -702,6 +710,12 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
                 layoutParams.y = ZolToolPrefs.getOverlayY(this)
             }
         }
+        if (!isMinimized && activeTab == 2) {
+            keyboardMode = true
+            if (preKeyboardY == null) preKeyboardY = layoutParams.y
+            layoutParams.y = 0
+            setKeyboardFocusable(true)
+        }
         clampAndUpdatePosition()
         rootView?.post { clampAndUpdatePosition() }
     }
@@ -726,14 +740,10 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     }
 
     private fun attachKeyboardControls(view: View) {
-        val panel = view.findViewById<View>(R.id.layoutKeyboard)
-        val mouse = view.findViewById<TextView>(R.id.btnInputMouse)
-        val keyboard = view.findViewById<TextView>(R.id.btnInputKeyboard)
         val text = view.findViewById<LiveRemoteEditText>(R.id.editRemoteText)
         val shortcutText = view.findViewById<EditText>(R.id.editShortcutText)
         val label = view.findViewById<EditText>(R.id.editShortcutLabel)
         val container = view.findViewById<LinearLayout>(R.id.containerKeyboardShortcuts)
-        val scroller = view.findViewById<ScrollView>(R.id.scrollOverlayInput)
 
         val sharedText = view.findViewById<LiveRemoteEditText>(R.id.editRemoteTextShared)
         val liveInputs = listOf(text, sharedText)
@@ -776,28 +786,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             }
         }
 
-        fun updateMode() {
-            panel.visibility = if (keyboardMode) View.VISIBLE else View.GONE
-            view.findViewById<View>(R.id.layoutInputMouse).visibility = if (keyboardMode) View.GONE else View.VISIBLE
-            renderSharedMouse()
-            mouse.setBackgroundResource(if (!keyboardMode) R.drawable.bg_overlay_tab_active else R.drawable.bg_overlay_button)
-            keyboard.setBackgroundResource(if (keyboardMode) R.drawable.bg_overlay_tab_active else R.drawable.bg_overlay_button)
-            mouse.setTextColor(ContextCompat.getColor(overlayContext, if (!keyboardMode) R.color.overlay_btn_on_accent else R.color.overlay_text))
-            keyboard.setTextColor(ContextCompat.getColor(overlayContext, if (keyboardMode) R.color.overlay_btn_on_accent else R.color.overlay_text))
-            renderSharedMouse()
-            if (keyboardMode) {
-                if (preKeyboardY == null) preKeyboardY = layoutParams.y
-                layoutParams.y = 0
-            } else {
-                preKeyboardY?.let { layoutParams.y = it }
-                preKeyboardY = null
-            }
-            setKeyboardFocusable(keyboardMode)
-            rootView?.post {
-                clampAndUpdatePosition()
-                if (keyboardMode) scroller.fullScroll(View.FOCUS_UP)
-            }
-        }
         lateinit var renderShortcuts: () -> Unit
         renderShortcuts = {
             container.removeAllViews()
@@ -832,14 +820,6 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             }
         }
         refreshKeyboardShortcuts = renderShortcuts
-        mouse.setOnClickListener {
-            keyboardMode = false
-            updateMode()
-        }
-        keyboard.setOnClickListener {
-            keyboardMode = true
-            updateMode()
-        }
         view.findViewById<View>(R.id.btnKeyboardBackspace).setOnClickListener {
             resetBuffer()
             sendOrWarn { BluetoothBridgeClient.sendHotkey(listOf("backspace")) }
