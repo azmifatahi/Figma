@@ -3769,7 +3769,7 @@ def run_gui(*, self_test: bool = False) -> int:
             dialog.setWindowTitle("الاختصارات النصية" if ar else "Text shortcuts")
             dialog.resize(560, 390)
             layout = QVBoxLayout(dialog)
-            info = QLabel("للكتابة التلقائية اختر F8 أو جميع الحقول غير المحمية. قد لا تدعم بعض البرامج التحقق من النص." if ar else "Use F8 or unprotected fields mode. Some apps do not expose text for safe verification.")
+            info = QLabel("اختر F8 أو جميع الحقول غير المحمية. بعض البرامج لا تدعم التحقق. السطر الجديد يرسل Enter وقد يرسل الرسالة." if ar else "Use F8 or unprotected fields mode. Some apps cannot be verified. Line breaks send Enter and may submit messages.")
             info.setWordWrap(True)
             layout.addWidget(info)
             items = QListWidget()
