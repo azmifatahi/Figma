@@ -3787,7 +3787,7 @@ def run_gui(*, self_test: bool = False) -> int:
             heading = QLabel("الاختصارات النصية" if ar else "Text shortcuts")
             heading.setObjectName("DashboardTitle")
             layout.addWidget(heading)
-            info = QLabel("اختر F8 أو جميع الحقول غير المحمية. بعض البرامج لا تدعم التحقق. السطر الجديد يرسل Enter وقد يرسل الرسالة." if ar else "Use F8 or unprotected fields mode. Some apps cannot be verified. Line breaks send Enter and may submit messages.")
+            info = QLabel("اختر F8 أو جميع الحقول غير المحمية. النقرات واللصق داخل النافذة النشطة فقط، وفي حقل غير محمي يدعم التحقق. بدون نقرات تُكتب الأسطر مع Enter وقد تُرسل الرسالة." if ar else "Use F8 or unprotected fields mode. Click-and-paste requires the same active window and a verifiable unprotected field. Without clicks, line breaks send Enter and may submit messages.")
             info.setWordWrap(True)
             layout.addWidget(info)
             items = QListWidget()
@@ -3802,16 +3802,25 @@ def run_gui(*, self_test: bool = False) -> int:
                 item = items.currentItem()
                 return item.data(Qt.ItemDataRole.UserRole) if item else None
             def edit(existing=None):
+                current = getattr(dialog, "_snippet_form", None)
+                if current is not None:
+                    current.showNormal(); current.raise_(); current.activateWindow()
+                    return
                 form = QDialog(dialog)
+                dialog._snippet_form = form
+                form.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+                form.finished.connect(lambda _result: setattr(dialog, "_snippet_form", None))
                 form.setWindowTitle("تعديل الاختصار" if ar else "Edit shortcut")
                 form.resize(480, 300)
                 form_layout = QVBoxLayout(form)
                 form_layout.addWidget(QLabel("الاختصار (حروف وأرقام إنجليزية)" if ar else "Shortcut (ASCII letters and numbers)"))
                 trigger = QLineEdit(self._config.macro_shortcuts.get(existing, ""))
+                trigger.setObjectName("snippetTrigger")
                 trigger.setMaxLength(16)
                 form_layout.addWidget(trigger)
                 form_layout.addWidget(QLabel("النص" if ar else "Text"))
                 text = QPlainTextEdit()
+                text.setObjectName("snippetBody")
                 text.setPlainText(self._config.text_snippets.get(existing, ""))
                 form_layout.addWidget(text)
                 recorded = copy.deepcopy(self._config.text_snippet_clicks.get(existing, []))
@@ -3854,9 +3863,12 @@ def run_gui(*, self_test: bool = False) -> int:
                 for label, action in (("تحديد نقرة" if ar else "Pick click", add_point),
                                       ("تسجيل حي" if ar else "Live record", record_live),
                                       ("مسح النقرات" if ar else "Clear clicks", clear_clicks)):
-                    btn = QPushButton(label); btn.clicked.connect(action); capture_row.addWidget(btn)
+                    btn = QPushButton(label)
+                    btn.setObjectName({add_point: "snippetPick", record_live: "snippetRecord", clear_clicks: "snippetClear"}[action])
+                    btn.clicked.connect(action); capture_row.addWidget(btn)
                 form_layout.addLayout(capture_row)
                 save = QPushButton("حفظ" if ar else "Save")
+                save.setObjectName("snippetSave")
                 form_layout.addWidget(save)
                 def submit():
                     key = existing or ("__text__:" + str(uuid.uuid4()))
@@ -3880,7 +3892,9 @@ def run_gui(*, self_test: bool = False) -> int:
                     form.accept()
                     refresh()
                 save.clicked.connect(submit)
-                form.exec()
+                # Non-blocking so hiding the form for the picker/recorder does
+                # not close its event loop and discard the draft.
+                form.open()
             def remove():
                 key = selected()
                 if not key:
@@ -3897,6 +3911,7 @@ def run_gui(*, self_test: bool = False) -> int:
                                   ("تعديل" if ar else "Edit", lambda: edit(selected()) if selected() else None),
                                   ("حذف" if ar else "Delete", remove)):
                 button = QPushButton(label)
+                button.setObjectName({0: "snippetAdd", 1: "snippetEdit", 2: "snippetDelete"}[buttons.count()])
                 button.clicked.connect(action)
                 buttons.addWidget(button)
             layout.addLayout(buttons)
@@ -6245,6 +6260,30 @@ def run_gui(*, self_test: bool = False) -> int:
             window._select_dashboard_page("shortcuts")
             app.processEvents()
             assert not window._dashboard_cards["shortcuts"].isHidden()
+            shortcuts_page = window._shortcuts_scroll.widget()
+            add_button = shortcuts_page.findChild(QPushButton, "snippetAdd")
+            assert add_button is not None
+            add_button.click()
+            app.processEvents()
+            snippet_form = shortcuts_page._snippet_form
+            assert snippet_form is not None and snippet_form.isVisible()
+            snippet_form.findChild(QLineEdit, "snippetTrigger").setText("smoke3")
+            snippet_form.findChild(QPlainTextEdit, "snippetBody").setPlainText("Smoke text")
+            old_pick = window._run_single_picker_callback
+            old_record = window._run_live_record_callback
+            window._run_single_picker_callback = lambda done: done(15, 25)
+            window._run_live_record_callback = lambda done: done([
+                MacroStep(type="CLICK", x=21, y=31), MacroStep(type="CLICK", x=41, y=51)])
+            snippet_form.findChild(QPushButton, "snippetPick").click()
+            snippet_form.findChild(QPushButton, "snippetRecord").click()
+            snippet_form.findChild(QPushButton, "snippetSave").click()
+            app.processEvents()
+            window._run_single_picker_callback, window._run_live_record_callback = old_pick, old_record
+            smoke_key = next(key for key, value in window._config.macro_shortcuts.items() if value == "smoke3")
+            assert [(p["x"], p["y"]) for p in window._config.text_snippet_clicks[smoke_key]] == [(21, 31), (41, 51)]
+            window._config.text_snippets.pop(smoke_key, None)
+            window._config.macro_shortcuts.pop(smoke_key, None)
+            window._config.text_snippet_clicks.pop(smoke_key, None)
             window._config.text_snippets.pop("__text__:ci", None)
             window._config.macro_shortcuts.pop("__text__:ci", None)
 
