@@ -1380,6 +1380,16 @@ def run_gui(*, self_test: bool = False) -> int:
             self.edit_macro_shortcut.setPlaceholderText(tr("shortcut_placeholder", lang))
             m_lay.addWidget(self.edit_macro_shortcut)
 
+            m_lay.addWidget(QLabel("قبل تشغيل الماكرو" if is_rtl(lang) else "Before running macro"))
+            self.cmb_start_scroll = _NoWheelComboBox()
+            for label, value in ((("بدون تمرير" if is_rtl(lang) else "Do not scroll"), "none"),
+                                 (("أعلى الصفحة" if is_rtl(lang) else "Top of page"), "top"),
+                                 (("أسفل الصفحة" if is_rtl(lang) else "Bottom of page"), "bottom")):
+                self.cmb_start_scroll.addItem(label, value)
+            self.cmb_start_scroll.setCurrentIndex(max(0, self.cmb_start_scroll.findData(macro.start_scroll if macro else "none")))
+            self.cmb_start_scroll.setToolTip("Ctrl+Home / Ctrl+End; يعتمد على النافذة النشطة" if is_rtl(lang) else "Uses Ctrl+Home / Ctrl+End in the active window")
+            m_lay.addWidget(self.cmb_start_scroll)
+
             self.chk_overlay = QCheckBox(tr("label_show_overlay", lang))
             self.chk_overlay.setChecked(macro.show_on_overlay if macro is not None else True)
             m_lay.addWidget(self.chk_overlay)
@@ -1689,6 +1699,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 name=name or "Test Macro",
                 color_hex=self._selected_color,
                 show_on_overlay=self.chk_overlay.isChecked(),
+                start_scroll=str(self.cmb_start_scroll.currentData() or "none"),
                 mode="macro" if (self._mode == "macro" or len(built_steps) > 1) else "single",
                 steps=built_steps,
             )
@@ -2604,9 +2615,6 @@ def run_gui(*, self_test: bool = False) -> int:
             self.edit_copy_scan_shortcut.setMaxLength(24)
             self.edit_copy_scan_shortcut.editingFinished.connect(self._save_copy_scan_shortcut)
             set_lay.addWidget(self.edit_copy_scan_shortcut)
-            self.btn_text_snippets = QPushButton()
-            self.btn_text_snippets.clicked.connect(self._open_text_snippets)
-            set_lay.addWidget(self.btn_text_snippets)
             self.lbl_shortcut_mode = QLabel()
             set_lay.addWidget(self.lbl_shortcut_mode)
             self.cmb_shortcut_mode = _NoWheelComboBox()
@@ -3115,7 +3123,12 @@ def run_gui(*, self_test: bool = False) -> int:
             splitter.setStretchFactor(1, 1)
             init_left = min(430, max(360, int(init_w * 0.37)))
             splitter.setSizes([init_left, max(340, init_w - init_left - 44)])
-            self._dashboard_cards = {"bluetooth": bt_card, "settings": set_card, "genesys": gen_card,
+            shortcuts_scroll = QScrollArea()
+            shortcuts_scroll.setWidgetResizable(True)
+            shortcuts_scroll.setFrameShape(QFrame.Shape.NoFrame)
+            right_col.addWidget(shortcuts_scroll, 1)
+            self._shortcuts_scroll = shortcuts_scroll
+            self._dashboard_cards = {"shortcuts": shortcuts_scroll, "bluetooth": bt_card, "settings": set_card, "genesys": gen_card,
                                      "backup": bkp_card, "updates": upd_card, "macros": macro_card,
                                      "log": log_card, "overview": dashboard_scroll}
             self._dashboard_left = left_scroll
@@ -3139,7 +3152,7 @@ def run_gui(*, self_test: bool = False) -> int:
             nav_layout.addWidget(self.lbl_dashboard_brand_sub)
             nav_layout.addSpacing(8)
             self._nav_buttons = {}
-            for page in ("overview", "control", "macros", "super", "genesys", "settings"):
+            for page in ("overview", "control", "macros", "super", "shortcuts", "genesys", "settings"):
                 button = QPushButton()
                 button.setMinimumHeight(40)
                 button.setCursor(hand)
@@ -3156,20 +3169,23 @@ def run_gui(*, self_test: bool = False) -> int:
             if page == "super":
                 self._open_super_manager()
                 return
-            if page not in ("overview", "control", "macros", "genesys", "settings"):
+            if page not in ("overview", "control", "macros", "shortcuts", "genesys", "settings"):
                 return
             self._dashboard_page = page
+            if page == "shortcuts":
+                self._shortcuts_scroll.setWidget(self._build_text_snippets())
             enabled = {
                 "overview": {"overview"},
                 "control": {"bluetooth"},
                 "macros": {"macros", "log"},
+                "shortcuts": {"shortcuts"},
                 "genesys": {"genesys"},
                 "settings": {"settings", "backup", "updates"},
             }[page]
             for key, card in self._dashboard_cards.items():
                 card.setVisible(key in enabled)
             self._dashboard_left.setVisible(page in ("control", "genesys", "settings"))
-            self._dashboard_right.setVisible(page in ("overview", "macros"))
+            self._dashboard_right.setVisible(page in ("overview", "macros", "shortcuts"))
             for key, button in self._nav_buttons.items():
                 button.setObjectName("DashboardNavActive" if key == page else "DashboardNav")
                 button.style().unpolish(button)
@@ -3402,11 +3418,11 @@ def run_gui(*, self_test: bool = False) -> int:
             nav_labels = {
                 "overview": ("Overview", "نظرة عامة"), "control": ("Phone control", "التحكم بالهاتف"),
                 "macros": ("Macros", "الماكرو"), "super": ("Super", "سوبر"),
+                "shortcuts": ("Text shortcuts", "الاختصارات"),
                 "genesys": ("Genesys", "جينيسيس"), "settings": ("Settings", "الإعدادات"),
             }
             for key, (en, ar) in nav_labels.items():
                 self._nav_buttons[key].setText(ar if is_rtl(lang) else en)
-            self.btn_text_snippets.setText("إدارة الاختصارات النصية" if is_rtl(lang) else "Manage text shortcuts")
             self.chk_super_recovery.setText("مراقبة ماكرو Super (تجريبي)" if is_rtl(lang) else "Monitor Super macros (Beta)")
             self.lbl_super_recovery_hint.setText("قد تعيد الضغطات. تعمل على خطوات الماكرو داخل Super فقط؛ أوقفها قبل الأوامر الحساسة." if is_rtl(lang) else "May repeat clicks. Applies only to macro steps within Super; disable for sensitive actions.")
             self.lbl_dashboard_brand_sub.setText("رفيق البلوتوث والماكرو" if is_rtl(lang) else "Bluetooth & macro companion")
@@ -3762,14 +3778,16 @@ def run_gui(*, self_test: bool = False) -> int:
             self.lbl_normalize_hint.setText(tr("chk_normalize_hint", self._lang, cc=cc))
             self._storage.save_config(self._config)
 
-        def _open_text_snippets(self) -> None:
-            from text_expansion import validate_snippet
+        def _build_text_snippets(self) -> QWidget:
+            from text_expansion import normalize_clicks, validate_snippet
             ar = is_rtl(self._lang)
-            dialog = QDialog(self)
+            dialog = QWidget()
             dialog.setWindowTitle("الاختصارات النصية" if ar else "Text shortcuts")
-            dialog.resize(560, 390)
             layout = QVBoxLayout(dialog)
-            info = QLabel("اختر F8 أو جميع الحقول غير المحمية. بعض البرامج لا تدعم التحقق. السطر الجديد يرسل Enter وقد يرسل الرسالة." if ar else "Use F8 or unprotected fields mode. Some apps cannot be verified. Line breaks send Enter and may submit messages.")
+            heading = QLabel("الاختصارات النصية" if ar else "Text shortcuts")
+            heading.setObjectName("DashboardTitle")
+            layout.addWidget(heading)
+            info = QLabel("اختر F8 أو جميع الحقول غير المحمية. النقرات واللصق داخل النافذة النشطة فقط، وفي حقل غير محمي يدعم التحقق. بدون نقرات تُكتب الأسطر مع Enter وقد تُرسل الرسالة." if ar else "Use F8 or unprotected fields mode. Click-and-paste requires the same active window and a verifiable unprotected field. Without clicks, line breaks send Enter and may submit messages.")
             info.setWordWrap(True)
             layout.addWidget(info)
             items = QListWidget()
@@ -3784,19 +3802,73 @@ def run_gui(*, self_test: bool = False) -> int:
                 item = items.currentItem()
                 return item.data(Qt.ItemDataRole.UserRole) if item else None
             def edit(existing=None):
+                current = getattr(dialog, "_snippet_form", None)
+                if current is not None:
+                    current.showNormal(); current.raise_(); current.activateWindow()
+                    return
                 form = QDialog(dialog)
+                dialog._snippet_form = form
+                form.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+                form.finished.connect(lambda _result: setattr(dialog, "_snippet_form", None))
                 form.setWindowTitle("تعديل الاختصار" if ar else "Edit shortcut")
                 form.resize(480, 300)
                 form_layout = QVBoxLayout(form)
                 form_layout.addWidget(QLabel("الاختصار (حروف وأرقام إنجليزية)" if ar else "Shortcut (ASCII letters and numbers)"))
                 trigger = QLineEdit(self._config.macro_shortcuts.get(existing, ""))
+                trigger.setObjectName("snippetTrigger")
                 trigger.setMaxLength(16)
                 form_layout.addWidget(trigger)
                 form_layout.addWidget(QLabel("النص" if ar else "Text"))
                 text = QPlainTextEdit()
+                text.setObjectName("snippetBody")
                 text.setPlainText(self._config.text_snippets.get(existing, ""))
                 form_layout.addWidget(text)
+                recorded = copy.deepcopy(self._config.text_snippet_clicks.get(existing, []))
+                click_description = QLabel()
+                click_description.setWordWrap(True)
+                def show_clicks():
+                    value = ", ".join(f"({p.get('x')}, {p.get('y')})" for p in recorded)
+                    click_description.setText(value or ("بدون نقرات: استبدال في الحقل الحالي" if ar else "No clicks: replace in the current field"))
+                show_clicks()
+                form_layout.addWidget(click_description)
+                capture_row = QHBoxLayout()
+                def add_point():
+                    if len(recorded) >= 2:
+                        QMessageBox.warning(form, form.windowTitle(), "نقرتان كحد أقصى" if ar else "At most two clicks")
+                        return
+                    form.hide()
+                    def done(x, y):
+                        if x is not None and y is not None:
+                            recorded.append({"type": "CLICK", "x": int(x), "y": int(y), "delayMs": 0})
+                            show_clicks()
+                        form.showNormal(); form.raise_(); form.activateWindow()
+                    self._run_single_picker_callback(done)
+                def record_live():
+                    form.hide()
+                    def done(steps):
+                        try:
+                            picked = [step.to_dict() for step in steps if step.type in ("CLICK", "LEFT_CLICK", "DOUBLE_CLICK")]
+                            if not picked:
+                                raise ValueError("No left click recorded")
+                            validated = normalize_clicks(picked)
+                            recorded[:] = validated
+                            show_clicks()
+                        except ValueError as exc:
+                            QMessageBox.warning(form, form.windowTitle(), str(exc))
+                        form.showNormal(); form.raise_(); form.activateWindow()
+                    self._run_live_record_callback(done)
+                def clear_clicks():
+                    recorded.clear()
+                    show_clicks()
+                for label, action in (("تحديد نقرة" if ar else "Pick click", add_point),
+                                      ("تسجيل حي" if ar else "Live record", record_live),
+                                      ("مسح النقرات" if ar else "Clear clicks", clear_clicks)):
+                    btn = QPushButton(label)
+                    btn.setObjectName({add_point: "snippetPick", record_live: "snippetRecord", clear_clicks: "snippetClear"}[action])
+                    btn.clicked.connect(action); capture_row.addWidget(btn)
+                form_layout.addLayout(capture_row)
                 save = QPushButton("حفظ" if ar else "Save")
+                save.setObjectName("snippetSave")
                 form_layout.addWidget(save)
                 def submit():
                     key = existing or ("__text__:" + str(uuid.uuid4()))
@@ -3806,16 +3878,23 @@ def run_gui(*, self_test: bool = False) -> int:
                             raise ValueError("Use ASCII letters, digits or underscore")
                         snippet = validate_snippet(word, text.toPlainText(), self._config.macro_shortcuts,
                                                    editing_key=key if existing else "", snippet_count=len(self._config.text_snippets))
+                        safe_clicks = normalize_clicks(recorded)
                     except (ValueError, UnicodeError) as exc:
                         QMessageBox.warning(form, form.windowTitle(), str(exc))
                         return
                     self._config.text_snippets[key] = snippet.text
                     self._config.macro_shortcuts[key] = snippet.shortcut
+                    if safe_clicks:
+                        self._config.text_snippet_clicks[key] = safe_clicks
+                    else:
+                        self._config.text_snippet_clicks.pop(key, None)
                     self._storage.save_config(self._config)
                     form.accept()
                     refresh()
                 save.clicked.connect(submit)
-                form.exec()
+                # Non-blocking so hiding the form for the picker/recorder does
+                # not close its event loop and discard the draft.
+                form.open()
             def remove():
                 key = selected()
                 if not key:
@@ -3823,6 +3902,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 if QMessageBox.question(dialog, dialog.windowTitle(), self._config.macro_shortcuts.get(key, "") + "?") != QMessageBox.StandardButton.Yes:
                     return
                 self._config.text_snippets.pop(key, None)
+                self._config.text_snippet_clicks.pop(key, None)
                 self._config.macro_shortcuts.pop(key, None)
                 self._storage.save_config(self._config)
                 refresh()
@@ -3831,11 +3911,12 @@ def run_gui(*, self_test: bool = False) -> int:
                                   ("تعديل" if ar else "Edit", lambda: edit(selected()) if selected() else None),
                                   ("حذف" if ar else "Delete", remove)):
                 button = QPushButton(label)
+                button.setObjectName({0: "snippetAdd", 1: "snippetEdit", 2: "snippetDelete"}[buttons.count()])
                 button.clicked.connect(action)
                 buttons.addWidget(button)
             layout.addLayout(buttons)
             refresh()
-            dialog.exec()
+            return dialog
 
         def _set_super_recovery(self, enabled: bool) -> None:
             enabled = bool(enabled)
@@ -3885,12 +3966,18 @@ def run_gui(*, self_test: bool = False) -> int:
             # the target cannot prove the typed shortcut immediately before its caret.
             import screen_scanner as scanner
             import macro_shortcuts as shortcuts
-            from text_expansion import focus_matches, verify_text_before_caret
+            from text_expansion import (click_then_paste, focus_matches, focused_editable_identity,
+                                        normalize_clicks, verify_text_before_caret)
             if sys.platform != "win32" or self._text_expanding.is_set():
                 return
             mode, mapping, blocked = self._shortcut_snapshot()
             trigger = mapping.get(key, "")
             text = self._config.text_snippets.get(key)
+            try:
+                click_actions = normalize_clicks(copy.deepcopy(self._config.text_snippet_clicks.get(key, [])))
+            except ValueError:
+                self._bridge.log_line.emit("Text shortcut skipped: invalid saved clicks")
+                return
             if (blocked or mode not in ("f8", "anywhere") or not trigger or not text or
                     not trigger.isascii() or not all(c.isalnum() or c == '_' for c in trigger)):
                 return
@@ -3916,6 +4003,33 @@ def run_gui(*, self_test: bool = False) -> int:
                 # Never replace a selection or an unverified suffix. If focus or
                 # physical keyboard input changes while typing, stop immediately.
                 self._automator.backend.delete_backwards(len(trigger))
+                if click_actions:
+                    from ctypes import wintypes
+                    user32.WindowFromPoint.argtypes = [wintypes.POINT]
+                    user32.WindowFromPoint.restype = wintypes.HWND
+                    user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+                    user32.GetAncestor.restype = wintypes.HWND
+                    def safe_now():
+                        return (not self._is_quitting and not self._text_cancel.is_set()
+                                and not self._automator.backend.is_escape_pressed()
+                                and int(user32.GetForegroundWindow() or 0) == hwnd
+                                and self._shortcut_listener._queue.empty())
+                    def point_safe(x, y):
+                        child = user32.WindowFromPoint(wintypes.POINT(x, y))
+                        return bool(child and int(user32.GetAncestor(child, 2) or 0) == hwnd)
+                    def pause(seconds):
+                        return self._text_cancel.wait(seconds)
+                    def target_safe():
+                        def probe():
+                            _, automation, _ = scanner._get_uia_client()
+                            return focused_editable_identity(automation) if automation else None
+                        return bool(worker.run(probe, timeout_s=.25, skip_if_busy=True, recycle_on_timeout=False))
+                    ok = click_then_paste(click_actions, is_safe=safe_now, point_is_safe=point_safe,
+                        click=lambda x, y: self._automator.click("left", x=x, y=y), wait=pause,
+                        target_is_safe=target_safe, paste=lambda: self._automator.paste_text(text))
+                    if not ok:
+                        self._bridge.log_line.emit("Text shortcut stopped: click or destination could not be verified")
+                    return
                 for char in text:
                     if (self._is_quitting or self._text_cancel.is_set() or self._automator.backend.is_escape_pressed()
                             or int(user32.GetForegroundWindow() or 0) != hwnd
@@ -6126,12 +6240,13 @@ def run_gui(*, self_test: bool = False) -> int:
                 history_path = _APP_DIR.parent / "updates" / "changelog_history.json"
             history = json.loads(history_path.read_text(encoding="utf-8"))
             assert history and history[0].get("version"), "Bundled release history missing"
-            for page in ("control", "macros", "genesys", "settings", "overview"):
+            for page in ("control", "macros", "shortcuts", "genesys", "settings", "overview"):
                 window._select_dashboard_page(page)
                 app.processEvents()
                 assert window._dashboard_page == page
                 if page == "control": assert not window._dashboard_cards["bluetooth"].isHidden()
                 if page == "settings": assert not window._dashboard_cards["backup"].isHidden()
+                if page == "shortcuts": assert not window._dashboard_cards["shortcuts"].isHidden()
                 if page == "overview": assert not window._dashboard_cards["overview"].isHidden()
 
             # Smoke-test the new manager and persisted beta setting in both directions.
@@ -6142,8 +6257,33 @@ def run_gui(*, self_test: bool = False) -> int:
             window._config.text_snippets["__text__:ci"] = "hello"
             window._config.macro_shortcuts["__text__:ci"] = "s3"
             assert window._shortcut_snapshot()[1]["__text__:ci"] == "s3"
-            QTimer.singleShot(150, lambda: QApplication.activeModalWidget().reject() if QApplication.activeModalWidget() else None)
-            window._open_text_snippets()
+            window._select_dashboard_page("shortcuts")
+            app.processEvents()
+            assert not window._dashboard_cards["shortcuts"].isHidden()
+            shortcuts_page = window._shortcuts_scroll.widget()
+            add_button = shortcuts_page.findChild(QPushButton, "snippetAdd")
+            assert add_button is not None
+            add_button.click()
+            app.processEvents()
+            snippet_form = shortcuts_page._snippet_form
+            assert snippet_form is not None and snippet_form.isVisible()
+            snippet_form.findChild(QLineEdit, "snippetTrigger").setText("smoke3")
+            snippet_form.findChild(QPlainTextEdit, "snippetBody").setPlainText("Smoke text")
+            old_pick = window._run_single_picker_callback
+            old_record = window._run_live_record_callback
+            window._run_single_picker_callback = lambda done: done(15, 25)
+            window._run_live_record_callback = lambda done: done([
+                MacroStep(type="CLICK", x=21, y=31), MacroStep(type="CLICK", x=41, y=51)])
+            snippet_form.findChild(QPushButton, "snippetPick").click()
+            snippet_form.findChild(QPushButton, "snippetRecord").click()
+            snippet_form.findChild(QPushButton, "snippetSave").click()
+            app.processEvents()
+            window._run_single_picker_callback, window._run_live_record_callback = old_pick, old_record
+            smoke_key = next(key for key, value in window._config.macro_shortcuts.items() if value == "smoke3")
+            assert [(p["x"], p["y"]) for p in window._config.text_snippet_clicks[smoke_key]] == [(21, 31), (41, 51)]
+            window._config.text_snippets.pop(smoke_key, None)
+            window._config.macro_shortcuts.pop(smoke_key, None)
+            window._config.text_snippet_clicks.pop(smoke_key, None)
             window._config.text_snippets.pop("__text__:ci", None)
             window._config.macro_shortcuts.pop("__text__:ci", None)
 
@@ -6172,6 +6312,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 expected_previous = "" if lang_code == "en" else "ci-en"
                 assert dlg.edit_macro_shortcut.text() == expected_previous, "Saved shortcut was not loaded"
                 dlg.edit_macro_shortcut.setText("ci-" + lang_code)
+                dlg.cmb_start_scroll.setCurrentIndex(dlg.cmb_start_scroll.findData("top"))
                 dlg._duplicate_row(dlg._rows[0])
                 dlg._delete_row(dlg._rows[-1])
                 # Verify hide/restore during simulated point picking keeps dialog intact.
@@ -6184,6 +6325,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 app.processEvents()
                 assert window._editor_dialog is None, "Editor failed to close cleanly after save"
                 assert window._macros[0].name == f"CI Smoke Edited {lang_code}"
+                assert window._macros[0].start_scroll == "top"
                 assert window._config.macro_shortcuts.get(sample.id) == "ci-" + lang_code
                 assert window._config.macro_shortcut_mode == "anywhere", "Shortcut listener was not automatically enabled"
                 assert window._shortcut_listener._listener is not None, "Global shortcut hook failed to start"

@@ -39,6 +39,12 @@ def make_executor(automator, macros: Iterable[CustomMacro], sequence: SuperSeque
 
     def run_macro(macro_id: str, stop: threading.Event) -> None:
         macro = snapshots[macro_id]
+        if cancelled(stop):
+            raise SequenceStopped()
+        if recovery_probe is not None:
+            recovery_probe.guard()
+        if automator.prepare_macro(macro) and interruptible_wait(stop, .2):
+            raise SequenceStopped()
         if recovery_probe is not None:
             from super_recovery import run_observed_steps
             from super_screen_probe import screen_changed

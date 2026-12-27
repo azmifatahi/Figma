@@ -474,7 +474,7 @@
     <string name="overlay_shortcut_limit">الحد الأقصى ١٢ اختصاراً</string>
     <string name="overlay_key_backspace">⌫ حذف</string>
     <string name="overlay_key_enter">↵ إدخال</string>
-    <string name="overlay_tab_input">ماوس / كيبورد</string>
+    <string name="overlay_tab_input">الكيبورد</string>
     <string name="overlay_show_mouse">إظهار الماوس</string>
     <string name="overlay_hide_mouse">إخفاء الماوس</string>
     <string name="overlay_shortcut_text">نص الاختصار</string>
@@ -537,4 +537,9 @@
     <string name="text_shortcuts_full">قائمة الاختصارات ممتلئة.</string>
     <string name="super_recovery_beta">مراقبة ماكرو Super (تجريبي)</string>
     <string name="super_recovery_hint">يلزم اتصال اللابتوب. قد تعيد الضغطات؛ أوقفها للأوامر الحساسة. تراقب خطوات الماكرو داخل Super فقط.</string>
+    <string name="macro_start_scroll">قبل تشغيل الماكرو</string>
+    <string name="macro_scroll_none">بدون تمرير</string>
+    <string name="macro_scroll_top">أعلى الصفحة</string>
+    <string name="macro_scroll_bottom">أسفل الصفحة</string>
+    <string name="macro_start_scroll_hint">يستخدم Ctrl+Home / Ctrl+End في النافذة النشطة.</string>
 </resources>

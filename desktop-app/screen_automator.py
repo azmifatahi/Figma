@@ -1112,6 +1112,17 @@ class ScreenAutomator:
             self.backend.hotkey(parsed)
         return parsed
 
+    def prepare_macro(self, macro: CustomMacro) -> bool:
+        """Navigate the focused page before the macro; defaults to no action."""
+        direction = getattr(macro, "start_scroll", "none")
+        if direction == "top":
+            self.hotkey(["ctrl", "home"])
+            return True
+        if direction == "bottom":
+            self.hotkey(["ctrl", "end"])
+            return True
+        return False
+
     def execute_step(self, step: MacroStep) -> None:
         action = step.type.upper()
         has_coords = (step.x != 0 or step.y != 0)
@@ -1215,6 +1226,13 @@ class ScreenAutomator:
     ) -> MacroRunStatus:
         total = len(macro.steps)
         try:
+            if stop_event.is_set() or self.backend.is_escape_pressed():
+                return self._emit(on_status, MacroRunStatus(macro.id, macro.name, "stopped", 0, total, 0, "Stopped"))
+            if self.prepare_macro(macro):
+                if not sleep_interruptible(200, stop_event=stop_event,
+                        is_aborted=self.backend.is_escape_pressed, sleep_fn=self._sleep_fn,
+                        monotonic_fn=self._monotonic_fn):
+                    return self._emit(on_status, MacroRunStatus(macro.id, macro.name, "stopped", 0, total, 0, "Stopped"))
             for idx, step in enumerate(macro.steps, start=1):
                 if stop_event.is_set() or self.backend.is_escape_pressed():
                     return self._emit(

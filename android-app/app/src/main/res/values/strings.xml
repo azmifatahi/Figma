@@ -474,7 +474,7 @@
     <string name="overlay_shortcut_limit">Maximum 12 shortcuts</string>
     <string name="overlay_key_backspace">⌫ Backspace</string>
     <string name="overlay_key_enter">↵ Enter</string>
-    <string name="overlay_tab_input">Mouse / Keys</string>
+    <string name="overlay_tab_input">Keyboard</string>
     <string name="overlay_show_mouse">Show mouse</string>
     <string name="overlay_hide_mouse">Hide mouse</string>
     <string name="overlay_shortcut_text">Shortcut text</string>
@@ -537,4 +537,9 @@
     <string name="text_shortcuts_full">Shortcut list is full.</string>
     <string name="super_recovery_beta">Monitor Super macros (Beta)</string>
     <string name="super_recovery_hint">The laptop must be connected. May repeat clicks; disable for sensitive actions. Only monitors macro steps inside Super.</string>
+    <string name="macro_start_scroll">Before running macro</string>
+    <string name="macro_scroll_none">Do not scroll</string>
+    <string name="macro_scroll_top">Top of page</string>
+    <string name="macro_scroll_bottom">Bottom of page</string>
+    <string name="macro_start_scroll_hint">Uses Ctrl+Home / Ctrl+End in the active window.</string>
 </resources>

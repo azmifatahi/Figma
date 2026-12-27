@@ -97,3 +97,67 @@ def focus_matches(automation, focus_id) -> bool:
                 and (int(pid), tuple(element.GetRuntimeId())) == focus_id)
     except Exception:
         return False
+
+
+def normalize_clicks(value) -> list[dict]:
+    """Validate at most two recorded left clicks; invalid data must not run."""
+    if not isinstance(value, list) or len(value) > 2:
+        raise ValueError('Record one or two left clicks only')
+    result = []
+    for item in value:
+        if not isinstance(item, dict) or item.get('type') not in ('CLICK', 'LEFT_CLICK', 'DOUBLE_CLICK'):
+            raise ValueError('Only left clicks are supported')
+        x, y = item.get('x'), item.get('y')
+        delay = item.get('delayMs', 0)
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in (x, y, delay)):
+            raise ValueError('Invalid click coordinates or delay')
+        if not (-100000 <= x <= 100000 and -100000 <= y <= 100000 and 0 <= delay <= 10000):
+            raise ValueError('Click coordinates or delay out of range')
+        result.append({'type': 'CLICK', 'x': x, 'y': y, 'delayMs': delay})
+        if item.get('type') == 'DOUBLE_CLICK':
+            result.append({'type': 'CLICK', 'x': x, 'y': y, 'delayMs': 0})
+        if len(result) > 2:
+            raise ValueError('Record one or two left clicks only')
+    return result
+
+
+def focused_editable_identity(automation):
+    """Get an unprotected editable UIA focus identity, or fail closed."""
+    try:
+        import os
+        cache = automation.CreateCacheRequest()
+        for prop in (30002, 30003, 30019):
+            cache.AddProperty(prop)
+        element = automation.GetFocusedElementBuildCache(cache)
+        if element is None:
+            return None
+        password = element.GetCachedPropertyValue(30019)
+        pid = element.GetCachedPropertyValue(30002)
+        kind = element.GetCachedPropertyValue(30003)
+        runtime = tuple(element.GetRuntimeId())
+        if not isinstance(password, (bool, int)) or password or int(pid) == os.getpid():
+            return None
+        if int(kind) not in (50004, 50030) or not runtime:
+            return None
+        return (int(pid), runtime)
+    except Exception:
+        return None
+
+
+def click_then_paste(actions, *, is_safe, point_is_safe, click, wait, target_is_safe, paste):
+    """Execute validated click locations followed by one paste, failing closed."""
+    clicks = normalize_clicks(actions)
+    if not clicks:
+        raise ValueError('No click locations')
+    for action in clicks:
+        if not is_safe() or wait(action['delayMs'] / 1000) or not is_safe():
+            return False
+        if not point_is_safe(action['x'], action['y']):
+            return False
+        click(action['x'], action['y'])
+        if wait(.2) or not is_safe():
+            return False
+    if not target_is_safe() or not is_safe():
+        return False
+    paste()
+    return True

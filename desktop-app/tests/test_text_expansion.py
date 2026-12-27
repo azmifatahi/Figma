@@ -63,3 +63,49 @@ def test_text_snippets_persist_without_implicitly_enabling_shortcuts():
     assert DesktopConfig.from_dict(cfg.to_dict()).text_snippets == cfg.text_snippets
     assert not enable_saved_shortcuts_if_unconfigured(cfg)
     assert cfg.macro_shortcut_mode == 'off'
+
+
+def test_click_shortcut_validation_and_order():
+    from text_expansion import click_then_paste, normalize_clicks
+    events = []
+    actions = [{'type': 'CLICK', 'x': 1, 'y': 2, 'delayMs': 0},
+               {'type': 'CLICK', 'x': -50, 'y': 40, 'delayMs': 20}]
+    assert click_then_paste(actions, is_safe=lambda: True, point_is_safe=lambda x, y: True,
+                            click=lambda x, y: events.append(('click', x, y)),
+                            wait=lambda seconds: False, target_is_safe=lambda: True,
+                            paste=lambda: events.append(('paste',)))
+    assert events == [('click', 1, 2), ('click', -50, 40), ('paste',)]
+    for bad in ([{'type': 'HOTKEY', 'x': 0, 'y': 0}], actions * 2,
+                [{'type': 'CLICK', 'x': True, 'y': 0}]):
+        with pytest.raises(ValueError): normalize_clicks(bad)
+
+
+def test_click_shortcut_does_not_paste_on_unsafe_target_or_cancel():
+    from text_expansion import click_then_paste
+    action = [{'type': 'CLICK', 'x': 1, 'y': 2, 'delayMs': 0}]
+    events = []
+    assert not click_then_paste(action, is_safe=lambda: True, point_is_safe=lambda x, y: False,
+                                click=lambda x, y: events.append('click'), wait=lambda _: False,
+                                target_is_safe=lambda: True, paste=lambda: events.append('paste'))
+    assert events == []
+    assert not click_then_paste(action, is_safe=lambda: True, point_is_safe=lambda *_: True,
+                                click=lambda *_: events.append('click'), wait=lambda _: False,
+                                target_is_safe=lambda: False, paste=lambda: events.append('paste'))
+    assert events == ['click']
+
+
+def test_shortcut_clicks_survive_config_and_backup_shape():
+    from macro_storage import DesktopConfig
+    actions = [{'type': 'CLICK', 'x': 10, 'y': 20, 'delayMs': 0}]
+    cfg = DesktopConfig.from_dict({'textSnippets': {'__text__:1': 'hello'}, 'textSnippetClicks': {'__text__:1': actions}})
+    assert DesktopConfig.from_dict(cfg.to_dict()).text_snippet_clicks['__text__:1'] == actions
+
+
+def test_recorded_double_click_counts_as_two_left_clicks():
+    from text_expansion import normalize_clicks
+    double = {'type': 'DOUBLE_CLICK', 'x': 12, 'y': 34, 'delayMs': 100}
+    assert normalize_clicks([double]) == [
+        {'type': 'CLICK', 'x': 12, 'y': 34, 'delayMs': 100},
+        {'type': 'CLICK', 'x': 12, 'y': 34, 'delayMs': 0}]
+    with pytest.raises(ValueError):
+        normalize_clicks([double, {'type': 'CLICK', 'x': 1, 'y': 2}])
