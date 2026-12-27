@@ -2122,6 +2122,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._app.setWindowIcon(self._app_icon)
 
             self._text_expanding = threading.Event()
+            self._text_cancel = threading.Event()
             self._shortcut_listener = GlobalMacroShortcuts(self._shortcut_snapshot, self._bridge.macro_shortcut.emit,
                                                            self._expand_text_shortcut)
             self._connect_signals()
@@ -3900,6 +3901,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 return bool(uia and automation and verify_text_before_caret(automation, uia, focus_id, trigger))
             worker = shortcuts._focus_worker()
             if not worker.run(verified, timeout_s=.25, skip_if_busy=True, recycle_on_timeout=False):
+                self._bridge.log_line.emit("Text shortcut skipped: unable to verify the target field")
                 return
             if (int(user32.GetForegroundWindow() or 0) != hwnd or not self._shortcut_listener._queue.empty()
                     or self._shortcut_snapshot()[2] or self._config.text_snippets.get(key) != text
@@ -3908,13 +3910,15 @@ def run_gui(*, self_test: bool = False) -> int:
             def same_focus():
                 _, automation, _ = scanner._get_uia_client()
                 return bool(automation and focus_matches(automation, focus_id))
+            self._text_cancel.clear()
             self._text_expanding.set()
             try:
                 # Never replace a selection or an unverified suffix. If focus or
                 # physical keyboard input changes while typing, stop immediately.
                 self._automator.backend.delete_backwards(len(trigger))
                 for char in text:
-                    if (self._is_quitting or int(user32.GetForegroundWindow() or 0) != hwnd
+                    if (self._is_quitting or self._text_cancel.is_set() or self._automator.backend.is_escape_pressed()
+                            or int(user32.GetForegroundWindow() or 0) != hwnd
                             or not self._shortcut_listener._queue.empty()
                             or not worker.run(same_focus, timeout_s=.25, skip_if_busy=True, recycle_on_timeout=False)):
                         self._bridge.log_line.emit("Text shortcut stopped: focus or input changed")
@@ -4273,6 +4277,10 @@ def run_gui(*, self_test: bool = False) -> int:
             """Called from the Bluetooth worker thread. Low-latency input runs immediately."""
             mtype = str(msg.get("type") or "").strip().upper()
             req_id = msg.get("requestId")
+
+            if self._text_expanding.is_set() and mtype == "STOP_MACRO":
+                self._text_cancel.set()
+                return
 
             if self._text_expanding.is_set() and mtype in {
                     "MOUSE_MOVE", "MOUSE_CLICK", "LEFT_CLICK", "RIGHT_CLICK", "DOUBLE_CLICK", "SCROLL",
@@ -6125,6 +6133,19 @@ def run_gui(*, self_test: bool = False) -> int:
                 if page == "control": assert not window._dashboard_cards["bluetooth"].isHidden()
                 if page == "settings": assert not window._dashboard_cards["backup"].isHidden()
                 if page == "overview": assert not window._dashboard_cards["overview"].isHidden()
+
+            # Smoke-test the new manager and persisted beta setting in both directions.
+            window.chk_super_recovery.setChecked(True)
+            assert window._storage.load_config().super_recovery_beta
+            window.chk_super_recovery.setChecked(False)
+            assert not window._storage.load_config().super_recovery_beta
+            window._config.text_snippets["__text__:ci"] = "hello"
+            window._config.macro_shortcuts["__text__:ci"] = "s3"
+            assert window._shortcut_snapshot()[1]["__text__:ci"] == "s3"
+            QTimer.singleShot(150, lambda: QApplication.activeModalWidget().reject() if QApplication.activeModalWidget() else None)
+            window._open_text_snippets()
+            window._config.text_snippets.pop("__text__:ci", None)
+            window._config.macro_shortcuts.pop("__text__:ci", None)
 
             sample_steps = [
                 MacroStep(type=t, x=120, y=240, text="hello", keys=["ctrl", "c"], delay_ms=500, scroll_dy=3)

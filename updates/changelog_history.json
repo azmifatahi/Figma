@@ -1,8 +1,8 @@
 [
   {
     "version": "3.0.2",
-    "en": "Add a phone settings section to add, edit and delete phone-local floating keyboard shortcuts, including longer texts (up to 32,768 UTF-16 units). Choosing a saved shortcut sends its text to the connected laptop; line breaks act as Enter. Experimental Super recovery and laptop text expansion are not included yet.",
-    "ar": "إضافة قسم في ضبط الهاتف لإضافة اختصارات لوحة المفاتيح العائمة وتعديلها وحذفها، مع دعم نصوص أطول (حتى ٣٢٬٧٦٨ وحدة UTF-16). اختيار الاختصار يرسل النص إلى اللابتوب المتصل، والسطر الجديد يرسل Enter. مراقبة Super التجريبية واختصارات النص من كيبورد اللابتوب لم تكتمل بعد."
+    "en": "Experimental Super macro monitoring can be switched on or off in desktop settings or from a connected phone. It may replay the last visually changed macro action and stops on capture failure or after limited retries; screen changes do not prove success. Add, edit and delete text shortcuts on the desktop or phone, and use the phone shortcuts from the floating keyboard. Phone and desktop shortcut lists are separate. Desktop replacement requires a supported unprotected text field and enabled shortcut mode.",
+    "ar": "مراقبة تجريبية لخطوات الماكرو داخل Super، يمكن تشغيلها أو إيقافها من ضبط اللابتوب أو الهاتف المتصل. قد تعيد آخر خطوة غيّرت الشاشة وتتوقف عند فشل الالتقاط أو بلوغ حد المحاولات؛ تغير الشاشة لا يضمن نجاح الخطوة. إضافة وتعديل وحذف اختصارات نصية في اللابتوب أو الهاتف واستخدام اختصارات الهاتف من لوحة النافذة العائمة. قائمتا اختصارات الهاتف واللابتوب منفصلتان. الاستبدال في اللابتوب يتطلب حقلاً غير محمي يدعم التحقق ووضع اختصارات مفعّلاً."
   },
   {
     "version": "3.0.1",
