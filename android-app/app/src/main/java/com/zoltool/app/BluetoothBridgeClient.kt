@@ -101,6 +101,7 @@ object BluetoothBridgeClient {
         ) {}
         fun onMacrosSyncedFromDesktop(count: Int) {}
         fun onSuperButtonsChanged() {}
+        fun onSuperRecoveryChanged(enabled: Boolean?) {}
         fun onSuperCandidates(promptId: String, candidates: List<CopiedPhoneCandidate>) {}
         fun onAutoWrapStateChanged(enabled: Boolean, state: String, dryRun: Boolean) {}
         fun onAutoWrapResult(ok: Boolean, dryRun: Boolean, message: String) {}
@@ -178,6 +179,10 @@ object BluetoothBridgeClient {
 
     @Volatile
     var lastStatus: StatusSnapshot = StatusSnapshot()
+        private set
+
+    @Volatile
+    var superRecoveryEnabled: Boolean? = null
         private set
 
     @Volatile
@@ -635,6 +640,12 @@ object BluetoothBridgeClient {
                 superButtons = buttons
                 mainHandler.post { listeners.forEach { it.onSuperButtonsChanged() } }
             }
+            "SUPER_RECOVERY_STATE" -> {
+                if (!msg.has("enabled") || msg.opt("enabled") !is Boolean) return
+                superRecoveryEnabled = msg.optBoolean("enabled")
+                val value = superRecoveryEnabled
+                mainHandler.post { listeners.forEach { it.onSuperRecoveryChanged(value) } }
+            }
             "SUPER_CANDIDATES" -> {
                 val id = msg.optString("promptId")
                 val candidates = parseCopiedPhoneCandidates(msg.optJSONArray("candidates"))
@@ -811,6 +822,7 @@ object BluetoothBridgeClient {
     }
 
     private fun updateStatus(snapshot: StatusSnapshot) {
+        if (!snapshot.isConnected) superRecoveryEnabled = null
         lastStatus = snapshot
         mainHandler.post { listeners.forEach { it.onStatusChanged(snapshot) } }
     }
@@ -929,6 +941,9 @@ object BluetoothBridgeClient {
 
     fun sendStopMacro(): Boolean = send(JSONObject().put("type", "STOP_MACRO"))
 
+    fun sendSetSuperRecovery(enabled: Boolean): Boolean = send(
+        JSONObject().put("type", "SET_SUPER_RECOVERY").put("enabled", enabled),
+    )
     fun sendRunSuper(id: String): Boolean = send(JSONObject().put("type", "RUN_SUPER").put("id", id))
     fun sendSuperChoice(id: String, index: Int): Boolean = send(
         JSONObject().put("type", "SUPER_CHOICE").put("promptId", id).put("index", index),

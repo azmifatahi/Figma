@@ -525,4 +525,16 @@
     <string name="dashboard_connected_detail">Connected by Bluetooth</string>
     <string name="dashboard_disconnected_detail">Tap to manage the connection</string>
     <string name="dashboard_super_name">Super</string>
+    <string name="text_shortcuts_title">Text shortcuts</string>
+    <string name="text_shortcuts_phone_hint">Saved on this phone for the floating keyboard. Line breaks send Enter on the laptop.</string>
+    <string name="text_shortcuts_manage">Manage phone shortcuts</string>
+    <string name="text_shortcuts_add">Add shortcut</string>
+    <string name="text_shortcuts_edit">Edit shortcut</string>
+    <string name="text_shortcuts_key">Shortcut name (e.g. s3)</string>
+    <string name="text_shortcuts_body">Text to type on the laptop</string>
+    <string name="text_shortcuts_invalid">Enter a unique shortcut name and text.</string>
+    <string name="text_shortcuts_delete">Delete</string>
+    <string name="text_shortcuts_full">Shortcut list is full.</string>
+    <string name="super_recovery_beta">Monitor Super macros (Beta)</string>
+    <string name="super_recovery_hint">The laptop must be connected. May repeat clicks; disable for sensitive actions. Only monitors macro steps inside Super.</string>
 </resources>

@@ -468,7 +468,7 @@
                     <EditText android:id="@+id/editShortcutText"
                         android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                         android:layout_marginStart="3dp" android:singleLine="true" android:inputType="textCapSentences"
-                        android:maxLength="500" android:hint="@string/overlay_shortcut_text"
+                        android:maxLength="32768" android:hint="@string/overlay_shortcut_text"
                         android:paddingStart="4dp" android:paddingEnd="4dp" android:textSize="11sp"
                         android:textColor="@color/overlay_text" android:textColorHint="@color/overlay_text_muted"
                         android:background="@drawable/bg_overlay_button" />

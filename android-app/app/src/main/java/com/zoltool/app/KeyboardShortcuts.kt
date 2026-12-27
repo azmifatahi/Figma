@@ -11,7 +11,8 @@ object KeyboardShortcuts {
     const val KEY = "overlay_keyboard_shortcuts_v1"
     const val MAX_ITEMS = 12
     const val MAX_LABEL = 16
-    const val MAX_TEXT = 500
+    // Bounds one JSON message below the desktop transport limit, even with escaping.
+    const val MAX_TEXT = 32768
 
     fun valid(label: String, text: String): Boolean =
         label.trim().isNotEmpty() && label.trim().length <= MAX_LABEL &&

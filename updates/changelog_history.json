@@ -1,5 +1,10 @@
 [
   {
+    "version": "3.0.2",
+    "en": "Experimental Super macro monitoring can be switched on or off in desktop settings or from a connected phone. It may replay the last visually changed macro action and stops on capture failure or after limited retries; screen changes do not prove success. Add, edit and delete text shortcuts on the desktop or phone, and use the phone shortcuts from the floating keyboard. Phone and desktop shortcut lists are separate. Desktop replacement requires a supported unprotected text field and enabled shortcut mode.",
+    "ar": "مراقبة تجريبية لخطوات الماكرو داخل Super، يمكن تشغيلها أو إيقافها من ضبط اللابتوب أو الهاتف المتصل. قد تعيد آخر خطوة غيّرت الشاشة وتتوقف عند فشل الالتقاط أو بلوغ حد المحاولات؛ تغير الشاشة لا يضمن نجاح الخطوة. إضافة وتعديل وحذف اختصارات نصية في اللابتوب أو الهاتف واستخدام اختصارات الهاتف من لوحة النافذة العائمة. قائمتا اختصارات الهاتف واللابتوب منفصلتان. الاستبدال في اللابتوب يتطلب حقلاً غير محمي يدعم التحقق ووضع اختصارات مفعّلاً."
+  },
+  {
     "version": "3.0.1",
     "en": "A closer visual match to the selected ZolTools designs: Cairo typography, deeper navy surfaces, turquoise and violet accents, redesigned connection and shortcut cards, and a desktop overview showing your actual macros and Super buttons. Existing light and dark theme preferences, controls, and floating overlay remain available.",
     "ar": "تحسين الشكل ليقترب من تصميم ZolTools المختار: خط Cairo، وخلفيات كحلية أعمق، ولمسات تركوازية وبنفسجية، وبطاقات اتصال واختصارات جديدة، وصفحة لابتوب تعرض الماكرو وأزرار Super الفعلية. تظل خيارات المظهر الفاتح والداكن والوظائف والنافذة العائمة متاحة."

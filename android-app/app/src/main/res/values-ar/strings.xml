@@ -525,4 +525,16 @@
     <string name="dashboard_connected_detail">متصل عبر البلوتوث</string>
     <string name="dashboard_disconnected_detail">اضغط لإدارة الاتصال</string>
     <string name="dashboard_super_name">سوبر</string>
+    <string name="text_shortcuts_title">الاختصارات النصية</string>
+    <string name="text_shortcuts_phone_hint">تُحفظ على الهاتف للوحة المفاتيح العائمة. السطر الجديد يرسل Enter إلى اللابتوب.</string>
+    <string name="text_shortcuts_manage">إدارة اختصارات الهاتف</string>
+    <string name="text_shortcuts_add">إضافة اختصار</string>
+    <string name="text_shortcuts_edit">تعديل الاختصار</string>
+    <string name="text_shortcuts_key">اسم الاختصار (مثلاً s3)</string>
+    <string name="text_shortcuts_body">النص الذي يُكتب في اللابتوب</string>
+    <string name="text_shortcuts_invalid">أدخل اسماً فريداً للاختصار ونصاً.</string>
+    <string name="text_shortcuts_delete">حذف</string>
+    <string name="text_shortcuts_full">قائمة الاختصارات ممتلئة.</string>
+    <string name="super_recovery_beta">مراقبة ماكرو Super (تجريبي)</string>
+    <string name="super_recovery_hint">يلزم اتصال اللابتوب. قد تعيد الضغطات؛ أوقفها للأوامر الحساسة. تراقب خطوات الماكرو داخل Super فقط.</string>
 </resources>

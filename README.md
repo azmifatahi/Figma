@@ -1,10 +1,15 @@
-# ZolTools v3.0.1 — Bluetooth Desktop Control & Macro Hub
+# ZolTools v3.0.2 — Bluetooth Desktop Control & Macro Hub
 
 **Zero-network, firewall-friendly Android ↔ Windows remote control & macro automation over Bluetooth Classic SPP/RFCOMM.**
 
 [English](#english) | [العربية](#العربية)
 
 ---
+
+## جديد في الإصدار 3.0.2
+
+- مراقبة تجريبية لخطوات الماكرو داخل Super، بمفتاح في اللابتوب والهاتف المتصل؛ قد تعيد آخر ضغطة غيّرت الشاشة وتتوقف عند تعذر التحقق أو نفاد المحاولات. تغيّر الشاشة لا يثبت نجاح العملية؛ تجنب استخدامها مع الأوامر الحساسة.
+- إدارة الاختصارات النصية في كل جهاز. من النافذة العائمة يكتب الهاتف النص في اللابتوب، وفي اللابتوب يعمل الاستبدال فقط في حقل غير محمي يدعم التحقق مع تفعيل وضع الاختصارات المناسب. القائمتان منفصلتان، وحد النص ٣٢٬٧٦٨ وحدة UTF-16. السطر الجديد يرسل Enter وقد يرسل رسالة.
 
 ## جديد في الإصدار 3.0.1
 
@@ -29,6 +34,11 @@
 - إعادة محاولة تركيز كيبورد الهاتف بعد تحديد حقل كتابة يدعمه التعرف في Windows.
 
 ## English
+
+### What's new in v3.0.2
+
+- Opt-in Beta monitoring for macro steps inside Super, controlled from desktop or the connected phone. The last visibly changed action may be replayed; execution stops on capture errors or after limited retries. Screen changes do not prove success; avoid sensitive actions.
+- Manage text shortcuts separately on each device. The phone overlay types into the laptop; desktop replacement requires a supported unprotected field and an enabled shortcut mode. Text is limited to 32,768 UTF-16 units; line breaks send Enter and can submit messages.
 
 ### What's new in v3.0.1
 
