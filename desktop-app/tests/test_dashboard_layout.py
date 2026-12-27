@@ -65,3 +65,18 @@ def test_desktop_overview_editor_opens_existing_macro_page():
     source = (ROOT / 'desktop-app/main.py').read_text(encoding='utf-8')
     assert 'self.btn_dashboard_editor.clicked.connect(lambda: self._select_dashboard_page("macros"))' in source
     assert 'self.overview_super_layout = QHBoxLayout()' in source
+
+
+def test_phone_shortcut_manager_and_long_payload_fits_transport_frame():
+    import json
+    from bluetooth_server import MAX_LINE_BYTES
+    main = ROOT / 'android-app/app/src/main'
+    root = ET.parse(main / 'res/layout/activity_main.xml').getroot()
+    ids = {node.get(NS + 'id') for node in root.iter()}
+    assert '@+id/btnTextShortcuts' in ids
+    source = (main / 'java/com/zoltool/app/MainActivity.kt').read_text(encoding='utf-8')
+    assert 'KeyboardShortcuts.save(this, entries)' in source
+    assert 'editPhoneTextShortcut' in source
+    # Even a worst-case JSON-escaped shortcut stays below the server's frame cap.
+    payload = json.dumps({'type': 'TYPE_TEXT', 'requestId': '12345678', 'text': '\x01' * 32768})
+    assert len(payload.encode('utf-8')) + 1 < MAX_LINE_BYTES
