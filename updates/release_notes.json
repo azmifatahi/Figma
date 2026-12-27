@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
-  "en": "A closer visual match to the selected ZolTools designs: Cairo typography, deeper navy surfaces, turquoise and violet accents, redesigned connection and shortcut cards, and a desktop overview showing your actual macros and Super buttons. Existing light and dark theme preferences, controls, and floating overlay remain available.",
-  "ar": "تحسين الشكل ليقترب من تصميم ZolTools المختار: خط Cairo، وخلفيات كحلية أعمق، ولمسات تركوازية وبنفسجية، وبطاقات اتصال واختصارات جديدة، وصفحة لابتوب تعرض الماكرو وأزرار Super الفعلية. تظل خيارات المظهر الفاتح والداكن والوظائف والنافذة العائمة متاحة."
+  "version": "3.0.2",
+  "en": "Add a phone settings section to add, edit and delete phone-local floating keyboard shortcuts, including longer texts (up to 32,768 UTF-16 units). Choosing a saved shortcut sends its text to the connected laptop; line breaks act as Enter. Experimental Super recovery and laptop text expansion are not included yet.",
+  "ar": "إضافة قسم في ضبط الهاتف لإضافة اختصارات لوحة المفاتيح العائمة وتعديلها وحذفها، مع دعم نصوص أطول (حتى ٣٢٬٧٦٨ وحدة UTF-16). اختيار الاختصار يرسل النص إلى اللابتوب المتصل، والسطر الجديد يرسل Enter. مراقبة Super التجريبية واختصارات النص من كيبورد اللابتوب لم تكتمل بعد."
 }
