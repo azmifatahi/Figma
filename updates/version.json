@@ -1,28 +1,28 @@
 {
-  "version": "3.0.1",
-  "version_code": 78,
-  "released_at": "2026-12-25T02:51:32Z",
+  "version": "3.0.2",
+  "version_code": 87,
+  "released_at": "2026-12-27T05:50:32Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.1/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v3.0.1",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.2/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v3.0.2",
   "changelog": {
-    "en": "A closer visual match to the selected ZolTools designs: Cairo typography, deeper navy surfaces, turquoise and violet accents, redesigned connection and shortcut cards, and a desktop overview showing your actual macros and Super buttons. Existing light and dark theme preferences, controls, and floating overlay remain available.",
-    "ar": "تحسين الشكل ليقترب من تصميم ZolTools المختار: خط Cairo، وخلفيات كحلية أعمق، ولمسات تركوازية وبنفسجية، وبطاقات اتصال واختصارات جديدة، وصفحة لابتوب تعرض الماكرو وأزرار Super الفعلية. تظل خيارات المظهر الفاتح والداكن والوظائف والنافذة العائمة متاحة."
+    "en": "Experimental Super macro monitoring can be switched on or off in desktop settings or from a connected phone. It may replay the last visually changed macro action and stops on capture failure or after limited retries; screen changes do not prove success. Add, edit and delete text shortcuts on the desktop or phone, and use the phone shortcuts from the floating keyboard. Phone and desktop shortcut lists are separate. Desktop replacement requires a supported unprotected text field and enabled shortcut mode.",
+    "ar": "مراقبة تجريبية لخطوات الماكرو داخل Super، يمكن تشغيلها أو إيقافها من ضبط اللابتوب أو الهاتف المتصل. قد تعيد آخر خطوة غيّرت الشاشة وتتوقف عند فشل الالتقاط أو بلوغ حد المحاولات؛ تغير الشاشة لا يضمن نجاح الخطوة. إضافة وتعديل وحذف اختصارات نصية في اللابتوب أو الهاتف واستخدام اختصارات الهاتف من لوحة النافذة العائمة. قائمتا اختصارات الهاتف واللابتوب منفصلتان. الاستبدال في اللابتوب يتطلب حقلاً غير محمي يدعم التحقق ووضع اختصارات مفعّلاً."
   },
   "desktop": {
-    "version": "3.0.1",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.1/ZolTools-Desktop.exe",
-    "sha256": "4b47e830d14453dda4df646ed674ea4293b5fc42b506cc65e5e02e66183b26da",
-    "changelog_en": "A closer visual match to the selected ZolTools designs: Cairo typography, deeper navy surfaces, turquoise and violet accents, redesigned connection and shortcut cards, and a desktop overview showing your actual macros and Super buttons. Existing light and dark theme preferences, controls, and floating overlay remain available.",
-    "changelog_ar": "تحسين الشكل ليقترب من تصميم ZolTools المختار: خط Cairo، وخلفيات كحلية أعمق، ولمسات تركوازية وبنفسجية، وبطاقات اتصال واختصارات جديدة، وصفحة لابتوب تعرض الماكرو وأزرار Super الفعلية. تظل خيارات المظهر الفاتح والداكن والوظائف والنافذة العائمة متاحة."
+    "version": "3.0.2",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.2/ZolTools-Desktop.exe",
+    "sha256": "7e5d0a2a17c4736352bcd1f1e8150b61871d2537e245093403ba982d2fbfa8ec",
+    "changelog_en": "Experimental Super macro monitoring can be switched on or off in desktop settings or from a connected phone. It may replay the last visually changed macro action and stops on capture failure or after limited retries; screen changes do not prove success. Add, edit and delete text shortcuts on the desktop or phone, and use the phone shortcuts from the floating keyboard. Phone and desktop shortcut lists are separate. Desktop replacement requires a supported unprotected text field and enabled shortcut mode.",
+    "changelog_ar": "مراقبة تجريبية لخطوات الماكرو داخل Super، يمكن تشغيلها أو إيقافها من ضبط اللابتوب أو الهاتف المتصل. قد تعيد آخر خطوة غيّرت الشاشة وتتوقف عند فشل الالتقاط أو بلوغ حد المحاولات؛ تغير الشاشة لا يضمن نجاح الخطوة. إضافة وتعديل وحذف اختصارات نصية في اللابتوب أو الهاتف واستخدام اختصارات الهاتف من لوحة النافذة العائمة. قائمتا اختصارات الهاتف واللابتوب منفصلتان. الاستبدال في اللابتوب يتطلب حقلاً غير محمي يدعم التحقق ووضع اختصارات مفعّلاً."
   },
   "android": {
-    "version": "3.0.1",
-    "version_code": 78,
+    "version": "3.0.2",
+    "version_code": 87,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.1/zoltools.apk",
-    "sha256": "6cd8186b93fe1b5291fb9cd6c8f86359c3acea3ffab08f22c091e9590b69a739",
-    "changelog_en": "A closer visual match to the selected ZolTools designs: Cairo typography, deeper navy surfaces, turquoise and violet accents, redesigned connection and shortcut cards, and a desktop overview showing your actual macros and Super buttons. Existing light and dark theme preferences, controls, and floating overlay remain available.",
-    "changelog_ar": "تحسين الشكل ليقترب من تصميم ZolTools المختار: خط Cairo، وخلفيات كحلية أعمق، ولمسات تركوازية وبنفسجية، وبطاقات اتصال واختصارات جديدة، وصفحة لابتوب تعرض الماكرو وأزرار Super الفعلية. تظل خيارات المظهر الفاتح والداكن والوظائف والنافذة العائمة متاحة."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.2/zoltools.apk",
+    "sha256": "94477819123888f336a738eec0c2f0276d1a10780a959baa8a4827fd76342c77",
+    "changelog_en": "Experimental Super macro monitoring can be switched on or off in desktop settings or from a connected phone. It may replay the last visually changed macro action and stops on capture failure or after limited retries; screen changes do not prove success. Add, edit and delete text shortcuts on the desktop or phone, and use the phone shortcuts from the floating keyboard. Phone and desktop shortcut lists are separate. Desktop replacement requires a supported unprotected text field and enabled shortcut mode.",
+    "changelog_ar": "مراقبة تجريبية لخطوات الماكرو داخل Super، يمكن تشغيلها أو إيقافها من ضبط اللابتوب أو الهاتف المتصل. قد تعيد آخر خطوة غيّرت الشاشة وتتوقف عند فشل الالتقاط أو بلوغ حد المحاولات؛ تغير الشاشة لا يضمن نجاح الخطوة. إضافة وتعديل وحذف اختصارات نصية في اللابتوب أو الهاتف واستخدام اختصارات الهاتف من لوحة النافذة العائمة. قائمتا اختصارات الهاتف واللابتوب منفصلتان. الاستبدال في اللابتوب يتطلب حقلاً غير محمي يدعم التحقق ووضع اختصارات مفعّلاً."
   }
 }
