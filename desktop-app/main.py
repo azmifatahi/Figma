@@ -2586,6 +2586,15 @@ def run_gui(*, self_test: bool = False) -> int:
             self.chk_show_scan_highlight.setCursor(hand)
             self.chk_show_scan_highlight.stateChanged.connect(self._save_preferences)
             set_lay.addWidget(self.chk_show_scan_highlight)
+            self.chk_super_recovery = QCheckBox()
+            self.chk_super_recovery.setChecked(self._config.super_recovery_beta)
+            self.chk_super_recovery.setCursor(hand)
+            self.chk_super_recovery.toggled.connect(self._set_super_recovery)
+            set_lay.addWidget(self.chk_super_recovery)
+            self.lbl_super_recovery_hint = QLabel()
+            self.lbl_super_recovery_hint.setObjectName("Hint")
+            self.lbl_super_recovery_hint.setWordWrap(True)
+            set_lay.addWidget(self.lbl_super_recovery_hint)
             self.lbl_copy_scan_shortcut = QLabel()
             set_lay.addWidget(self.lbl_copy_scan_shortcut)
             self.edit_copy_scan_shortcut = QLineEdit(self._config.macro_shortcuts.get(COPY_SCAN_SHORTCUT_ID, ""))
@@ -3391,6 +3400,8 @@ def run_gui(*, self_test: bool = False) -> int:
             }
             for key, (en, ar) in nav_labels.items():
                 self._nav_buttons[key].setText(ar if is_rtl(lang) else en)
+            self.chk_super_recovery.setText("مراقبة ماكرو Super (تجريبي)" if is_rtl(lang) else "Monitor Super macros (Beta)")
+            self.lbl_super_recovery_hint.setText("قد تعيد الضغطات. تعمل على خطوات الماكرو داخل Super فقط؛ أوقفها قبل الأوامر الحساسة." if is_rtl(lang) else "May repeat clicks. Applies only to macro steps within Super; disable for sensitive actions.")
             self.lbl_dashboard_brand_sub.setText("رفيق البلوتوث والماكرو" if is_rtl(lang) else "Bluetooth & macro companion")
             self.lbl_dashboard_title.setText("نظرة عامة" if is_rtl(lang) else "Overview")
             self.lbl_dashboard_subtitle.setText("لوحة التحكم — الاتصال والإجراءات السريعة والماكرو" if is_rtl(lang) else "Your connection, quick actions and automations")
@@ -3744,6 +3755,22 @@ def run_gui(*, self_test: bool = False) -> int:
             self.lbl_normalize_hint.setText(tr("chk_normalize_hint", self._lang, cc=cc))
             self._storage.save_config(self._config)
 
+        def _set_super_recovery(self, enabled: bool) -> None:
+            enabled = bool(enabled)
+            if self._config.super_recovery_beta != enabled:
+                self._config.super_recovery_beta = enabled
+                self._storage.save_config(self._config)
+                # A running sequence uses a fixed snapshot of the option. Stop it
+                # on either change so disabling takes effect immediately.
+                if self._super_controller is not None and self._super_controller.is_running:
+                    self._super_controller.stop()
+            if self.chk_super_recovery.isChecked() != enabled:
+                self.chk_super_recovery.blockSignals(True)
+                self.chk_super_recovery.setChecked(enabled)
+                self.chk_super_recovery.blockSignals(False)
+            if self._bt_server.is_connected:
+                self._bt_server.send({"type": "SUPER_RECOVERY_STATE", "enabled": enabled})
+
         def _shortcut_snapshot(self):
             blocked = (self._is_quitting or self._rec_runner is not None or self._picker_overlay is not None
                        or self._editor_dialog is not None or self._automator.is_running
@@ -3860,6 +3887,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
                     self._push_macros_to_phone(mode="replace")
                     self._push_super_buttons()
+                    self._bt_server.send({"type": "SUPER_RECOVERY_STATE", "enabled": self._config.super_recovery_beta})
                     self._push_genesys_state_to_phone()
             elif status.state in ("listening_rfcomm", "listening_com"):
                 rotated_on_disc = self._pin_rotator.set_connected(False)
@@ -4325,6 +4353,11 @@ def run_gui(*, self_test: bool = False) -> int:
                         self._push_macros_to_phone(mode="replace")
                 return
 
+            if mtype == "SET_SUPER_RECOVERY":
+                if isinstance(msg.get("enabled"), bool):
+                    self._set_super_recovery(msg["enabled"])
+                return
+
             if mtype == "GET_MACROS":
                 self._bt_server.send(
                     MacroStorage.build_sync_payload(
@@ -4654,7 +4687,13 @@ def run_gui(*, self_test: bool = False) -> int:
             def copied(text):
                 if self._bt_server.is_connected:
                     self._bt_server.send({"type": "COPY_SUCCESS", "text": text, "phone": text, "normalized": False, "source": "super"})
-            def factory(**kwargs): return make_executor(self._automator, macros, sequence, on_copied=copied, **kwargs)
+            beta_enabled = self._config.super_recovery_beta
+            def factory(**kwargs):
+                probe = None
+                if beta_enabled:
+                    from super_screen_probe import ForegroundScreenProbe
+                    probe = ForegroundScreenProbe()
+                return make_executor(self._automator, macros, sequence, on_copied=copied, recovery_probe=probe, **kwargs)
             def candidates(prompt, values):
                 if from_phone:
                     if not self._bt_server.send({"type": "SUPER_CANDIDATES", "promptId": prompt, "candidates": list(values)}):

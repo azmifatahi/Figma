@@ -1260,6 +1260,17 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
 
     private fun setupDashboard(initialSection: Int) {
         findViewById<View>(R.id.btnTextShortcuts).setOnClickListener { showPhoneTextShortcuts() }
+        val recoverySwitch = findViewById<SwitchMaterial>(R.id.switchSuperRecovery)
+        recoverySwitch.setOnCheckedChangeListener { _, checked ->
+            if (!BluetoothBridgeClient.sendSetSuperRecovery(checked)) {
+                onSuperRecoveryChanged(BluetoothBridgeClient.superRecoveryEnabled)
+                Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
+            } else {
+                // The laptop is authoritative; display its acknowledgement before enabling again.
+                recoverySwitch.isEnabled = false
+            }
+        }
+        onSuperRecoveryChanged(BluetoothBridgeClient.superRecoveryEnabled)
         val nav = listOf(R.id.navHome, R.id.navControl, R.id.navAutomation, R.id.navSettings)
         nav.forEachIndexed { index, id -> findViewById<View>(id).setOnClickListener { showDashboardSection(index) } }
         findViewById<View>(R.id.btnHomeMacros).setOnClickListener {
@@ -1339,6 +1350,19 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
                 }
             }
             container.addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    override fun onSuperRecoveryChanged(enabled: Boolean?) {
+        val control = findViewById<SwitchMaterial>(R.id.switchSuperRecovery) ?: return
+        control.setOnCheckedChangeListener(null)
+        control.isChecked = enabled == true
+        control.isEnabled = enabled != null && BluetoothBridgeClient.lastStatus.isConnected
+        control.setOnCheckedChangeListener { _, checked ->
+            if (!BluetoothBridgeClient.sendSetSuperRecovery(checked)) {
+                onSuperRecoveryChanged(BluetoothBridgeClient.superRecoveryEnabled)
+                Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_SHORT).show()
+            } else control.isEnabled = false
         }
     }
 
@@ -1666,6 +1690,7 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
 
     // BluetoothBridgeClient.Listener
     override fun onStatusChanged(snapshot: BluetoothBridgeClient.StatusSnapshot) {
+        onSuperRecoveryChanged(BluetoothBridgeClient.superRecoveryEnabled)
         renderConnectionStatus(snapshot)
         renderDashboardSuper()
         reloadMacros()

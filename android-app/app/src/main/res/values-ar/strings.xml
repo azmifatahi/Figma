@@ -535,4 +535,6 @@
     <string name="text_shortcuts_invalid">أدخل اسماً فريداً للاختصار ونصاً.</string>
     <string name="text_shortcuts_delete">حذف</string>
     <string name="text_shortcuts_full">قائمة الاختصارات ممتلئة.</string>
+    <string name="super_recovery_beta">مراقبة ماكرو Super (تجريبي)</string>
+    <string name="super_recovery_hint">يلزم اتصال اللابتوب. قد تعيد الضغطات؛ أوقفها للأوامر الحساسة. تراقب خطوات الماكرو داخل Super فقط.</string>
 </resources>

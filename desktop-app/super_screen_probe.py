@@ -80,7 +80,7 @@ class ForegroundScreenProbe:
         if not self._bounds or not user32.IsWindowVisible(self._target) or user32.IsIconic(self._target):
             raise RuntimeError('The target window is not visible')
 
-    def capture(self) -> Frame:
+    def guard(self):
         import ctypes
         from ctypes import wintypes
         user32, _gdi32, dwmapi = self._scanner._win32_libs()
@@ -91,6 +91,12 @@ class ForegroundScreenProbe:
         if (target != self._target or pid.value != self._pid or bounds != self._bounds or
                 not user32.IsWindowVisible(target) or user32.IsIconic(target)):
             raise RuntimeError('Target window changed')
+        return user32, target, bounds
+
+    def capture(self) -> Frame:
+        import ctypes
+        from ctypes import wintypes
+        user32, target, bounds = self.guard()
         raw, width, height, _scale = self._scanner._capture_rect_bgra(bounds, max_dim=544)
         if not raw or len(raw) != width * height * 4:
             raise RuntimeError('Screen capture failed')

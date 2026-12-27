@@ -737,6 +737,17 @@
             </LinearLayout>
             <LinearLayout android:id="@+id/sectionSettings" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <com.google.android.material.card.MaterialCardView style="@style/Widget.ZolTool.Card"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:padding="16dp">
+                    <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switchSuperRecovery"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:enabled="false" android:text="@string/super_recovery_beta" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/super_recovery_hint" android:textColor="@color/text_muted" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.ZolTool.Card" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginBottom="12dp">
