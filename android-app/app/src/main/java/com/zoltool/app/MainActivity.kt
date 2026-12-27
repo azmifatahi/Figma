@@ -1189,7 +1189,77 @@ class MainActivity : AppCompatActivity(), BluetoothBridgeClient.Listener, Update
         super.onSaveInstanceState(outState)
     }
 
+    /** Manage the same phone-local entries used by the floating keyboard. */
+    private fun showPhoneTextShortcuts() {
+        val items = KeyboardShortcuts.load(this)
+        val options = arrayOf(getString(R.string.text_shortcuts_add)) + items.map { it.label }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.text_shortcuts_title)
+            .setItems(options) { _, index ->
+                if (index == 0 && items.size >= KeyboardShortcuts.MAX_ITEMS) {
+                    Toast.makeText(this, R.string.text_shortcuts_full, Toast.LENGTH_SHORT).show()
+                } else {
+                    editPhoneTextShortcut(if (index == 0) null else items[index - 1])
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun editPhoneTextShortcut(original: KeyboardShortcut?) {
+        val density = resources.displayMetrics.density
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * density).roundToInt()
+            setPadding(pad, 0, pad, 0)
+        }
+        val label = android.widget.EditText(this).apply {
+            hint = getString(R.string.text_shortcuts_key)
+            setSingleLine(true)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(KeyboardShortcuts.MAX_LABEL))
+            setText(original?.label.orEmpty())
+        }
+        val body = android.widget.EditText(this).apply {
+            hint = getString(R.string.text_shortcuts_body)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 3
+            maxLines = 8
+            filters = arrayOf(android.text.InputFilter.LengthFilter(KeyboardShortcuts.MAX_TEXT))
+            setText(original?.text.orEmpty())
+        }
+        form.addView(label)
+        form.addView(body)
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(if (original == null) R.string.text_shortcuts_add else R.string.text_shortcuts_edit)
+            .setView(form).setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+        if (original != null) builder.setNeutralButton(R.string.text_shortcuts_delete) { _, _ ->
+            val entries = KeyboardShortcuts.load(this).toMutableList()
+            if (entries.remove(original)) KeyboardShortcuts.save(this, entries)
+            showPhoneTextShortcuts()
+        }
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val key = label.text.toString().trim()
+                val text = body.text.toString()
+                val entries = KeyboardShortcuts.load(this).toMutableList()
+                val current = if (original == null) -1 else entries.indexOf(original)
+                val duplicate = entries.withIndex().any { it.index != current && it.value.label.equals(key, ignoreCase = true) }
+                if (!KeyboardShortcuts.valid(key, text) || duplicate ||
+                    (original != null && current < 0) || (original == null && entries.size >= KeyboardShortcuts.MAX_ITEMS)) {
+                    Toast.makeText(this, R.string.text_shortcuts_invalid, Toast.LENGTH_SHORT).show()
+                } else {
+                    if (current >= 0) entries[current] = KeyboardShortcut(key, text)
+                    else entries.add(KeyboardShortcut(key, text))
+                    KeyboardShortcuts.save(this, entries)
+                    dialog.dismiss()
+                    showPhoneTextShortcuts()
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun setupDashboard(initialSection: Int) {
+        findViewById<View>(R.id.btnTextShortcuts).setOnClickListener { showPhoneTextShortcuts() }
         val nav = listOf(R.id.navHome, R.id.navControl, R.id.navAutomation, R.id.navSettings)
         nav.forEachIndexed { index, id -> findViewById<View>(id).setOnClickListener { showDashboardSection(index) } }
         findViewById<View>(R.id.btnHomeMacros).setOnClickListener {

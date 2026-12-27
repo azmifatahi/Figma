@@ -12,7 +12,8 @@ class KeyboardShortcutsTest {
         assertFalse(KeyboardShortcuts.valid("   ", "text"))
         assertFalse(KeyboardShortcuts.valid("abc", "  "))
         assertFalse(KeyboardShortcuts.valid("x".repeat(17), "text"))
-        assertFalse(KeyboardShortcuts.valid("abc", "x".repeat(501)))
+        assertTrue(KeyboardShortcuts.valid("abc", "x".repeat(10000)))
+        assertFalse(KeyboardShortcuts.valid("abc", "x".repeat(32769)))
     }
     @Test fun mergesShortcutsByLabelAndRespectsLimit() {
         val existing = listOf(KeyboardShortcut("A", "old"), KeyboardShortcut("B", "two"))
