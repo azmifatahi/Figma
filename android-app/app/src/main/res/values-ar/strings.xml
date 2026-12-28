@@ -196,6 +196,9 @@
     <string name="act_paste_text">لصق نص ثابت (Ctrl+V)</string>
     <string name="act_type_text">كتابة نص مطابق تماماً</string>
     <string name="act_hotkey">اختصار لوحة مفاتيح</string>
+    <string name="macro_step_order_hint">أضف خطوة أعلى أو أسفل الصفحة واستخدم الأسهم لترتيبها بين النقرات. يجب أن تدعم النافذة النشطة Ctrl+Home/End.</string>
+    <string name="act_page_top">الانتقال إلى أعلى الصفحة (Ctrl+Home)</string>
+    <string name="act_page_bottom">الانتقال إلى أسفل الصفحة (Ctrl+End)</string>
     <string name="act_scroll">تمرير الماوس</string>
 
     <!-- Updates -->

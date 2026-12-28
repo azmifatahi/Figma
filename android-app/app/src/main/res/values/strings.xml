@@ -196,6 +196,9 @@
     <string name="act_paste_text">Paste Fixed Text (Ctrl+V)</string>
     <string name="act_type_text">Type Exact Text</string>
     <string name="act_hotkey">Keyboard Hotkey</string>
+    <string name="macro_step_order_hint">Add a top or bottom of page step, then use the arrows to place it between clicks. The active window must support Ctrl+Home/End.</string>
+    <string name="act_page_top">Go to top of page (Ctrl+Home)</string>
+    <string name="act_page_bottom">Go to bottom of page (Ctrl+End)</string>
     <string name="act_scroll">Mouse Scroll</string>
 
     <!-- Updates -->

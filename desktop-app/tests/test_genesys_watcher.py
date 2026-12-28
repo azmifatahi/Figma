@@ -885,6 +885,7 @@ def test_poll_reads_accessible_id_and_never_treats_truncation_as_disconnect(monk
         def CreateCacheRequest(self): return Cache()
         def ElementFromHandle(self, hwnd): return Root(self.items)
         def CreatePropertyCondition(self, *args): return None
+        def CreateOrCondition(self, *args): return None
     class Worker:
         def run(self, fn, **kwargs): return fn()
     monkeypatch.setattr(gw.sys, 'platform', 'win32')
@@ -893,7 +894,13 @@ def test_poll_reads_accessible_id_and_never_treats_truncation_as_disconnect(monk
     monkeypatch.setattr(ss, '_get_uia_client', lambda: (uia, Automation([Element('disconnectButton')]), ''))
     nodes, unknown = gw._query_window_ui_nodes_ex(12, mode='poll', use_poll_worker=True)
     assert not unknown and len(gw._classify_genesys_nodes(nodes)['disconnect']) == 1
-    assert 30011 in requested
+    assert 30011 in requested and 30045 in requested
+    icon = Element()
+    icon.CachedControlType = 50025
+    icon.GetCachedPropertyValue = lambda prop: 'End Call' if prop == 30045 else ''
+    monkeypatch.setattr(ss, '_get_uia_client', lambda: (uia, Automation([icon]), ''))
+    nodes, unknown = gw._query_window_ui_nodes_ex(12, mode='poll', use_poll_worker=True)
+    assert not unknown and len(gw._classify_genesys_nodes(nodes)['disconnect']) == 1
     monkeypatch.setattr(ss, '_get_uia_client', lambda: (uia, Automation([Element()] * 1201), ''))
     _, unknown = gw._query_window_ui_nodes_ex(12, mode='poll', use_poll_worker=True)
     assert unknown
@@ -955,3 +962,18 @@ def test_overlay_keyboard_uses_separate_live_and_shortcut_fields():
     parents = {child: parent for parent in root.iter() for child in parent}
     assert parents[ids['@+id/editRemoteText']] is parents[ids['@+id/editShortcutText']]
     assert parents[ids['@+id/editShortcutText']] is parents[ids['@+id/btnSaveShortcut']]
+
+
+def test_invalid_calibrated_red_capture_is_unknown_not_a_drop(monkeypatch):
+    monkeypatch.setattr(gw.sys, 'platform', 'win32')
+    monkeypatch.setattr(gw, '_find_genesys_window', lambda *a, **k: (10, (0, 0, 500, 500), True, 'Genesys'))
+    monkeypatch.setattr(gw, '_query_window_ui_nodes_ex', lambda *a, **k: ([], False))
+    service = gw.GenesysWatcherService(gw.GenesysConfig(enabled=True), object())
+    cfg = gw.GenesysConfig(enabled=True, disconnect_pt=(490, 490))
+    obs = service._observe(cfg, in_grace=False)
+    assert obs.uia_timed_out and not obs.has_disconnect
+    cfg.disconnect_pt = (100, 100)
+    def failed_capture(_point):
+        raise RuntimeError('capture failed')
+    monkeypatch.setattr(gw, '_check_red_patch', failed_capture)
+    assert service._observe(cfg, in_grace=False).uia_timed_out

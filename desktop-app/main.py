@@ -540,6 +540,9 @@ def build_stylesheet(theme: str) -> str:
     QPushButton:pressed {{
         background-color: {pill_bg};
     }}
+    QPushButton:focus {{
+        border: 2px solid {accent};
+    }}
     QPushButton:disabled {{
         background-color: {disabled_bg};
         border-color: {border};
@@ -1085,6 +1088,8 @@ def run_gui(*, self_test: bool = False) -> int:
                 "TYPE_TEXT",
                 "HOTKEY",
                 "SCROLL",
+                "PAGE_TOP",
+                "PAGE_BOTTOM",
             ]
             for act in ui_actions:
                 self.cmb_action.addItem(tr(f"act_{act}", lang), act)
@@ -1093,6 +1098,8 @@ def run_gui(*, self_test: bool = False) -> int:
                 if (self.step.type == "PASTE_TEXT" and not self.step.text)
                 else self.step.type
             )
+            if self.step.type == "HOTKEY" and not self.step.keys and self.step.x == 0 and self.step.y == 0:
+                initial_ui_act = {"ctrl+home": "PAGE_TOP", "ctrl+end": "PAGE_BOTTOM"}.get(self.step.text.lower().replace(" ", ""), initial_ui_act)
             self._last_ui_action = initial_ui_act
             cur_idx = self.cmb_action.findData(initial_ui_act)
             self.cmb_action.setCurrentIndex(cur_idx if cur_idx >= 0 else 0)
@@ -1235,7 +1242,7 @@ def run_gui(*, self_test: bool = False) -> int:
             if act != self._last_ui_action:
                 # Clear stale text when moving between paste-clipboard, hotkey, and text modes
                 # so a previously entered string can never override Paste Last Copied.
-                if act in ("PASTE_CLIPBOARD", "COPY_SELECTION", "CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "DRAG", "WAIT", "SCROLL"):
+                if act in ("PASTE_CLIPBOARD", "COPY_SELECTION", "CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "DRAG", "WAIT", "SCROLL", "PAGE_TOP", "PAGE_BOTTOM"):
                     self.edit_plain.blockSignals(True)
                     self.edit_plain.setPlainText("")
                     self.edit_plain.blockSignals(False)
@@ -1256,7 +1263,7 @@ def run_gui(*, self_test: bool = False) -> int:
 
         def _apply_field_visibility(self) -> None:
             act = str(self.cmb_action.currentData() or "CLICK")
-            self.coords_row.setVisible(act not in ("WAIT",))
+            self.coords_row.setVisible(act not in ("WAIT", "PAGE_TOP", "PAGE_BOTTOM"))
             self.drag_end_row.setVisible(act == "DRAG")
             if act == "HOTKEY":
                 self.lbl_text.setText(tr("label_hotkey", self._lang))
@@ -1302,6 +1309,11 @@ def run_gui(*, self_test: bool = False) -> int:
                 self.step.type = "PASTE_TEXT"
                 self.step.text = ""
                 self.step.keys = []
+            elif act in ("PAGE_TOP", "PAGE_BOTTOM"):
+                self.step.type = "HOTKEY"
+                self.step.text = "ctrl+home" if act == "PAGE_TOP" else "ctrl+end"
+                self.step.keys = []
+                self.step.x = self.step.y = 0
             elif act == "HOTKEY":
                 self.step.type = "HOTKEY"
                 self.step.text = self.edit_hotkey.text()
@@ -1447,6 +1459,10 @@ def run_gui(*, self_test: bool = False) -> int:
             self.btn_add_step.clicked.connect(lambda: self._append_step(MacroStep(type="CLICK", delay_ms=1000)))
             steps_hdr.addWidget(self.btn_add_step)
             root.addLayout(steps_hdr)
+            step_hint = QLabel("أضف خطوة واختر أعلى أو أسفل الصفحة، ثم استخدم ↑ و ↓ لترتيبها بين النقرات. يعتمد الانتقال على النافذة النشطة." if is_rtl(lang) else "Add a Top or Bottom of page step, then use ↑ and ↓ to place it between clicks. Navigation uses the active window.")
+            step_hint.setObjectName("Muted")
+            step_hint.setWordWrap(True)
+            root.addWidget(step_hint)
 
             # Scrollable steps area
             scroll = QScrollArea()
@@ -6312,6 +6328,12 @@ def run_gui(*, self_test: bool = False) -> int:
                 expected_previous = "" if lang_code == "en" else "ci-en"
                 assert dlg.edit_macro_shortcut.text() == expected_previous, "Saved shortcut was not loaded"
                 dlg.edit_macro_shortcut.setText("ci-" + lang_code)
+                row = dlg._rows[1]
+                row.cmb_action.setCurrentIndex(row.cmb_action.findData("PAGE_TOP"))
+                page_step = row.build_step()
+                assert (page_step.type, page_step.text, page_step.x, page_step.y) == ("HOTKEY", "ctrl+home", 0, 0)
+                row.cmb_action.setCurrentIndex(row.cmb_action.findData("PAGE_BOTTOM"))
+                assert row.build_step().text == "ctrl+end"
                 dlg.cmb_start_scroll.setCurrentIndex(dlg.cmb_start_scroll.findData("top"))
                 dlg._duplicate_row(dlg._rows[0])
                 dlg._delete_row(dlg._rows[-1])

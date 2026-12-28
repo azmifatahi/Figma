@@ -486,6 +486,8 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
         PASTE_TEXT(ActionType.PASTE_TEXT, R.string.act_paste_text),
         TYPE_TEXT(ActionType.TYPE_TEXT, R.string.act_type_text),
         HOTKEY(ActionType.HOTKEY, R.string.act_hotkey),
+        PAGE_TOP(ActionType.HOTKEY, R.string.act_page_top),
+        PAGE_BOTTOM(ActionType.HOTKEY, R.string.act_page_bottom),
         SCROLL(ActionType.SCROLL, R.string.act_scroll);
     }
 
@@ -505,7 +507,13 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
                 EditorAction.PASTE_TEXT
             }
             ActionType.TYPE_TEXT -> EditorAction.TYPE_TEXT
-            ActionType.HOTKEY -> EditorAction.HOTKEY
+            ActionType.HOTKEY -> if (step.x == 0 && step.y == 0) {
+                when (step.text.lowercase().replace(" ", "")) {
+                    "ctrl+home" -> EditorAction.PAGE_TOP
+                    "ctrl+end" -> EditorAction.PAGE_BOTTOM
+                    else -> EditorAction.HOTKEY
+                }
+            } else EditorAction.HOTKEY
             ActionType.SCROLL -> EditorAction.SCROLL
         }
     }
@@ -586,7 +594,7 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
             }
 
             private fun updateFieldVisibility(action: EditorAction) {
-                layoutCoordinates.visibility = if (action.actionType.supportsCoordinates()) View.VISIBLE else View.GONE
+                layoutCoordinates.visibility = if (action.actionType.supportsCoordinates() && action !in setOf(EditorAction.PAGE_TOP, EditorAction.PAGE_BOTTOM)) View.VISIBLE else View.GONE
                 layoutDragEnd.visibility = if (action == EditorAction.DRAG) View.VISIBLE else View.GONE
                 val showText = action == EditorAction.TYPE_TEXT ||
                     action == EditorAction.PASTE_TEXT ||
@@ -724,8 +732,14 @@ class MacroEditorActivity : AppCompatActivity(), BluetoothBridgeClient.Listener 
                         } else {
                             explicitFixedPasteIds.remove(cur.id)
                         }
-                        val nextText = if (clearText) "" else cur.text
-                        steps[pos] = cur.copy(type = chosen.actionType, text = nextText)
+                        val nextText = when (chosen) {
+                            EditorAction.PAGE_TOP -> "ctrl+home"
+                            EditorAction.PAGE_BOTTOM -> "ctrl+end"
+                            else -> if (clearText) "" else cur.text
+                        }
+                        val pageStep = chosen == EditorAction.PAGE_TOP || chosen == EditorAction.PAGE_BOTTOM
+                        steps[pos] = cur.copy(type = chosen.actionType, text = nextText,
+                            x = if (pageStep) 0 else cur.x, y = if (pageStep) 0 else cur.y)
                         if (clearText) {
                             textWatcher = attachSimpleWatcher(etStepText, textWatcher, "") { p, txt ->
                                 steps[p] = steps[p].copy(text = txt)
