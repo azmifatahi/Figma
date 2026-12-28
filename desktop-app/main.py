@@ -540,6 +540,9 @@ def build_stylesheet(theme: str) -> str:
     QPushButton:pressed {{
         background-color: {pill_bg};
     }}
+    QPushButton:focus {{
+        border: 2px solid {accent};
+    }}
     QPushButton:disabled {{
         background-color: {disabled_bg};
         border-color: {border};

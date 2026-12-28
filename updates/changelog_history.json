@@ -1,5 +1,10 @@
 [
   {
+    "version": "3.0.4",
+    "en": "Adds reorderable top and bottom of page steps to macro editors on phone and desktop, using Ctrl+Home/End in the active window. Improves macro editor guidance and controls. Disconnected-call monitoring now checks accessible icon and custom controls as well as buttons; unlabeled icons may still require calibration. Super Beta can detect smaller localized visual changes, but visual changes do not prove success and retries can repeat actions. Test on your actual screen before relying on automation.",
+    "ar": "إضافة خطوتي الانتقال لأعلى وأسفل الصفحة داخل محرر الماكرو في الهاتف واللابتوب، مع إمكانية ترتيبهما بين الخطوات؛ يستخدم الانتقال Ctrl+Home/End في النافذة النشطة. تحسين إرشادات المحرر وأزراره. مراقبة المكالمات المنقطعة تفحص عناصر الأيقونات والعناصر المخصصة التي تكشف وصفاً للوصول بالإضافة للأزرار، وقد تحتاج الأيقونات غير الموصوفة للمعايرة. تستطيع مراقبة Super التجريبية رصد تغييرات مرئية أصغر، لكن تغير الشاشة لا يثبت النجاح وقد تكرر المحاولة إجراءً. اختبر الأتمتة على شاشتك قبل الاعتماد عليها."
+  },
+  {
     "version": "3.0.3",
     "en": "Adds a dedicated desktop Text shortcuts section with optional one- or two-click selection or live recording before pasting. Each macro can optionally navigate to the top or bottom before running. Removes the redundant mouse from the phone keyboard section while retaining the fixed mouse controls. Click-and-paste is limited to the active laptop window and an unprotected supported field; Ctrl+Home/End depends on the active application.",
     "ar": "إضافة قسم مستقل للاختصارات في اللابتوب مع تحديد نقرة أو نقرتين أو تسجيلهما حياً قبل لصق النص. إضافة خيار لكل ماكرو للانتقال إلى أعلى أو أسفل الصفحة قبل التنفيذ. إزالة الماوس المكرر من قسم كيبورد الهاتف مع الإبقاء على الماوس الثابت. النقر واللصق يعملان داخل نافذة اللابتوب النشطة وحقل غير محمي يدعم التحقق؛ ويعتمد Ctrl+Home/End على التطبيق النشط."

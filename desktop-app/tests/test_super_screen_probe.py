@@ -85,3 +85,24 @@ def test_foreground_probe_checks_target_and_rechecks_after_capture(monkeypatch):
     monkeypatch.setattr(screen_scanner, '_capture_rect_bgra', changed_during_capture)
     with pytest.raises(RuntimeError, match='during capture'):
         monitor.capture()
+
+
+def test_local_button_change_below_global_threshold_is_detected():
+    width, height = 544, 400
+    original = bytes(width * height * 4)
+    changed = bytearray(original)
+    for y in range(72, 82):
+        for x in range(96, 106):
+            changed[(y * width + x) * 4] = 100
+    bounds = (0, 0, width, height)
+    assert screen_changed(Frame(width, height, original, 1, bounds), Frame(width, height, bytes(changed), 1, bounds))
+
+
+def test_sparse_local_noise_does_not_count_as_button_change():
+    width, height = 544, 400
+    original = bytes(width * height * 4)
+    changed = bytearray(original)
+    for i in range(20):
+        changed[((72 + i // 5) * width + 96 + i % 5) * 4] = 100
+    bounds = (0, 0, width, height)
+    assert not screen_changed(Frame(width, height, original, 1, bounds), Frame(width, height, bytes(changed), 1, bounds))

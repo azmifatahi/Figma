@@ -35,6 +35,11 @@ def screen_changed(before: Frame, after: Frame, *, threshold: float = 0.003,
         raise ValueError('Invalid comparison threshold')
     changed = 0
     compared = 0
+    # A button can change while occupying far less than the global threshold.
+    # Count dense changes in small tiles as well as the whole window. Sparse
+    # isolated noise still cannot qualify as a localized transition.
+    tile_size = 24
+    tiles = {}
     # Ignore both cursor locations: either an old cursor image disappears or a
     # new cursor image appears when the mouse moves. GDI generally excludes the
     # hardware pointer but software-rendered pointers must also be masked.
@@ -46,11 +51,20 @@ def screen_changed(before: Frame, after: Frame, *, threshold: float = 0.003,
             continue
         compared += 1
         pos = pixel * 4
-        if any(abs(before.bgra[pos + c] - after.bgra[pos + c]) >= channel_delta for c in range(3)):
+        tile = (x // tile_size, y // tile_size)
+        tile_changed, tile_compared = tiles.get(tile, (0, 0))
+        pixel_changed = any(abs(before.bgra[pos + c] - after.bgra[pos + c]) >= channel_delta for c in range(3))
+        if pixel_changed:
             changed += 1
+            tile_changed += 1
+        tiles[tile] = (tile_changed, tile_compared + 1)
     if compared == 0:
         raise ValueError('No unmasked screen area available')
-    return changed / compared >= threshold
+    if changed / compared >= threshold:
+        return True
+    # Avoid treating a few noisy pixels or a tiny unmasked edge as a button.
+    return any(total >= 144 and count >= 48 and count / total >= .12
+               for count, total in tiles.values())
 
 
 class ForegroundScreenProbe:

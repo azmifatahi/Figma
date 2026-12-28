@@ -806,8 +806,9 @@ def _query_window_ui_nodes_ex(
         try:
             cache_req = automation.CreateCacheRequest()
             prop_ids = [30001, 30003, 30005, 30010, 30011, 30013, 30022, 30092]
-            if not is_poll:
-                prop_ids.extend([30026, 30045, 30094, 30159])
+            # Icon-only call controls often expose their description through
+            # accessibility properties rather than their visible name.
+            prop_ids.extend([30026, 30045, 30094, 30159])
             for prop_id in prop_ids:
                 try:
                     cache_req.AddProperty(prop_id)
@@ -819,7 +820,9 @@ def _query_window_ui_nodes_ex(
                     raise RuntimeError("UI Automation root unavailable")
                 return []
             if is_poll:
-                ct_ids = [getattr(uia, "UIA_ButtonControlTypeId", 50000)]
+                ct_ids = [getattr(uia, "UIA_ButtonControlTypeId", 50000),
+                          getattr(uia, "UIA_ImageControlTypeId", 50006),
+                          getattr(uia, "UIA_CustomControlTypeId", 50025)]
             else:
                 ct_ids = [
                     getattr(uia, "UIA_EditControlTypeId", 50004),
@@ -873,7 +876,7 @@ def _query_window_ui_nodes_ex(
                     kind = "edit"
                 elif ct in (50007, 50011, 50024, 50029):
                     kind = "item"
-                elif ct in (50020, 50025):
+                elif ct in (50020, 50025) and not is_poll:
                     kind = "text"
                 offscreen = False
                 try:
@@ -900,15 +903,12 @@ def _query_window_ui_nodes_ex(
                     lambda e: e.GetCachedPropertyValue(30092),
                     lambda e: getattr(e, "CachedHelpText", ""),
                 ]
-                if not is_poll:
-                    getters.extend(
-                        [
-                            lambda e: e.GetCachedPropertyValue(30045),
-                            lambda e: e.GetCachedPropertyValue(30094),
-                            lambda e: e.GetCachedPropertyValue(30159),
-                            lambda e: e.GetCachedPropertyValue(30026),
-                        ]
-                    )
+                getters.extend([
+                    lambda e: e.GetCachedPropertyValue(30045),
+                    lambda e: e.GetCachedPropertyValue(30094),
+                    lambda e: e.GetCachedPropertyValue(30159),
+                    lambda e: e.GetCachedPropertyValue(30026),
+                ])
                 for getter in getters:
                     try:
                         val = getter(el)
@@ -1021,6 +1021,8 @@ def _check_red_patch(pt: Tuple[int, int]) -> float:
     x, y = int(pt[0]), int(pt[1])
     rect = (x - _RED_PATCH_HALF, y - _RED_PATCH_HALF, x + _RED_PATCH_HALF, y + _RED_PATCH_HALF)
     bgra, w, h, _ = ss._capture_rect_bgra(rect, scale_override=1.0)
+    if w <= 0 or h <= 0 or len(bgra) != w * h * 4:
+        raise RuntimeError("Disconnect button capture unavailable")
     return is_red_button_bgra(bgra, w, h)
 
 
@@ -1636,11 +1638,19 @@ class GenesysWatcherService:
             self._grace_anchor = None
 
         red_ok = False
+        red_unknown = False
         if is_fg and cfg.disconnect_pt is not None:
-            try:
-                red_ok = _check_red_patch(cfg.disconnect_pt) >= _RED_RATIO_THRESHOLD
-            except Exception:
-                red_ok = False
+            x, y = cfg.disconnect_pt
+            # A moved/resized window or failed capture is not evidence that a
+            # call ended. Never sample another application's pixels instead.
+            if not (wrect[0] + _RED_PATCH_HALF <= x < wrect[2] - _RED_PATCH_HALF and
+                    wrect[1] + _RED_PATCH_HALF <= y < wrect[3] - _RED_PATCH_HALF):
+                red_unknown = True
+            else:
+                try:
+                    red_ok = _check_red_patch(cfg.disconnect_pt) >= _RED_RATIO_THRESHOLD
+                except Exception:
+                    red_unknown = True
 
         if in_grace and (user_interacted or esc_pressed or not is_fg):
             return GenesysObservation(window_visible=True, window_foreground=is_fg,
@@ -1664,6 +1674,8 @@ class GenesysWatcherService:
 
         info = _classify_genesys_nodes(nodes)
         uia_disc = bool(info["disconnect"])
+        if red_unknown and not uia_disc:
+            return GenesysObservation(window_visible=True, window_foreground=is_fg, uia_timed_out=True)
         return GenesysObservation(
             window_visible=True,
             window_foreground=is_fg,
