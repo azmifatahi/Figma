@@ -33,3 +33,19 @@ def test_escape_prevents_initial_scroll():
     automator = ScreenAutomator(backend=backend)
     result = automator.run_macro(CustomMacro(name='m', start_scroll='top'), blocking=True)
     assert result.status == 'stopped' and not backend.events
+
+
+def test_page_hotkey_steps_roundtrip_between_clicks_in_normal_and_super():
+    steps = [MacroStep(type='CLICK', x=2, y=3), MacroStep(type='HOTKEY', text='ctrl+home'),
+             MacroStep(type='CLICK', x=5, y=6), MacroStep(type='HOTKEY', text='ctrl+end')]
+    macro = CustomMacro.from_dict(CustomMacro(id='page', name='m', steps=steps).to_dict())
+    expected = [('move_abs', 2, 3), ('click', 'left', False), ('hotkey', ['ctrl', 'home']),
+                ('move_abs', 5, 6), ('click', 'left', False), ('hotkey', ['ctrl', 'end'])]
+    backend = NullInputBackend()
+    automator = ScreenAutomator(backend=backend)
+    assert automator.run_macro(macro, blocking=True).status == 'completed'
+    assert backend.events == expected
+    backend.events.clear()
+    seq = SuperSequence.create('s', [SuperStep('macro', macro_id='page')])
+    assert make_executor(automator, [macro], seq, choose=lambda *_: None, status=lambda _: None).run(seq, threading.Event()).state == 'completed'
+    assert backend.events == expected

@@ -33,6 +33,20 @@ class MacroModelsTest {
     }
 
     @Test
+    fun pageNavigationHotkeysRoundTripBetweenClicks() {
+        val steps = listOf(
+            MacroStep(type = ActionType.CLICK, x = 12, y = 24),
+            MacroStep(type = ActionType.HOTKEY, text = "ctrl+home"),
+            MacroStep(type = ActionType.CLICK, x = 20, y = 30),
+            MacroStep(type = ActionType.HOTKEY, text = "ctrl+end"),
+        )
+        val restored = CustomMacro.fromJson(CustomMacro(name = "test", steps = steps).toJson())
+        assertEquals(steps, restored.steps)
+        assertEquals("ctrl+home", restored.steps[1].text)
+        assertEquals("ctrl+end", restored.steps[3].text)
+    }
+
+    @Test
     fun dragStepRoundTripsAndNonDragOmitsEndCoords() {
         val drag = MacroStep(
             type = ActionType.DRAG,
