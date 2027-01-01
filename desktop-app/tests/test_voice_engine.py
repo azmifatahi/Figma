@@ -34,3 +34,11 @@ def test_clip_end_fades_and_returns_to_microphone():
     output = list(mixer.mix([100] * 18))
     assert output[14:18] == [1100, 100, 100, 100]
     assert mixer.state == 'stopped'
+
+
+def test_repeated_stop_preserves_fade():
+    mixer = VoiceMixer(8000, fade_ms=1)
+    mixer.load([8000] * 100)
+    mixer.play(); mixer.mix([0] * 8)
+    mixer.stop(); mixer.stop()
+    assert list(mixer.mix([0] * 8)) == [7000, 6000, 5000, 4000, 3000, 2000, 1000, 0]

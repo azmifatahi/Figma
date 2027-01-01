@@ -63,6 +63,8 @@ class VoiceMixer:
 
     def stop(self) -> None:
         with self._lock:
+            if self._state == 'stopping':
+                return
             if self._state in ('playing', 'pausing'):
                 self._target = 0.0
                 self._state = 'stopping'
