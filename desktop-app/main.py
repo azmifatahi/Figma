@@ -858,6 +858,7 @@ def run_gui(*, self_test: bool = False) -> int:
         record_count = Signal(int)
         record_stop_hotkey = Signal()
         macro_shortcut = Signal(str, object)
+        voice_hide = Signal()
         update_checked = Signal(bool, object, str)  # silent, UpdateInfo|None, error
         update_progress = Signal(object, object)  # Python ints (bytes done, total)
         update_stage = Signal(str)  # downloading | verifying
@@ -2066,6 +2067,9 @@ def run_gui(*, self_test: bool = False) -> int:
             super().__init__()
             self._app = app
             self._storage = MacroStorage()
+            self._voice_service = None
+            self._voice_dialog = None
+            self._voice_shortcut_map = {}
             self._backup_mgr = BackupManager(self._storage, app_version=APP_VERSION)
             self._config: DesktopConfig = self._storage.load_config()
             if enable_saved_shortcuts_if_unconfigured(self._config):
@@ -2152,6 +2156,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._text_cancel = threading.Event()
             self._shortcut_listener = GlobalMacroShortcuts(self._shortcut_snapshot, self._bridge.macro_shortcut.emit,
                                                            self._expand_text_shortcut)
+            self._voice_shortcut_listener = GlobalMacroShortcuts(self._voice_shortcut_snapshot, self._run_voice_shortcut)
             self._connect_signals()
             self._build_ui()
             self._setup_tray()
@@ -2163,6 +2168,7 @@ def run_gui(*, self_test: bool = False) -> int:
 
             self._bt_server.start()
             self._configure_shortcut_listener()
+            self._refresh_voice_shortcuts()
 
             self._genesys_cfg = GenesysConfig.from_dict(self._config.genesys)
             self._genesys_watcher = GenesysWatcherService(
@@ -2227,6 +2233,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._bridge.record_count.connect(self._on_record_count)
             self._bridge.record_stop_hotkey.connect(lambda: self._finish_live_recording(cancelled=False))
             self._bridge.macro_shortcut.connect(self._on_macro_shortcut)
+            self._bridge.voice_hide.connect(self._hide_voice_for_playback)
             self._bridge.update_checked.connect(self._on_update_checked)
             self._bridge.update_progress.connect(self._on_update_progress)
             self._bridge.update_stage.connect(self._on_update_stage)
@@ -3168,7 +3175,7 @@ def run_gui(*, self_test: bool = False) -> int:
             nav_layout.addWidget(self.lbl_dashboard_brand_sub)
             nav_layout.addSpacing(8)
             self._nav_buttons = {}
-            for page in ("overview", "control", "macros", "super", "shortcuts", "genesys", "settings"):
+            for page in ("overview", "control", "macros", "super", "voice", "shortcuts", "genesys", "settings"):
                 button = QPushButton()
                 button.setMinimumHeight(40)
                 button.setCursor(hand)
@@ -3184,6 +3191,9 @@ def run_gui(*, self_test: bool = False) -> int:
         def _select_dashboard_page(self, page: str) -> None:
             if page == "super":
                 self._open_super_manager()
+                return
+            if page == "voice":
+                self._open_voice()
                 return
             if page not in ("overview", "control", "macros", "shortcuts", "genesys", "settings"):
                 return
@@ -3357,6 +3367,9 @@ def run_gui(*, self_test: bool = False) -> int:
                 except Exception:
                     pass
             self._shortcut_listener.stop()
+            self._voice_shortcut_listener.stop()
+            if self._voice_service is not None:
+                self._voice_service.close_route()
             if self._super_controller is not None:
                 self._super_controller.stop()
             self._automator.stop_macro()
@@ -3415,6 +3428,9 @@ def run_gui(*, self_test: bool = False) -> int:
                 if hasattr(self, "_backup_timer") and self._backup_timer is not None:
                     self._backup_timer.stop()
                 self._shortcut_listener.stop()
+                self._voice_shortcut_listener.stop()
+                if self._voice_service is not None:
+                    self._voice_service.close_route()
                 self._automator.stop_macro()
                 self._cleanup_recorders()
                 self._bt_server.stop(timeout=2.0)
@@ -3434,6 +3450,7 @@ def run_gui(*, self_test: bool = False) -> int:
             nav_labels = {
                 "overview": ("Overview", "نظرة عامة"), "control": ("Phone control", "التحكم بالهاتف"),
                 "macros": ("Macros", "الماكرو"), "super": ("Super", "سوبر"),
+                "voice": ("Voice Beta", "الصوت — تجريبي"),
                 "shortcuts": ("Text shortcuts", "الاختصارات"),
                 "genesys": ("Genesys", "جينيسيس"), "settings": ("Settings", "الإعدادات"),
             }
@@ -4147,6 +4164,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
                     self._push_macros_to_phone(mode="replace")
                     self._push_super_buttons()
+                    self._push_voice_clips()
                     self._bt_server.send({"type": "SUPER_RECOVERY_STATE", "enabled": self._config.super_recovery_beta})
                     self._push_genesys_state_to_phone()
             elif status.state in ("listening_rfcomm", "listening_com"):
@@ -4581,6 +4599,23 @@ def run_gui(*, self_test: bool = False) -> int:
             mtype = str(msg.get("type") or "").strip().upper()
             req_id = msg.get("requestId")
 
+            if mtype == "VOICE_LIST":
+                self._push_voice_clips()
+                return
+            if mtype == "VOICE_COMMAND":
+                action = str(msg.get("action") or "").lower()
+                try:
+                    voice = self._voice()
+                    if action == "play": voice.play(str(msg.get("id") or ""))
+                    elif action == "pause": voice.pause()
+                    elif action == "resume": voice.resume()
+                    elif action == "stop": voice.stop()
+                    else: raise ValueError("Unknown voice action")
+                    self._hide_voice_for_playback()
+                    self._bt_server.send({"type": "VOICE_RESULT", "action": action, "ok": True})
+                except Exception as exc:
+                    self._bt_server.send({"type": "VOICE_RESULT", "action": action, "ok": False, "error": str(exc)})
+                return
             if mtype == "RUN_SUPER":
                 item = next((x for x in self._supers if x.id == str(msg.get("id") or "")), None)
                 if item is not None:
@@ -4866,6 +4901,64 @@ def run_gui(*, self_test: bool = False) -> int:
         def _push_super_buttons(self) -> None:
             if self._bt_server.is_connected:
                 self._bt_server.send({"type": "SUPER_BUTTONS", "buttons": [{"id": x.id, "name": x.name} for x in self._supers]})
+
+        def _voice_shortcut_snapshot(self):
+            from voice_shortcuts import available_voice_shortcuts
+            _, existing, blocked = self._shortcut_snapshot()
+            clips = [{"id": key, "shortcut": value} for key, value in self._voice_shortcut_map.items()]
+            mapping = available_voice_shortcuts(clips, existing.values())
+            # Voice does not block or depend on a running macro or Super.
+            return "f8", mapping, self._is_quitting or self._rec_runner is not None or self._picker_overlay is not None
+
+        def _refresh_voice_shortcuts(self):
+            try:
+                self._voice_shortcut_map = {c['id']: c['shortcut'] for c in self._voice().list_clips() if c.get('shortcut')}
+                self._voice_shortcut_map.update({'__voice_' + action + '__': key for action, key in self._voice().control_shortcuts().items()})
+                if self._voice_shortcut_map:
+                    self._voice_shortcut_listener.start()
+                else:
+                    self._voice_shortcut_listener.stop()
+            except Exception as exc:
+                self._voice_shortcut_map = {}
+                self._voice_shortcut_listener.stop()
+                self._append_log(f"Voice shortcuts unavailable: {exc}")
+
+        def _run_voice_shortcut(self, clip_id, hwnd):
+            # Runs on the shortcut worker; playback never opens a desktop UI.
+            try:
+                if clip_id in self._voice_shortcut_snapshot()[1]:
+                    if clip_id in ('__voice_pause__', '__voice_resume__', '__voice_stop__'):
+                        action = clip_id[len('__voice_'):-2]
+                        getattr(self._voice(), action)()
+                    else:
+                        self._voice().play(clip_id)
+                    self._bridge.voice_hide.emit()
+            except Exception:
+                pass
+
+        def _hide_voice_for_playback(self):
+            if self._voice_dialog is not None and not self._voice().audio.status()[0]:
+                self._voice_dialog.hide()
+
+        def _voice(self):
+            from voice_service import VoiceService
+            if self._voice_service is None:
+                self._voice_service = VoiceService(self._storage.data_dir / "voice")
+            return self._voice_service
+
+        def _push_voice_clips(self) -> None:
+            if self._bt_server.is_connected:
+                self._bt_server.send({"type": "VOICE_CLIPS", "clips": self._voice().list_clips()[:200]})
+
+        def _open_voice(self) -> None:
+            from voice_ui import VoiceDialog
+            if self._voice_dialog is None:
+                self._voice_dialog = VoiceDialog(self._voice(), self, on_clips_changed=self._push_voice_clips,
+                    other_shortcuts=lambda: self._shortcut_snapshot()[1].values(),
+                    on_shortcuts_changed=self._refresh_voice_shortcuts)
+            self._voice_dialog.show()
+            self._voice_dialog.raise_()
+            self._voice_dialog.activateWindow()
 
         def _open_super_manager(self) -> None:
             if self._super_load_error:
@@ -6302,6 +6395,49 @@ def run_gui(*, self_test: bool = False) -> int:
             window._config.text_snippet_clicks.pop(smoke_key, None)
             window._config.text_snippets.pop("__text__:ci", None)
             window._config.macro_shortcuts.pop("__text__:ci", None)
+
+            # Exercise the optional frozen Voice UI and bundled PortAudio import
+            # without opening or routing any physical recording device.
+            import sounddevice as _voice_sd
+            assert _voice_sd.query_hostapis() is not None
+            window._open_voice()
+            app.processEvents()
+            assert window._voice_dialog is not None and window._voice_dialog.isVisible()
+            assert not window._voice_service._route_active
+            from array import array as _voice_array
+            from voice_audio import VoiceAudio as _VoiceAudio
+            class _VoiceFakeStream:
+                def __init__(self, **kwargs): pass
+                def start(self): pass
+                def stop(self): pass
+                def close(self): pass
+            _voice = window._voice_service
+            _voice.audio = _VoiceAudio(_VoiceFakeStream)
+            _voice.start_route(1, 2)
+            _cid = _voice.store.save('CI voice', _voice_array('h', [1000] * 5000))
+            _bt_send = window._bt_server.send
+            _responses = []
+            window._bt_server.send = lambda data: _responses.append(data) or True
+            window._dispatch_bt_ui_message({'type': 'VOICE_COMMAND', 'action': 'play', 'id': _cid})
+            assert _responses[-1]['ok'] and not window._voice_dialog.isVisible()
+            _voice.audio.mixer.mix([0] * 400)
+            window._dispatch_bt_ui_message({'type': 'VOICE_COMMAND', 'action': 'pause'})
+            _voice.audio.mixer.mix([0] * 400)
+            assert _voice.audio.mixer.state == 'paused'
+            _pos = _voice.audio.mixer.position
+            window._dispatch_bt_ui_message({'type': 'VOICE_COMMAND', 'action': 'resume'})
+            assert _voice.audio.mixer.position == _pos and _voice.audio.mixer.state == 'playing'
+            window._dispatch_bt_ui_message({'type': 'VOICE_COMMAND', 'action': 'stop'})
+            _voice.audio.mixer.mix([0] * 400)
+            assert _voice.audio.mixer.state == 'stopped'
+            window._voice_shortcut_map = {_cid: 'voiceci'}
+            window._run_voice_shortcut(_cid, 1)
+            assert _voice.audio.mixer.state == 'playing'
+            _voice.close_route(); _voice.delete(_cid)
+            window._voice_shortcut_map = {}
+            window._bt_server.send = _bt_send
+            window._voice_dialog.close()
+            app.processEvents()
 
             sample_steps = [
                 MacroStep(type=t, x=120, y=240, text="hello", keys=["ctrl", "c"], delay_ms=500, scroll_dy=3)

@@ -133,6 +133,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
     private var tabOverlayMacros: TextView? = null
     private var tabOverlayInput: TextView? = null
     private var tabOverlaySuper: TextView? = null
+    private var tabOverlayVoice: TextView? = null
     private var superPromptId: String? = null
     private var tvMacrosEmpty: TextView? = null
     private var btnCoreAutoWrap: TextView? = null
@@ -435,6 +436,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         tabOverlayMacros = view.findViewById(R.id.tabOverlayMacros)
         tabOverlayInput = view.findViewById(R.id.tabOverlayInput)
         tabOverlaySuper = view.findViewById(R.id.tabOverlaySuper)
+        tabOverlayVoice = view.findViewById(R.id.tabOverlayVoice)
         tvMacrosEmpty = view.findViewById(R.id.tvMacrosEmpty)
         btnCoreAutoWrap = view.findViewById(R.id.btnCoreAutoWrap)
         val btnCoreSilentCall = view.findViewById<View>(R.id.btnCoreSilentCall)
@@ -521,6 +523,14 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         tabOverlayMacros?.setOnClickListener { selectSection(1) }
         tabOverlayInput?.setOnClickListener { selectSection(2) }
         tabOverlaySuper?.setOnClickListener { selectSection(3); populateSuperButtons() }
+        tabOverlayVoice?.setOnClickListener {
+            selectSection(4)
+            populateVoiceClips()
+            if (BluetoothBridgeClient.lastStatus.isConnected) BluetoothBridgeClient.requestVoiceClips()
+        }
+        view.findViewById<View>(R.id.btnVoicePause).setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendVoiceCommand("pause") } }
+        view.findViewById<View>(R.id.btnVoiceResume).setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendVoiceCommand("resume") } }
+        view.findViewById<View>(R.id.btnVoiceStop).setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendVoiceCommand("stop") } }
 
         btnTheme.setOnClickListener {
             val next = ThemeAndLocaleHelper.cycleTheme(this)
@@ -651,10 +661,11 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         layoutTabMacros?.visibility = if (activeTab == 1) View.VISIBLE else View.GONE
         layoutTabInput?.visibility = if (activeTab == 2) View.VISIBLE else View.GONE
         rootView?.findViewById<View>(R.id.scrollOverlaySuper)?.visibility = if (activeTab == 3) View.VISIBLE else View.GONE
+        rootView?.findViewById<View>(R.id.layoutOverlayVoice)?.visibility = if (activeTab == 4) View.VISIBLE else View.GONE
         renderSharedMouse()
         val onAccent = ContextCompat.getColor(overlayContext, R.color.overlay_btn_on_accent)
         val muted = ContextCompat.getColor(overlayContext, R.color.overlay_text_muted)
-        listOf(tabOverlayMain, tabOverlayMacros, tabOverlayInput, tabOverlaySuper).forEachIndexed { index, tab ->
+        listOf(tabOverlayMain, tabOverlayMacros, tabOverlayInput, tabOverlaySuper, tabOverlayVoice).forEachIndexed { index, tab ->
             tab?.setBackgroundResource(if (activeTab == index) R.drawable.bg_overlay_tab_active else android.R.color.transparent)
             tab?.setTextColor(if (activeTab == index) onAccent else muted)
         }
@@ -1849,6 +1860,36 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             container.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 (36 * resources.displayMetrics.density).roundToInt()).apply { bottomMargin = (4 * resources.displayMetrics.density).roundToInt() })
         }
+    }
+
+    private fun populateVoiceClips() {
+        val container = rootView?.findViewById<LinearLayout>(R.id.containerVoiceClips) ?: return
+        container.removeAllViews()
+        val clips = if (BluetoothBridgeClient.lastStatus.isConnected) BluetoothBridgeClient.voiceClips else emptyList()
+        if (clips.isEmpty()) container.addView(TextView(overlayContext).apply {
+            text = overlayContext.getString(R.string.voice_empty)
+            setTextColor(ContextCompat.getColor(overlayContext, R.color.overlay_text_muted))
+            setPadding(8, 8, 8, 8)
+        })
+        clips.forEach { clip ->
+            val chip = TextView(overlayContext).apply {
+                text = "▶ " + clip.name
+                setTextColor(ContextCompat.getColor(overlayContext, R.color.overlay_text))
+                setBackgroundResource(R.drawable.bg_overlay_button)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(8, 8, 8, 8)
+                setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendVoiceCommand("play", clip.id) } }
+            }
+            container.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                (36 * resources.displayMetrics.density).roundToInt()).apply { bottomMargin = (4 * resources.displayMetrics.density).roundToInt() })
+        }
+    }
+
+    override fun onVoiceClipsChanged() { populateVoiceClips() }
+    override fun onVoiceResult(ok: Boolean, message: String) {
+        if (!ok) showFeedback(message.ifBlank { "Voice error" }, isError = true)
     }
 
     override fun onSuperButtonsChanged() { populateSuperButtons() }

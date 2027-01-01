@@ -1,0 +1,180 @@
+"""Independent, explicit voice routing and command service (experimental).
+
+Creating a service opens no microphone or audio device. The caller must invoke
+``start_route`` with a physical capture device and a virtual playback device.
+The service intentionally exposes no macro/Super or Bluetooth dependencies.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import json
+import os
+import threading
+
+from voice_audio import VoiceAudio, VoiceStore
+
+
+class VoiceService:
+    def __init__(self, directory: Path, *, audio=None):
+        self.store = VoiceStore(directory)
+        self.audio = audio if audio is not None else VoiceAudio()
+        self._lock = threading.RLock()
+        self._route_active = False
+        self._loaded_id = None
+        self._control_path = Path(directory) / 'voice_controls.json'
+
+    def device_preferences(self):
+        path = self.store.folder / 'voice_devices.json'
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+            if isinstance(data, dict):
+                return {k: data[k] for k in ('input', 'output', 'preview') if isinstance(data.get(k), str)}
+        except (OSError, ValueError):
+            pass
+        return {}
+
+    def save_device_preferences(self, **devices):
+        path = self.store.folder / 'voice_devices.json'
+        data = {key: str(value) for key, value in devices.items() if key in ('input', 'output', 'preview') and value}
+        tmp = path.with_suffix('.tmp')
+        try:
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def control_shortcuts(self):
+        try:
+            data = json.loads(self._control_path.read_text(encoding='utf-8'))
+            if not isinstance(data, dict): return {}
+            from macro_shortcuts import normalize_shortcut
+            return {action: normalize_shortcut(data.get(action)) for action in ('pause', 'resume', 'stop')
+                    if normalize_shortcut(data.get(action))}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def set_control_shortcut(self, action, shortcut, external_shortcuts=()):
+        from macro_shortcuts import normalize_shortcut
+        if action not in ('pause', 'resume', 'stop'): raise ValueError('Unknown voice action')
+        value = str(shortcut or '').strip().casefold()
+        if value and normalize_shortcut(value) != value: raise ValueError('Invalid shortcut')
+        with self._lock:
+            controls = self.control_shortcuts()
+            others = [value for key, value in controls.items() if key != action]
+            others.extend(clip['shortcut'] for clip in self.store.list())
+            others.extend(str(x or '').strip().casefold() for x in external_shortcuts)
+            if value and any(x and (x.startswith(value) or value.startswith(x)) for x in others):
+                raise ValueError('Shortcut conflicts with an existing shortcut')
+            if value: controls[action] = value
+            else: controls.pop(action, None)
+            tmp = self._control_path.with_suffix('.tmp')
+            try:
+                tmp.write_text(json.dumps(controls, ensure_ascii=False), encoding='utf-8')
+                os.replace(tmp, self._control_path)
+            finally:
+                tmp.unlink(missing_ok=True)
+
+    def start_route(self, physical_input, virtual_output):
+        with self._lock:
+            if self._route_active:
+                raise RuntimeError('Voice routing is already active')
+            self.audio.start(physical_input, virtual_output)
+            self._route_active = True
+
+    def close_route(self):
+        with self._lock:
+            try:
+                self.audio.close()
+            finally:
+                self.audio.mixer.load([])
+                self._loaded_id = None
+                self._route_active = False
+
+    def list_clips(self):
+        return self.store.list()
+
+    def start_recording(self):
+        with self._lock:
+            if not self._route_active:
+                raise RuntimeError('Configure voice routing first')
+            self.audio.start_recording()
+
+    def take_recording(self):
+        with self._lock:
+            samples = self.audio.finish_recording()
+            if self.audio.status()[3]:
+                raise RuntimeError('Audio capture failed or overflowed; recording discarded')
+            if not samples:
+                raise RuntimeError('Recording is empty')
+            return samples
+
+    def finish_recording(self, name):
+        return self.store.save(name, self.take_recording())
+
+    def play(self, clip_id):
+        with self._lock:
+            if not self._route_active:
+                raise RuntimeError('Configure voice routing first')
+            if self.audio.status()[0]:
+                raise RuntimeError('Finish recording before playing a clip')
+            if self.audio.mixer.state in ('playing', 'pausing', 'stopping'):
+                raise RuntimeError('Stop the current clip before playing another')
+            # Resume is explicit and only for the currently loaded clip.
+            self.audio.mixer.load(self.store.read(clip_id))
+            self._loaded_id = clip_id
+            self.audio.mixer.play()
+
+    def pause(self):
+        with self._lock:
+            self.audio.mixer.pause()
+
+    def resume(self):
+        with self._lock:
+            if not self._route_active or self.audio.mixer.state != 'paused':
+                raise RuntimeError('No paused clip to resume')
+            self.audio.mixer.play()
+
+    def stop(self):
+        with self._lock:
+            self.audio.mixer.stop()
+
+    def rename(self, clip_id, name):
+        with self._lock:
+            self.store.update_metadata(clip_id, name=name)
+
+    def set_shortcut(self, clip_id, shortcut, external_shortcuts=()):
+        from macro_shortcuts import normalize_shortcut
+        value = str(shortcut or '').strip().casefold()
+        if value and normalize_shortcut(value) != value:
+            raise ValueError('Invalid shortcut')
+        with self._lock:
+            others = [clip['shortcut'] for clip in self.store.list() if clip['id'] != clip_id]
+            others.extend(self.control_shortcuts().values())
+            others.extend(str(value or '').strip().casefold() for value in external_shortcuts)
+            if value and any(other and (value.startswith(other) or other.startswith(value)) for other in others):
+                raise ValueError('Shortcut conflicts with an existing shortcut')
+            self.store.update_metadata(clip_id, shortcut=value)
+
+    def edit_audio(self, clip_id, operation):
+        from voice_edit import normalize, trim_silence
+        with self._lock:
+            if clip_id == self._loaded_id and self.audio.mixer.state != 'stopped':
+                raise RuntimeError('Stop the clip before editing it')
+            source = self.store.read(clip_id)
+            if operation == 'trim': result = trim_silence(source)
+            elif operation == 'normalize': result = normalize(source)
+            else: raise ValueError('Unknown voice edit')
+            if not result: raise ValueError('Clip contains only silence')
+            self.store.replace(clip_id, result)
+            if clip_id == self._loaded_id:
+                self.audio.mixer.load([])
+                self._loaded_id = None
+
+    def delete(self, clip_id):
+        with self._lock:
+            if clip_id == self._loaded_id and self.audio.mixer.state != 'stopped':
+                raise RuntimeError('Stop the clip before deleting it')
+            self.store.delete(clip_id)
+            if clip_id == self._loaded_id:
+                self._loaded_id = None
+                self.audio.mixer.load([])
