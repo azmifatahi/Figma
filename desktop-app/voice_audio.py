@@ -2,12 +2,12 @@
 
 No device is opened or OS default changed until ``start`` is called. The output
 must be the *playback* side of a separately installed virtual audio cable; the
-other side is selected as microphone in the call application. This module is
-not wired to the application UI yet.
+other side is selected as microphone in the call application. A user must explicitly choose the devices.
 """
 from __future__ import annotations
 
 from array import array
+from collections import deque
 from pathlib import Path
 import json
 import os
@@ -94,10 +94,50 @@ class VoiceStore:
             try:
                 data = json.loads(path.read_text(encoding='utf-8'))
                 if data.get('id') == path.stem and isinstance(data.get('name'), str) and self._path(path.stem).is_file():
-                    result.append({'id': path.stem, 'name': data['name'][:80]})
-            except (OSError, ValueError, TypeError):
+                    result.append({'id': path.stem, 'name': data['name'][:80], 'shortcut': str(data.get('shortcut', ''))[:24]})
+            except (OSError, ValueError, TypeError, AttributeError):
                 continue
         return sorted(result, key=lambda item: item['name'].casefold())
+
+    def update_metadata(self, clip_id: str, *, name=None, shortcut=None) -> None:
+        path = self._path(clip_id)
+        meta = path.with_suffix('.json')
+        if not path.is_file():
+            raise FileNotFoundError('Voice clip not found')
+        data = json.loads(meta.read_text(encoding='utf-8'))
+        if data.get('id') != clip_id:
+            raise ValueError('Invalid clip metadata')
+        if name is not None:
+            value = str(name).strip()
+            if not value or len(value) > 80:
+                raise ValueError('Invalid clip name')
+            data['name'] = value
+        if shortcut is not None:
+            value = str(shortcut).strip().casefold()
+            if len(value) > 24 or any(not ch.isprintable() for ch in value):
+                raise ValueError('Invalid voice shortcut')
+            data['shortcut'] = value
+        temp = meta.with_suffix('.json.tmp')
+        try:
+            temp.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+            os.replace(temp, meta)
+        finally:
+            temp.unlink(missing_ok=True)
+
+    def replace(self, clip_id: str, samples: array) -> None:
+        path = self._path(clip_id)
+        if not path.is_file():
+            raise FileNotFoundError('Voice clip not found')
+        if not samples or len(samples) > SAMPLE_RATE * MAX_RECORD_SECONDS:
+            raise ValueError('Invalid recording length')
+        tmp = path.with_suffix('.edit.tmp')
+        try:
+            with wave.open(str(tmp), 'wb') as output:
+                output.setnchannels(1); output.setsampwidth(2); output.setframerate(SAMPLE_RATE)
+                output.writeframes(_pcm_encode(samples))
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     def delete(self, clip_id: str) -> None:
         path = self._path(clip_id)
@@ -117,6 +157,9 @@ class VoiceAudio:
         self._recorded = array('h')
         self._peak = self._rms = 0.0
         self._overflow = False
+        self._waveform = deque(maxlen=100)
+        self._clipped = False
+        self._quiet_samples = 0
 
     def start(self, input_device, virtual_output_device):
         if input_device is None or virtual_output_device is None:
@@ -144,6 +187,10 @@ class VoiceAudio:
             peak, rms = levels(mic)
             with self._lock:
                 self._peak, self._rms = peak, rms
+                if self._recording:
+                    self._quiet_samples = self._quiet_samples + frames if rms < .003 else 0
+                if self._recording and peak >= .98:
+                    self._clipped = True
                 if status:
                     self._overflow = True
                 if self._recording:
@@ -151,7 +198,11 @@ class VoiceAudio:
                     self._recorded.extend(mic[:remain])
                     if len(self._recorded) >= SAMPLE_RATE * MAX_RECORD_SECONDS:
                         self._recording = False
-            outdata[:] = _pcm_encode(self.mixer.mix(mic))
+            mixed = self.mixer.mix(mic)
+            visual_peak, _ = levels(mixed)
+            with self._lock:
+                self._waveform.append(visual_peak)
+            outdata[:] = _pcm_encode(mixed)
         except Exception:
             # Fail silent rather than leaking stale audio buffers on callback errors.
             outdata[:] = bytes(len(outdata))
@@ -167,6 +218,9 @@ class VoiceAudio:
                 raise RuntimeError('Already recording')
             self._recorded = array('h')
             self._overflow = False
+            self._clipped = False
+            self._quiet_samples = 0
+            self._waveform.clear()
             self._recording = True
 
     def finish_recording(self) -> array:
@@ -179,6 +233,10 @@ class VoiceAudio:
     def status(self) -> tuple[bool, float, float, bool]:
         with self._lock:
             return self._recording, self._peak, self._rms, self._overflow
+
+    def visual_status(self):
+        with self._lock:
+            return list(self._waveform), len(self._recorded) / SAMPLE_RATE, self._clipped, self._quiet_samples / SAMPLE_RATE
 
     def close(self):
         with self._lock:

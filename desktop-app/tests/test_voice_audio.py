@@ -42,7 +42,7 @@ def test_storage_roundtrip_and_id_validation(tmp_path):
     samples = array('h', [-32768, -10, 0, 32767])
     clip_id = store.save('مرحبا', samples)
     assert store.read(clip_id) == samples
-    assert store.list() == [{'id': clip_id, 'name': 'مرحبا'}]
+    assert store.list() == [{'id': clip_id, 'name': 'مرحبا', 'shortcut': ''}]
     with pytest.raises(ValueError):
         store.read('../secret')
     store.delete(clip_id)
@@ -64,3 +64,18 @@ def test_recording_limit_and_stream_failure():
     with pytest.raises(RuntimeError):
         bad.start(1, 2)
     assert bad._stream is None
+
+
+def test_corrupt_metadata_is_ignored_and_clipping_observed(tmp_path):
+    store = VoiceStore(tmp_path)
+    bad = 'a' * 32
+    (tmp_path / (bad + '.json')).write_text('[]', encoding='utf-8')
+    (tmp_path / (bad + '.wav')).write_bytes(b'broken')
+    assert store.list() == []
+    audio = VoiceAudio(FakeStream)
+    audio.start(1, 2)
+    audio.start_recording()
+    audio._stream.block([32767] * 100)
+    samples, duration, clipped, silence = audio.visual_status()
+    assert samples and clipped and duration > 0 and silence == 0
+    audio.close()
