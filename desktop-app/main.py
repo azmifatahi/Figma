@@ -6348,6 +6348,17 @@ def run_gui(*, self_test: bool = False) -> int:
             window._config.text_snippets.pop("__text__:ci", None)
             window._config.macro_shortcuts.pop("__text__:ci", None)
 
+            # Exercise the optional frozen Voice UI and bundled PortAudio import
+            # without opening or routing any physical recording device.
+            import sounddevice as _voice_sd
+            assert _voice_sd.query_hostapis() is not None
+            window._open_voice()
+            app.processEvents()
+            assert window._voice_dialog is not None and window._voice_dialog.isVisible()
+            assert not window._voice_service._route_active
+            window._voice_dialog.close()
+            app.processEvents()
+
             sample_steps = [
                 MacroStep(type=t, x=120, y=240, text="hello", keys=["ctrl", "c"], delay_ms=500, scroll_dy=3)
                 for t in ("CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "DRAG", "WAIT", "COPY_SELECTION", "PASTE_TEXT", "TYPE_TEXT", "HOTKEY", "SCROLL")
