@@ -545,4 +545,8 @@
     <string name="macro_scroll_top">Top of page</string>
     <string name="macro_scroll_bottom">Bottom of page</string>
     <string name="macro_start_scroll_hint">Uses Ctrl+Home / Ctrl+End in the active window.</string>
+    <string name="voice_pause">Pause voice</string>
+    <string name="voice_resume">Resume voice</string>
+    <string name="voice_stop">Stop voice</string>
+    <string name="voice_empty">No voice clips. Configure Voice on the laptop.</string>
 </resources>

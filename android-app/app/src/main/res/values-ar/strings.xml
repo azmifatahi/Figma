@@ -545,4 +545,8 @@
     <string name="macro_scroll_top">أعلى الصفحة</string>
     <string name="macro_scroll_bottom">أسفل الصفحة</string>
     <string name="macro_start_scroll_hint">يستخدم Ctrl+Home / Ctrl+End في النافذة النشطة.</string>
+    <string name="voice_pause">إيقاف الصوت مؤقتاً</string>
+    <string name="voice_resume">استكمال الصوت</string>
+    <string name="voice_stop">إيقاف الصوت</string>
+    <string name="voice_empty">لا توجد مقاطع. جهّز Voice في اللابتوب.</string>
 </resources>

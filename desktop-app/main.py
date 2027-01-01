@@ -2066,6 +2066,8 @@ def run_gui(*, self_test: bool = False) -> int:
             super().__init__()
             self._app = app
             self._storage = MacroStorage()
+            self._voice_service = None
+            self._voice_dialog = None
             self._backup_mgr = BackupManager(self._storage, app_version=APP_VERSION)
             self._config: DesktopConfig = self._storage.load_config()
             if enable_saved_shortcuts_if_unconfigured(self._config):
@@ -3168,7 +3170,7 @@ def run_gui(*, self_test: bool = False) -> int:
             nav_layout.addWidget(self.lbl_dashboard_brand_sub)
             nav_layout.addSpacing(8)
             self._nav_buttons = {}
-            for page in ("overview", "control", "macros", "super", "shortcuts", "genesys", "settings"):
+            for page in ("overview", "control", "macros", "super", "voice", "shortcuts", "genesys", "settings"):
                 button = QPushButton()
                 button.setMinimumHeight(40)
                 button.setCursor(hand)
@@ -3184,6 +3186,9 @@ def run_gui(*, self_test: bool = False) -> int:
         def _select_dashboard_page(self, page: str) -> None:
             if page == "super":
                 self._open_super_manager()
+                return
+            if page == "voice":
+                self._open_voice()
                 return
             if page not in ("overview", "control", "macros", "shortcuts", "genesys", "settings"):
                 return
@@ -3357,6 +3362,8 @@ def run_gui(*, self_test: bool = False) -> int:
                 except Exception:
                     pass
             self._shortcut_listener.stop()
+            if self._voice_service is not None:
+                self._voice_service.close_route()
             if self._super_controller is not None:
                 self._super_controller.stop()
             self._automator.stop_macro()
@@ -3415,6 +3422,8 @@ def run_gui(*, self_test: bool = False) -> int:
                 if hasattr(self, "_backup_timer") and self._backup_timer is not None:
                     self._backup_timer.stop()
                 self._shortcut_listener.stop()
+                if self._voice_service is not None:
+                    self._voice_service.close_route()
                 self._automator.stop_macro()
                 self._cleanup_recorders()
                 self._bt_server.stop(timeout=2.0)
@@ -3434,6 +3443,7 @@ def run_gui(*, self_test: bool = False) -> int:
             nav_labels = {
                 "overview": ("Overview", "نظرة عامة"), "control": ("Phone control", "التحكم بالهاتف"),
                 "macros": ("Macros", "الماكرو"), "super": ("Super", "سوبر"),
+                "voice": ("Voice Beta", "الصوت — تجريبي"),
                 "shortcuts": ("Text shortcuts", "الاختصارات"),
                 "genesys": ("Genesys", "جينيسيس"), "settings": ("Settings", "الإعدادات"),
             }
@@ -4147,6 +4157,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     self._append_log(tr("log_bt_connected", self._lang, device=status.device_name or "Phone"))
                     self._push_macros_to_phone(mode="replace")
                     self._push_super_buttons()
+                    self._push_voice_clips()
                     self._bt_server.send({"type": "SUPER_RECOVERY_STATE", "enabled": self._config.super_recovery_beta})
                     self._push_genesys_state_to_phone()
             elif status.state in ("listening_rfcomm", "listening_com"):
@@ -4581,6 +4592,22 @@ def run_gui(*, self_test: bool = False) -> int:
             mtype = str(msg.get("type") or "").strip().upper()
             req_id = msg.get("requestId")
 
+            if mtype == "VOICE_LIST":
+                self._push_voice_clips()
+                return
+            if mtype == "VOICE_COMMAND":
+                action = str(msg.get("action") or "").lower()
+                try:
+                    voice = self._voice()
+                    if action == "play": voice.play(str(msg.get("id") or ""))
+                    elif action == "pause": voice.pause()
+                    elif action == "resume": voice.resume()
+                    elif action == "stop": voice.stop()
+                    else: raise ValueError("Unknown voice action")
+                    self._bt_server.send({"type": "VOICE_RESULT", "action": action, "ok": True})
+                except Exception as exc:
+                    self._bt_server.send({"type": "VOICE_RESULT", "action": action, "ok": False, "error": str(exc)})
+                return
             if mtype == "RUN_SUPER":
                 item = next((x for x in self._supers if x.id == str(msg.get("id") or "")), None)
                 if item is not None:
@@ -4866,6 +4893,24 @@ def run_gui(*, self_test: bool = False) -> int:
         def _push_super_buttons(self) -> None:
             if self._bt_server.is_connected:
                 self._bt_server.send({"type": "SUPER_BUTTONS", "buttons": [{"id": x.id, "name": x.name} for x in self._supers]})
+
+        def _voice(self):
+            from voice_service import VoiceService
+            if self._voice_service is None:
+                self._voice_service = VoiceService(self._storage.data_dir / "voice")
+            return self._voice_service
+
+        def _push_voice_clips(self) -> None:
+            if self._bt_server.is_connected:
+                self._bt_server.send({"type": "VOICE_CLIPS", "clips": self._voice().list_clips()[:200]})
+
+        def _open_voice(self) -> None:
+            from voice_ui import VoiceDialog
+            if self._voice_dialog is None:
+                self._voice_dialog = VoiceDialog(self._voice(), self, on_clips_changed=self._push_voice_clips)
+            self._voice_dialog.show()
+            self._voice_dialog.raise_()
+            self._voice_dialog.activateWindow()
 
         def _open_super_manager(self) -> None:
             if self._super_load_error:

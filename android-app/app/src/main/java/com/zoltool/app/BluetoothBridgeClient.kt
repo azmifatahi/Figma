@@ -101,6 +101,8 @@ object BluetoothBridgeClient {
         ) {}
         fun onMacrosSyncedFromDesktop(count: Int) {}
         fun onSuperButtonsChanged() {}
+        fun onVoiceClipsChanged() {}
+        fun onVoiceResult(ok: Boolean, message: String) {}
         fun onSuperRecoveryChanged(enabled: Boolean?) {}
         fun onSuperCandidates(promptId: String, candidates: List<CopiedPhoneCandidate>) {}
         fun onAutoWrapStateChanged(enabled: Boolean, state: String, dryRun: Boolean) {}
@@ -108,6 +110,10 @@ object BluetoothBridgeClient {
         fun onCommandResult(command: String, ok: Boolean, message: String?) {}
         fun onError(code: String, message: String) {}
     }
+
+    data class VoiceClip(val id: String, val name: String)
+    @Volatile var voiceClips: List<VoiceClip> = emptyList()
+        private set
 
     data class SuperButton(val id: String, val name: String)
     @Volatile var superButtons: List<SuperButton> = emptyList()
@@ -332,7 +338,8 @@ object BluetoothBridgeClient {
     private fun clearSessionMacros() {
         MacroStorage.clearSession(appContext)
         superButtons = emptyList()
-        mainHandler.post { listeners.forEach { it.onSuperButtonsChanged() } }
+        voiceClips = emptyList()
+        mainHandler.post { listeners.forEach { it.onSuperButtonsChanged(); it.onVoiceClipsChanged() } }
     }
 
     private fun disconnectInternal(keepIntent: Boolean) {
@@ -628,6 +635,23 @@ object BluetoothBridgeClient {
                 // Connected laptop is authoritative; never push phone-side cache back to overwrite it.
             }
 
+            "VOICE_CLIPS" -> {
+                val arr = msg.optJSONArray("clips") ?: JSONArray()
+                val clips = mutableListOf<VoiceClip>()
+                for (i in 0 until minOf(arr.length(), 200)) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val id = item.optString("id")
+                    val name = item.optString("name").take(80)
+                    if (id.matches(Regex("[0-9a-f]{32}")) && name.isNotBlank()) clips.add(VoiceClip(id, name))
+                }
+                voiceClips = clips
+                mainHandler.post { listeners.forEach { it.onVoiceClipsChanged() } }
+            }
+            "VOICE_RESULT" -> {
+                val ok = msg.optBoolean("ok", false)
+                val error = msg.optString("error").take(200)
+                mainHandler.post { listeners.forEach { it.onVoiceResult(ok, error) } }
+            }
             "SUPER_BUTTONS" -> {
                 val arr = msg.optJSONArray("buttons") ?: JSONArray()
                 val buttons = mutableListOf<SuperButton>()
@@ -944,6 +968,10 @@ object BluetoothBridgeClient {
     fun sendSetSuperRecovery(enabled: Boolean): Boolean = send(
         JSONObject().put("type", "SET_SUPER_RECOVERY").put("enabled", enabled),
     )
+    fun requestVoiceClips(): Boolean = send(JSONObject().put("type", "VOICE_LIST"))
+    fun sendVoiceCommand(action: String, id: String = ""): Boolean =
+        send(JSONObject().put("type", "VOICE_COMMAND").put("action", action).put("id", id))
+
     fun sendRunSuper(id: String): Boolean = send(JSONObject().put("type", "RUN_SUPER").put("id", id))
     fun sendSuperChoice(id: String, index: Int): Boolean = send(
         JSONObject().put("type", "SUPER_CHOICE").put("promptId", id).put("index", index),
