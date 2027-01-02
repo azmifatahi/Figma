@@ -212,8 +212,8 @@ class VoiceAudio:
                     self.mixer.set_speaker_gain(self._speaker_gain)
                     stream = factory(samplerate=rate, channels=(in_channels, out_channels), dtype='int16',
                                      device=(input_device, virtual_output_device), callback=self._callback)
-                    stream.start()
                     self._route_fault = ''
+                    stream.start()
                     self._stream = stream
                     return
                 except Exception as exc:
