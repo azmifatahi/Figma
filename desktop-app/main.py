@@ -3374,7 +3374,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._shortcut_listener.stop()
             self._voice_shortcut_listener.stop()
             if self._voice_service is not None:
-                self._voice_service.close_route()
+                self._voice_service.shutdown()
             if self._super_controller is not None:
                 self._super_controller.stop()
             self._automator.stop_macro()
@@ -3435,7 +3435,7 @@ def run_gui(*, self_test: bool = False) -> int:
                 self._shortcut_listener.stop()
                 self._voice_shortcut_listener.stop()
                 if self._voice_service is not None:
-                    self._voice_service.close_route()
+                    self._voice_service.shutdown()
                 self._automator.stop_macro()
                 self._cleanup_recorders()
                 self._bt_server.stop(timeout=2.0)
@@ -4962,13 +4962,13 @@ def run_gui(*, self_test: bool = False) -> int:
             voice = self._voice()
             route, detail = voice.routing_state()
             state = voice.audio.mixer.state
-            snap = (route, state, voice.audio.status()[0], detail[:500])
+            snap = (route, state, voice.audio.status()[0], detail[:500], voice.auto_status()[1][:100])
             if force or snap != self._last_voice_status:
                 if route == 'error' and snap != self._last_voice_status:
                     voice._log.warning('Route error: %s', detail)
                 self._last_voice_status = snap
                 self._bt_server.send({'type': 'VOICE_STATE', 'route': route, 'playback': state,
-                                      'recording': snap[2], 'error': snap[3]})
+                                      'recording': snap[2], 'error': snap[3], 'microphone': snap[4]})
 
         def _push_voice_clips(self) -> None:
             if self._bt_server.is_connected:
@@ -6423,6 +6423,8 @@ def run_gui(*, self_test: bool = False) -> int:
             # Exercise the optional frozen Voice UI and bundled PortAudio import
             # without opening or routing any physical recording device.
             import sounddevice as _voice_sd
+            from pycaw.pycaw import AudioUtilities as _VoiceAudioUtilities
+            assert _VoiceAudioUtilities.GetMicrophone is not None
             assert _voice_sd.query_hostapis() is not None
             window._open_voice()
             app.processEvents()

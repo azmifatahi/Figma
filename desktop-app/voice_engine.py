@@ -106,13 +106,29 @@ class VoiceMixer:
         with self._lock:
             increment = 1.0 / self._fade_samples
             for mic in microphone:
+                # Fade the microphone first; with full mute no clip samples are
+                # emitted until the live input has reached zero.
+                if self._state in ('pausing', 'stopping') and self._gain <= 0:
+                    if self._state == 'stopping':
+                        self._position = 0
+                        self._state = 'stopped'
+                    else:
+                        self._state = 'paused'
+                active = self._state in ('playing', 'pausing', 'stopping')
+                target = 0.0 if self._recording_mute else (
+                    self._speaker_gain * (self._duck_gain if active else 1.0))
+                mic_step = 1.0 / self._mic_fade_samples
+                if self._mic_gain < target:
+                    self._mic_gain = min(target, self._mic_gain + mic_step)
+                elif self._mic_gain > target:
+                    self._mic_gain = max(target, self._mic_gain - mic_step)
                 sample = 0
-                if self._state in ('playing', 'pausing', 'stopping') and self._position < len(self._clip):
+                waiting_for_mute = self._state == 'playing' and self._duck_gain == 0 and self._mic_gain > 0
+                if active and not waiting_for_mute and self._position < len(self._clip):
                     if self._gain < self._target:
                         self._gain = min(self._target, self._gain + increment)
                     elif self._gain > self._target:
                         self._gain = max(self._target, self._gain - increment)
-                    # Fade naturally at end of clip as well as on commands.
                     remaining = len(self._clip) - self._position
                     end_gain = min(1.0, (remaining - 1) / self._fade_samples)
                     sample = round(self._clip[self._position] * min(self._gain, end_gain))
@@ -127,13 +143,6 @@ class VoiceMixer:
                             self._state = 'stopped'
                         else:
                             self._state = 'paused'
-                target = 0.0 if self._recording_mute else (
-                    self._speaker_gain * (self._duck_gain if self._state in ('playing', 'pausing', 'stopping') else 1.0))
-                mic_step = 1.0 / self._mic_fade_samples
-                if self._mic_gain < target:
-                    self._mic_gain = min(target, self._mic_gain + mic_step)
-                elif self._mic_gain > target:
-                    self._mic_gain = max(target, self._mic_gain - mic_step)
                 out.append(max(-32768, min(32767, round(int(mic) * self._mic_gain) + sample)))
         return out
 

@@ -212,8 +212,8 @@ class VoiceAudio:
                     self.mixer.set_speaker_gain(self._speaker_gain)
                     stream = factory(samplerate=rate, channels=(in_channels, out_channels), dtype='int16',
                                      device=(input_device, virtual_output_device), callback=self._callback)
-                    stream.start()
                     self._route_fault = ''
+                    stream.start()
                     self._stream = stream
                     return
                 except Exception as exc:
@@ -237,7 +237,10 @@ class VoiceAudio:
     def route_status(self):
         if self._stream is None:
             return ('error', self._route_fault) if self._route_fault else ('off', '')
-        if not getattr(self._stream, 'active', True):
+        try:
+            if not getattr(self._stream, 'active', True):
+                return 'error', 'Audio device stopped or disconnected'
+        except Exception:
             return 'error', 'Audio device stopped or disconnected'
         if self._route_fault:
             return 'error', self._route_fault

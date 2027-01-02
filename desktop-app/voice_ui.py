@@ -39,31 +39,19 @@ class VoiceDialog(QDialog):
         self.setWindowTitle('Voice — Beta')
         self.resize(590, 550)
         root = QVBoxLayout(self)
-        hint = QLabel('اختر المايك الحقيقي ومخرج جهاز الصوت الافتراضي، ثم اختر مدخل الجهاز الافتراضي في منصة المكالمات. عند تشغيل المسار يصل المايك إلى منصة المكالمة.\nSelect your physical microphone and virtual cable playback device. Select the cable recording device as the call microphone. Starting the route sends your microphone to the call.')
+        hint = QLabel('إعداد مرة واحدة: ثبّت VB-CABLE وأعد تشغيل التطبيق. في Teams على Chrome اختر CABLE Output كميكروفون، ثم اضغط توصيل هنا. اختر سماعتك العادية لمخرج الصوت في Teams.\nOne-time setup: install VB-CABLE and restart the app. In Teams on Chrome select CABLE Output as microphone and your normal speaker for playback, then connect below.')
         hint.setWordWrap(True)
         root.addWidget(hint)
-        warning = QLabel('وضع السماعة قد يلتقط صوت العميل؛ التوهين لا يزيل الصدى الصوتي. الأفضل استخدام سماعة، أو معالجة صدى في منصة المكالمة. / Speakers can feed remote audio into the microphone; attenuation is not echo cancellation. A headset is recommended.')
-        warning.setWordWrap(True); root.addWidget(warning)
-        self.duck = QComboBox()
-        self.duck.addItem('كتم المايك أثناء المقطع / Mute mic during clip', 0.0)
-        self.duck.addItem('خفض المايك أثناء المقطع / Duck mic during clip', 0.25)
-        self.duck.addItem('المايك مستمر / Keep mic live', 1.0)
-        root.addWidget(self.duck)
-        self.speaker_mode = QCheckBox('وضع أمان السماعة: خفض المايك / Speaker safety: attenuate microphone')
-        root.addWidget(self.speaker_mode)
-        self.duck.currentIndexChanged.connect(lambda: self.service.audio.set_duck_gain(self.duck.currentData()))
-        self.speaker_mode.toggled.connect(self.service.audio.set_speaker_mode)
-        self.inputs, self.outputs, self.preview_device = QComboBox(), QComboBox(), QComboBox()
+        warning = QLabel('يتبع المايك الافتراضي في Windows. أثناء تشغيل المقطع يُكتم المايك، ثم يعود بعد التوقف. لا تختبر بسماعات خارجية بصوت مرتفع: قد يلتقط المايك صدى الاجتماع.\nThe Windows default microphone is muted during clips, then restored. Speakers may cause acoustic echo.')
+        warning.setWordWrap(True)
+        root.addWidget(warning)
+        self.preview_device = QComboBox()
         self._preview_stream = None
-        root.addWidget(QLabel('الميكروفون / Microphone'))
-        root.addWidget(self.inputs)
-        root.addWidget(QLabel('المخرج الافتراضي / Virtual cable output'))
-        root.addWidget(self.outputs)
-        root.addWidget(QLabel('سماعة المعاينة المحلية / Local preview speaker'))
+        root.addWidget(QLabel('سماعة للاختبار المحلي فقط / Local preview speaker only'))
         root.addWidget(self.preview_device)
         row = QHBoxLayout()
-        self.refresh_devices = QPushButton('تحديث الأجهزة / Refresh devices')
-        self.route_button = QPushButton('تشغيل المسار / Start routing')
+        self.refresh_devices = QPushButton('تحديث السماعات / Refresh speakers')
+        self.route_button = QPushButton('توصيل Voice / Connect Voice')
         row.addWidget(self.refresh_devices); row.addWidget(self.route_button)
         root.addLayout(row)
         self.status_label = QLabel('المسار متوقف / Routing off')
@@ -127,70 +115,52 @@ class VoiceDialog(QDialog):
         try:
             import sounddevice as sd
             devices, hosts = sd.query_devices(), sd.query_hostapis()
-            self.inputs.clear(); self.outputs.clear(); self.preview_device.clear()
-            prefs = self.service.device_preferences()
+            self.preview_device.clear()
             for index, device in enumerate(devices):
-                host = hosts[device['hostapi']]['name']
-                stable_name = f"{host} :: {device['name']}"
-                label = f"{stable_name} ({index})"
-                if device['max_input_channels'] > 0:
-                    self.inputs.addItem(label, (index, stable_name))
-                if device['max_output_channels'] > 0:
-                    self.outputs.addItem(label, (index, stable_name))
-                    self.preview_device.addItem(label, (index, stable_name))
-            for box, key in ((self.inputs, 'input'), (self.outputs, 'output'), (self.preview_device, 'preview')):
-                # Never silently select the wrong device if it disappeared or is ambiguous.
-                matches = [i for i in range(box.count()) if box.itemData(i)[1] == prefs.get(key)]
-                box.setCurrentIndex(matches[0] if len(matches) == 1 else -1)
+                if device['max_output_channels'] > 0 and 'cable input' not in device['name'].casefold():
+                    host = hosts[device['hostapi']]['name']
+                    stable_name = f"{host} :: {device['name']}"
+                    self.preview_device.addItem(f"{stable_name} ({index})", (index, stable_name))
+            self.preview_device.setCurrentIndex(-1)
         except Exception as exc:
             if not silent:
                 QMessageBox.warning(self, 'Voice Beta', str(exc))
 
     def _record(self):
-        def start():
-            selected = self.inputs.currentData()
-            self.service.start_recording(selected[0] if selected else None)
-        self._run(start)
+        self._run(self.service.start_default_recording)
 
     def _route(self):
         def action():
-            if self.service._route_active:
+            enabled, _, _ = self.service.auto_status()
+            if enabled:
                 if self.service.audio.recording_pending():
                     answer = QMessageBox.question(self, 'Voice Beta', 'إيقاف وحذف التسجيل؟ / Stop and discard the recording?')
                     if answer != QMessageBox.StandardButton.Yes: return
-                self.service.close_route()
+                self.service.disable_auto()
             else:
-                inp, out = self.inputs.currentData(), self.outputs.currentData()
-                if inp is None or out is None: raise ValueError('Choose the microphone and virtual output / اختر المايك والمخرج الافتراضي')
-                in_name, out_name = inp[1].lower(), out[1].lower()
-                virtual_tags = ('vb-audio', 'virtual cable', 'cable output', 'cable input')
-                if any(tag in in_name for tag in virtual_tags) and any(tag in out_name for tag in virtual_tags):
-                    raise ValueError('Virtual input and output may form a loop; select a physical microphone.')
-                self.service.start_route(inp[0], out[0])
-                preview = self.preview_device.currentData()
-                self.service.save_device_preferences(input=inp[1], output=out[1], preview=preview[1] if preview else '')
+                self.service.enable_auto()
         self._run(action)
         self._status()
 
     def _status(self):
         active = self.service._route_active
+        enabled, mic_name, _ = self.service.auto_status()
         recording, peak, rms, overflow = self.service.audio.status()
         self.meter.setValue(round(peak * 100))
         waveform, seconds, clipped, quiet_seconds = self.service.audio.visual_status()
         self.waveform.update_samples(waveform)
         status = '● تسجيل / Recording' if recording else ('المسار نشط / Routing active' if active else 'المسار متوقف / Routing off')
         route_state, route_error = self.service.routing_state()
-        if route_state == 'error': status += ' — خطأ جهاز / Device error: ' + route_error[:180]
+        if mic_name: status += ' — المايك / Mic: ' + mic_name
+        if route_state == 'error': status += ' — ' + route_error[:180]
         if overflow: status += ' — Audio error / خطأ صوت'
         if clipped: status += ' — تشبع / Clipping'
         if recording and quiet_seconds >= 2: status += ' — صمت / Silence'
         if recording: status += f'  {seconds:.1f}s'
         status += f'  Peak {peak:.0%} · RMS {rms:.0%}'
         self.status_label.setText(status)
-        self.route_button.setText('إيقاف المسار / Stop routing' if active else 'تشغيل المسار / Start routing')
-        self.inputs.setEnabled(not active and not recording)
-        self.outputs.setEnabled(not active and not recording)
-        self.refresh_devices.setEnabled(not active and not recording)
+        self.route_button.setText('فصل Voice / Disconnect Voice' if enabled else 'توصيل Voice / Connect Voice')
+        self.refresh_devices.setEnabled(not recording)
         self.record_button.setEnabled(not self.service.audio.recording_pending())
         self.finish_button.setEnabled(self.service.audio.recording_pending())
 
@@ -279,9 +249,6 @@ class VoiceDialog(QDialog):
             from voice_engine import VoiceMixer
             selected = self.preview_device.currentData()
             if selected is None: raise ValueError('Choose a local speaker / اختر سماعة للمعاينة')
-            output = self.outputs.currentData()
-            if output and selected[1] == output[1]:
-                raise ValueError('Choose a different speaker from the virtual call output')
             samples = self.service.store.read(self._id())
             if self._preview_stream is not None:
                 self._preview_stream.stop(); self._preview_stream.close(); self._preview_stream = None

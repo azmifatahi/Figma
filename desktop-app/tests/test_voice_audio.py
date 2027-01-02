@@ -125,3 +125,13 @@ def test_disconnected_route_and_same_device_guard():
     audio._stream.active = False
     assert audio.route_status()[0] == 'error'
     audio.close()
+
+
+def test_fault_from_initial_callback_is_not_cleared_when_stream_starts():
+    class FaultyStart(FakeStream):
+        def start(self):
+            self.kwargs['callback'](b'bad', bytearray(8), 4, None, False)
+    audio = VoiceAudio(FaultyStart)
+    audio.start(1, 2)
+    assert audio.route_status() == ('error', 'Audio processing failed')
+    audio.close()

@@ -1,5 +1,5 @@
 {
-  "version": "3.0.6",
-  "en": "Voice Beta can record the chosen microphone without starting the call route. Adds microphone ducking/muting during clip playback, a speaker safety option, audio-device format fallback and phone route/playback status. Physical speaker echo cannot be guaranteed removed; use a headset or acoustic echo cancellation and test before calls. Recording on an active route temporarily mutes its microphone output.",
-  "ar": "تحسين Voice التجريبي: تسجيل المايك المختار دون تشغيل مسار المكالمة، وخفض أو كتم المايك أثناء المقطع، وخيار أمان للسماعة، وتجربة صيغ بديلة للأجهزة وعرض حالة المسار والتشغيل في الهاتف. لا يمكن ضمان إزالة الصدى الملتقط صوتياً؛ استخدم سماعة أو معالجة صدى وجرّب قبل المكالمة. التسجيل أثناء تشغيل المسار يكتم خرج المايك مؤقتاً."
+  "version": "3.0.7",
+  "en": "Simplifies Voice Beta setup for Teams and Chrome: detects VB-CABLE and follows the Windows default microphone, reconnecting when it changes. The microphone fades out before a clip starts and returns afterwards; the phone shows the detected microphone. Select CABLE Output in Teams once. The route must remain active for both speech and clips; test with real devices.",
+  "ar": "تبسيط Voice التجريبي لـ Teams وChrome: اكتشاف VB-CABLE واتباع مايك Windows الافتراضي وإعادة الاتصال عند تغيّره. يُكتم المايك قبل بدء المقطع ويعود بعده، ويظهر اسمه على الهاتف. اختر CABLE Output في Teams مرة واحدة. يجب بقاء المسار نشطاً لوصول الصوت والمقاطع؛ اختبر على أجهزتك."
 }
