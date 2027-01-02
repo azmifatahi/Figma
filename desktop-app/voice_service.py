@@ -7,6 +7,8 @@ The service intentionally exposes no macro/Super or Bluetooth dependencies.
 from __future__ import annotations
 
 from pathlib import Path
+import logging
+from logging.handlers import RotatingFileHandler
 import json
 import os
 import threading
@@ -22,6 +24,12 @@ class VoiceService:
         self._route_active = False
         self._loaded_id = None
         self._control_path = Path(directory) / 'voice_controls.json'
+        self._log = logging.getLogger('zoltool.voice.' + str(Path(directory).resolve()))
+        if not self._log.handlers:
+            handler = RotatingFileHandler(Path(directory) / 'voice.log', maxBytes=256000, backupCount=2, encoding='utf-8')
+            self._log.addHandler(handler)
+        self._log.setLevel(logging.WARNING)
+        self._log.propagate = False
 
     def device_preferences(self):
         path = self.store.folder / 'voice_devices.json'
@@ -78,8 +86,17 @@ class VoiceService:
         with self._lock:
             if self._route_active:
                 raise RuntimeError('Voice routing is already active')
-            self.audio.start(physical_input, virtual_output)
+            if self.audio.recording_pending():
+                raise RuntimeError('Stop recording before starting the route')
+            try:
+                self.audio.start(physical_input, virtual_output)
+            except Exception as exc:
+                self._log.warning('Route open failed: %s', exc)
+                raise
             self._route_active = True
+            if (self.audio._route_rate, self.audio._input_channels, self.audio._output_channels) != (48000, 1, 1):
+                self._log.warning('Route format fallback: %s Hz, input %s ch, output %s ch',
+                                  self.audio._route_rate, self.audio._input_channels, self.audio._output_channels)
 
     def close_route(self):
         with self._lock:
@@ -93,11 +110,17 @@ class VoiceService:
     def list_clips(self):
         return self.store.list()
 
-    def start_recording(self):
+    def start_recording(self, input_device=None):
         with self._lock:
-            if not self._route_active:
-                raise RuntimeError('Configure voice routing first')
-            self.audio.start_recording()
+            if self.audio.mixer.state != 'stopped':
+                raise RuntimeError('Stop the current clip before recording')
+            try:
+                self.audio.start_recording(input_device)
+                if self.audio._record_rate != 48000 or (self.audio._record_stream is not None and self.audio._record_channels != 1):
+                    self._log.warning('Recording format fallback: %s Hz', self.audio._record_rate)
+            except Exception as exc:
+                self._log.warning('Recording input failed: %s', exc)
+                raise
 
     def take_recording(self):
         with self._lock:
@@ -111,16 +134,23 @@ class VoiceService:
     def finish_recording(self, name):
         return self.store.save(name, self.take_recording())
 
+    def routing_state(self):
+        state, detail = self.audio.route_status()
+        if self._route_active and state != 'active':
+            return 'error', detail or 'Audio device unavailable'
+        return state, detail
+
     def play(self, clip_id):
         with self._lock:
-            if not self._route_active:
-                raise RuntimeError('Configure voice routing first')
-            if self.audio.status()[0]:
+            state, detail = self.routing_state()
+            if state != 'active':
+                raise RuntimeError('Voice route is not active. Start routing on the laptop. ' + detail)
+            if self.audio.recording_pending():
                 raise RuntimeError('Finish recording before playing a clip')
             if self.audio.mixer.state in ('playing', 'pausing', 'stopping'):
                 raise RuntimeError('Stop the current clip before playing another')
             # Resume is explicit and only for the currently loaded clip.
-            self.audio.mixer.load(self.store.read(clip_id))
+            self.audio.mixer.load(self.audio.prepare_clip(self.store.read(clip_id)))
             self._loaded_id = clip_id
             self.audio.mixer.play()
 
@@ -130,7 +160,10 @@ class VoiceService:
 
     def resume(self):
         with self._lock:
-            if not self._route_active or self.audio.mixer.state != 'paused':
+            state, detail = self.routing_state()
+            if state != 'active':
+                raise RuntimeError('Voice route is not active. Start routing on the laptop. ' + detail)
+            if self.audio.mixer.state != 'paused':
                 raise RuntimeError('No paused clip to resume')
             self.audio.mixer.play()
 

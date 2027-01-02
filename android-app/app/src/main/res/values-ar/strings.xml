@@ -549,4 +549,12 @@
     <string name="voice_resume">استكمال الصوت</string>
     <string name="voice_stop">إيقاف الصوت</string>
     <string name="voice_empty">لا توجد مقاطع. جهّز Voice في اللابتوب.</string>
+    <string name="voice_route_unknown">حالة المسار غير معروفة</string>
+    <string name="voice_route_off">المسار متوقف</string>
+    <string name="voice_route_active">المسار نشط</string>
+    <string name="voice_route_error">خطأ الجهاز</string>
+    <string name="voice_playing">قيد التشغيل</string>
+    <string name="voice_paused">متوقف مؤقتاً</string>
+    <string name="voice_stopped">متوقف</string>
+    <string name="voice_recording">تسجيل</string>
 </resources>

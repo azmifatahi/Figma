@@ -549,4 +549,12 @@
     <string name="voice_resume">Resume voice</string>
     <string name="voice_stop">Stop voice</string>
     <string name="voice_empty">No voice clips. Configure Voice on the laptop.</string>
+    <string name="voice_route_unknown">Route: unknown</string>
+    <string name="voice_route_off">Route off</string>
+    <string name="voice_route_active">Route active</string>
+    <string name="voice_route_error">Device error</string>
+    <string name="voice_playing">Playing</string>
+    <string name="voice_paused">Paused</string>
+    <string name="voice_stopped">Stopped</string>
+    <string name="voice_recording">Recording</string>
 </resources>

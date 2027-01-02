@@ -497,7 +497,10 @@
 
         <LinearLayout android:id="@+id/layoutOverlayVoice" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-            <ScrollView android:layout_width="match_parent" android:layout_height="100dp" android:scrollbars="vertical">
+            <TextView android:id="@+id/tvVoiceState" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="2" android:ellipsize="end" android:padding="3dp" android:text="@string/voice_route_unknown"
+                android:textColor="@color/overlay_text_muted" android:textSize="10sp" />
+            <ScrollView android:layout_width="match_parent" android:layout_height="80dp" android:scrollbars="vertical">
                 <LinearLayout android:id="@+id/containerVoiceClips" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:orientation="vertical" />
             </ScrollView>
@@ -510,7 +513,7 @@
                     android:text="▷" android:contentDescription="@string/voice_resume" android:textColor="@color/overlay_text" />
                 <TextView android:id="@+id/btnVoiceStop" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
                     android:gravity="center" android:background="@drawable/bg_overlay_button" android:clickable="true"
-                    android:text="■" android:contentDescription="@string/voice_stop" android:textColor="@color/overlay_text" />
+                    android:text="STOP" android:textSize="10sp" android:contentDescription="@string/voice_stop" android:textColor="@color/overlay_text" />
             </LinearLayout>
         </LinearLayout>
 

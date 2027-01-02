@@ -526,6 +526,7 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         tabOverlayVoice?.setOnClickListener {
             selectSection(4)
             populateVoiceClips()
+            renderVoiceState()
             if (BluetoothBridgeClient.lastStatus.isConnected) BluetoothBridgeClient.requestVoiceClips()
         }
         view.findViewById<View>(R.id.btnVoicePause).setOnClickListener { sendOrWarn { BluetoothBridgeClient.sendVoiceCommand("pause") } }
@@ -1887,6 +1888,24 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
         }
     }
 
+    private fun renderVoiceState() {
+        val label = rootView?.findViewById<TextView>(R.id.tvVoiceState) ?: return
+        val state = BluetoothBridgeClient.voiceState
+        val routeText = overlayContext.getString(when (state.route) {
+            "off" -> R.string.voice_route_off
+            "active" -> R.string.voice_route_active
+            "error" -> R.string.voice_route_error
+            else -> R.string.voice_route_unknown
+        })
+        val playbackText = overlayContext.getString(when {
+            state.recording -> R.string.voice_recording
+            state.playback == "playing" -> R.string.voice_playing
+            state.playback == "paused" || state.playback == "pausing" -> R.string.voice_paused
+            else -> R.string.voice_stopped
+        })
+        label.text = if (state.route == "error" && state.error.isNotBlank()) "$routeText · $playbackText: ${state.error}" else "$routeText · $playbackText"
+    }
+    override fun onVoiceStateChanged() { renderVoiceState() }
     override fun onVoiceClipsChanged() { populateVoiceClips() }
     override fun onVoiceResult(ok: Boolean, message: String) {
         if (!ok) showFeedback(message.ifBlank { "Voice error" }, isError = true)
