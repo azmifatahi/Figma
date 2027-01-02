@@ -1,28 +1,28 @@
 {
-  "version": "3.0.6",
-  "version_code": 103,
-  "released_at": "2027-01-02T00:28:41Z",
+  "version": "3.0.7",
+  "version_code": 106,
+  "released_at": "2027-01-02T01:06:43Z",
   "min_android_sdk": 26,
-  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.6/zoltools.apk",
-  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v3.0.6",
+  "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.7/zoltools.apk",
+  "release_url": "https://github.com/azmifatahi/Figma/releases/tag/v3.0.7",
   "changelog": {
-    "en": "Voice Beta can record the chosen microphone without starting the call route. Adds microphone ducking/muting during clip playback, a speaker safety option, audio-device format fallback and phone route/playback status. Physical speaker echo cannot be guaranteed removed; use a headset or acoustic echo cancellation and test before calls. Recording on an active route temporarily mutes its microphone output.",
-    "ar": "تحسين Voice التجريبي: تسجيل المايك المختار دون تشغيل مسار المكالمة، وخفض أو كتم المايك أثناء المقطع، وخيار أمان للسماعة، وتجربة صيغ بديلة للأجهزة وعرض حالة المسار والتشغيل في الهاتف. لا يمكن ضمان إزالة الصدى الملتقط صوتياً؛ استخدم سماعة أو معالجة صدى وجرّب قبل المكالمة. التسجيل أثناء تشغيل المسار يكتم خرج المايك مؤقتاً."
+    "en": "Simplifies Voice Beta setup for Teams and Chrome: detects VB-CABLE and follows the Windows default microphone, reconnecting when it changes. The microphone fades out before a clip starts and returns afterwards; the phone shows the detected microphone. Select CABLE Output in Teams once. The route must remain active for both speech and clips; test with real devices.",
+    "ar": "تبسيط Voice التجريبي لـ Teams وChrome: اكتشاف VB-CABLE واتباع مايك Windows الافتراضي وإعادة الاتصال عند تغيّره. يُكتم المايك قبل بدء المقطع ويعود بعده، ويظهر اسمه على الهاتف. اختر CABLE Output في Teams مرة واحدة. يجب بقاء المسار نشطاً لوصول الصوت والمقاطع؛ اختبر على أجهزتك."
   },
   "desktop": {
-    "version": "3.0.6",
-    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.6/ZolTools-Desktop.exe",
-    "sha256": "ae0a0bb7d0b823e64d2f277cffdf3df63d66ae6561522537a65c65b97788202c",
-    "changelog_en": "Voice Beta can record the chosen microphone without starting the call route. Adds microphone ducking/muting during clip playback, a speaker safety option, audio-device format fallback and phone route/playback status. Physical speaker echo cannot be guaranteed removed; use a headset or acoustic echo cancellation and test before calls. Recording on an active route temporarily mutes its microphone output.",
-    "changelog_ar": "تحسين Voice التجريبي: تسجيل المايك المختار دون تشغيل مسار المكالمة، وخفض أو كتم المايك أثناء المقطع، وخيار أمان للسماعة، وتجربة صيغ بديلة للأجهزة وعرض حالة المسار والتشغيل في الهاتف. لا يمكن ضمان إزالة الصدى الملتقط صوتياً؛ استخدم سماعة أو معالجة صدى وجرّب قبل المكالمة. التسجيل أثناء تشغيل المسار يكتم خرج المايك مؤقتاً."
+    "version": "3.0.7",
+    "exe_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.7/ZolTools-Desktop.exe",
+    "sha256": "0b1a6d0e7f497c4993c31bd345e79ab8654f199ee2f3625b1fee7c7c3c8b706b",
+    "changelog_en": "Simplifies Voice Beta setup for Teams and Chrome: detects VB-CABLE and follows the Windows default microphone, reconnecting when it changes. The microphone fades out before a clip starts and returns afterwards; the phone shows the detected microphone. Select CABLE Output in Teams once. The route must remain active for both speech and clips; test with real devices.",
+    "changelog_ar": "تبسيط Voice التجريبي لـ Teams وChrome: اكتشاف VB-CABLE واتباع مايك Windows الافتراضي وإعادة الاتصال عند تغيّره. يُكتم المايك قبل بدء المقطع ويعود بعده، ويظهر اسمه على الهاتف. اختر CABLE Output في Teams مرة واحدة. يجب بقاء المسار نشطاً لوصول الصوت والمقاطع؛ اختبر على أجهزتك."
   },
   "android": {
-    "version": "3.0.6",
-    "version_code": 103,
+    "version": "3.0.7",
+    "version_code": 106,
     "min_sdk": 26,
-    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.6/zoltools.apk",
-    "sha256": "9658a4881671e825e57225eb07b9dadba64544c086ef1cc08c81033ae24560ec",
-    "changelog_en": "Voice Beta can record the chosen microphone without starting the call route. Adds microphone ducking/muting during clip playback, a speaker safety option, audio-device format fallback and phone route/playback status. Physical speaker echo cannot be guaranteed removed; use a headset or acoustic echo cancellation and test before calls. Recording on an active route temporarily mutes its microphone output.",
-    "changelog_ar": "تحسين Voice التجريبي: تسجيل المايك المختار دون تشغيل مسار المكالمة، وخفض أو كتم المايك أثناء المقطع، وخيار أمان للسماعة، وتجربة صيغ بديلة للأجهزة وعرض حالة المسار والتشغيل في الهاتف. لا يمكن ضمان إزالة الصدى الملتقط صوتياً؛ استخدم سماعة أو معالجة صدى وجرّب قبل المكالمة. التسجيل أثناء تشغيل المسار يكتم خرج المايك مؤقتاً."
+    "apk_url": "https://github.com/azmifatahi/Figma/releases/download/v3.0.7/zoltools.apk",
+    "sha256": "7ba6272ba24f7f544f394b61e6cf98a3a31c0dff9a84245bb0514825706a6d16",
+    "changelog_en": "Simplifies Voice Beta setup for Teams and Chrome: detects VB-CABLE and follows the Windows default microphone, reconnecting when it changes. The microphone fades out before a clip starts and returns afterwards; the phone shows the detected microphone. Select CABLE Output in Teams once. The route must remain active for both speech and clips; test with real devices.",
+    "changelog_ar": "تبسيط Voice التجريبي لـ Teams وChrome: اكتشاف VB-CABLE واتباع مايك Windows الافتراضي وإعادة الاتصال عند تغيّره. يُكتم المايك قبل بدء المقطع ويعود بعده، ويظهر اسمه على الهاتف. اختر CABLE Output في Teams مرة واحدة. يجب بقاء المسار نشطاً لوصول الصوت والمقاطع؛ اختبر على أجهزتك."
   }
 }
