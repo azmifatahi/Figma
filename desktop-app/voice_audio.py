@@ -41,6 +41,24 @@ def _pcm_encode(samples: array) -> bytes:
     return result.tobytes()
 
 
+def resample_pcm16(samples, source_rate, target_rate):
+    """Linearly resample finite mono PCM; never access outside the clip."""
+    data = array('h', samples)
+    if source_rate <= 0 or target_rate <= 0:
+        raise ValueError('Invalid sample rate')
+    if source_rate == target_rate or not data:
+        return data
+    count = max(1, round(len(data) * target_rate / source_rate))
+    out = array('h')
+    for i in range(count):
+        index, fraction = divmod(i * source_rate, target_rate)
+        if index >= len(data) - 1:
+            out.append(data[-1])
+        else:
+            out.append(round((data[index] * (target_rate - fraction) + data[index + 1] * fraction) / target_rate))
+    return out
+
+
 class VoiceStore:
     """Store clips separately from application settings, macros and Super."""
 
@@ -148,12 +166,23 @@ class VoiceStore:
 class VoiceAudio:
     """Mono PCM mixer and bounded recorder using an explicitly selected duplex stream."""
 
-    def __init__(self, stream_factory=None):
-        self.mixer = VoiceMixer(SAMPLE_RATE)
+    def __init__(self, stream_factory=None, input_stream_factory=None):
+        self.mixer = VoiceMixer(SAMPLE_RATE, duck_gain=0.0)
         self._factory = stream_factory
+        self._input_factory = input_stream_factory
         self._stream = None
+        self._record_stream = None
+        self._record_rate = SAMPLE_RATE
+        self._record_channels = 1
+        self._route_rate = SAMPLE_RATE
+        self._input_channels = 1
+        self._output_channels = 1
+        self._duck_gain = 0.0
+        self._speaker_gain = 1.0
+        self._route_fault = ''
         self._lock = threading.Lock()
         self._recording = False
+        self._record_pending = False
         self._recorded = array('h')
         self._peak = self._rms = 0.0
         self._overflow = False
@@ -170,20 +199,60 @@ class VoiceAudio:
         if factory is None:
             import sounddevice
             factory = sounddevice.RawStream
-        stream = factory(samplerate=SAMPLE_RATE, channels=1, dtype='int16',
-                         device=(input_device, virtual_output_device), callback=self._callback)
-        try:
-            stream.start()
-        except Exception:
-            stream.close()
-            raise
-        self._stream = stream
+        if input_device == virtual_output_device:
+            raise ValueError('Input and virtual output must be different devices (feedback risk)')
+        failures = []
+        for rate in (48000, 44100, 32000, 16000):
+            for in_channels, out_channels in ((1, 1), (1, 2), (2, 2), (2, 1)):
+                stream = None
+                try:
+                    self._route_rate = rate
+                    self._input_channels, self._output_channels = in_channels, out_channels
+                    self.mixer = VoiceMixer(rate, duck_gain=self._duck_gain)
+                    self.mixer.set_speaker_gain(self._speaker_gain)
+                    stream = factory(samplerate=rate, channels=(in_channels, out_channels), dtype='int16',
+                                     device=(input_device, virtual_output_device), callback=self._callback)
+                    stream.start()
+                    self._route_fault = ''
+                    self._stream = stream
+                    return
+                except Exception as exc:
+                    failures.append(f'{rate}/{in_channels}/{out_channels}: {exc}')
+                    if stream is not None:
+                        try: stream.close()
+                        except Exception: pass
+        self._route_fault = 'Cannot open audio route: ' + '; '.join(failures)
+        raise RuntimeError(self._route_fault)
+
+    def set_duck_gain(self, gain):
+        if not 0 <= float(gain) <= 1:
+            raise ValueError('Invalid duck gain')
+        self._duck_gain = float(gain)
+        self.mixer.set_duck_gain(gain)
+
+    def set_speaker_mode(self, enabled):
+        self._speaker_gain = 0.35 if enabled else 1.0
+        self.mixer.set_speaker_gain(self._speaker_gain)
+
+    def route_status(self):
+        if self._stream is None:
+            return ('error', self._route_fault) if self._route_fault else ('off', '')
+        if not getattr(self._stream, 'active', True):
+            return 'error', 'Audio device stopped or disconnected'
+        if self._route_fault:
+            return 'error', self._route_fault
+        return 'active', ''
+
+    def prepare_clip(self, samples):
+        return resample_pcm16(samples, SAMPLE_RATE, self._route_rate)
 
     def _callback(self, indata, outdata, frames, time_info, status):
         try:
             mic = _pcm_decode(bytes(indata))
-            if len(mic) != frames:
+            if len(mic) != frames * self._input_channels:
                 raise ValueError('Invalid input frame count')
+            if self._input_channels == 2:
+                mic = array('h', ((mic[i] + mic[i + 1]) // 2 for i in range(0, len(mic), 2)))
             peak, rms = levels(mic)
             with self._lock:
                 self._peak, self._rms = peak, rms
@@ -194,41 +263,117 @@ class VoiceAudio:
                 if status:
                     self._overflow = True
                 if self._recording:
-                    remain = SAMPLE_RATE * MAX_RECORD_SECONDS - len(self._recorded)
+                    remain = self._record_rate * MAX_RECORD_SECONDS - len(self._recorded)
                     self._recorded.extend(mic[:remain])
-                    if len(self._recorded) >= SAMPLE_RATE * MAX_RECORD_SECONDS:
+                    if len(self._recorded) >= self._record_rate * MAX_RECORD_SECONDS:
                         self._recording = False
             mixed = self.mixer.mix(mic)
             visual_peak, _ = levels(mixed)
             with self._lock:
                 self._waveform.append(visual_peak)
+            if self._output_channels == 2:
+                mixed = array('h', (sample for value in mixed for sample in (value, value)))
             outdata[:] = _pcm_encode(mixed)
         except Exception:
             # Fail silent rather than leaking stale audio buffers on callback errors.
             outdata[:] = bytes(len(outdata))
             with self._lock:
                 self._overflow = True
+                self._route_fault = 'Audio processing failed'
                 self._recording = False
 
-    def start_recording(self):
+    def _record_callback(self, indata, frames, time_info, status):
+        try:
+            mic = _pcm_decode(bytes(indata))
+            if len(mic) != frames * self._record_channels:
+                raise ValueError('Invalid input frame count')
+            if self._record_channels == 2:
+                mic = array('h', ((mic[i] + mic[i + 1]) // 2 for i in range(0, len(mic), 2)))
+            peak, rms = levels(mic)
+            with self._lock:
+                self._peak, self._rms = peak, rms
+                self._waveform.append(peak)
+                if status: self._overflow = True
+                if self._recording:
+                    self._quiet_samples = self._quiet_samples + frames if rms < .003 else 0
+                    self._clipped |= peak >= .98
+                    remaining = self._record_rate * MAX_RECORD_SECONDS - len(self._recorded)
+                    self._recorded.extend(mic[:remaining])
+                    if len(self._recorded) >= self._record_rate * MAX_RECORD_SECONDS:
+                        self._recording = False
+        except Exception:
+            with self._lock:
+                self._overflow = True
+                self._recording = False
+
+    def start_recording(self, input_device=None):
         with self._lock:
-            if self._stream is None:
-                raise RuntimeError('Audio routing is not running')
-            if self._recording:
+            if self._record_pending:
                 raise RuntimeError('Already recording')
+            if self._stream is None and input_device is None:
+                raise RuntimeError('Choose a microphone before recording')
             self._recorded = array('h')
-            self._overflow = False
-            self._clipped = False
+            self._overflow = self._clipped = False
             self._quiet_samples = 0
             self._waveform.clear()
+            self._record_rate = self._route_rate if self._stream is not None else SAMPLE_RATE
             self._recording = True
+            self._record_pending = True
+            if self._stream is not None:
+                self.mixer.set_recording_mute(True)
+                return
+        # Capture microphone alone when no call route is running.
+        factory = self._input_factory
+        if factory is None:
+            try:
+                import sounddevice
+                factory = sounddevice.RawInputStream
+            except Exception:
+                with self._lock:
+                    self._recording = False
+                    self._record_pending = False
+                raise
+        failures = []
+        for rate in (48000, 44100, 32000, 16000):
+            for channels in (1, 2):
+                stream = None
+                try:
+                    self._record_rate, self._record_channels = rate, channels
+                    stream = factory(samplerate=rate, channels=channels, dtype='int16', device=input_device,
+                                     callback=self._record_callback)
+                    stream.start()
+                    self._record_stream = stream
+                    return
+                except Exception as exc:
+                    failures.append(f'{rate} Hz/{channels}ch: {exc}')
+                    if stream is not None:
+                        try: stream.close()
+                        except Exception: pass
+                    with self._lock:
+                        self._recorded = array('h')
+        with self._lock:
+            self._recording = False
+            self._record_pending = False
+        raise RuntimeError('Cannot open microphone: ' + '; '.join(failures))
 
     def finish_recording(self) -> array:
         with self._lock:
             self._recording = False
-            result = self._recorded
-            self._recorded = array('h')
-            return result
+            self._record_pending = False
+            self.mixer.set_recording_mute(False)
+            stream, self._record_stream = self._record_stream, None
+        if stream is not None:
+            try: stream.stop()
+            finally: stream.close()
+        with self._lock:
+            result, self._recorded = self._recorded, array('h')
+        if self._record_rate != SAMPLE_RATE:
+            result = resample_pcm16(result, self._record_rate, SAMPLE_RATE)
+        return result
+
+    def recording_pending(self):
+        with self._lock:
+            return self._record_pending
 
     def status(self) -> tuple[bool, float, float, bool]:
         with self._lock:
@@ -236,12 +381,17 @@ class VoiceAudio:
 
     def visual_status(self):
         with self._lock:
-            return list(self._waveform), len(self._recorded) / SAMPLE_RATE, self._clipped, self._quiet_samples / SAMPLE_RATE
+            return list(self._waveform), len(self._recorded) / self._record_rate, self._clipped, self._quiet_samples / self._record_rate
 
     def close(self):
+        if self._record_stream is not None:
+            self.finish_recording()
         with self._lock:
             self._recording = False
+            self._record_pending = False
+            self.mixer.set_recording_mute(False)
         stream, self._stream = self._stream, None
+        self._route_fault = ''
         if stream is not None:
             try:
                 stream.stop()

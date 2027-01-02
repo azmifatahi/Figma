@@ -25,9 +25,9 @@ def test_explicit_routing_record_mix_and_close():
     stream = audio._stream
     assert stream.kwargs['device'] == (1, 2)
     audio.start_recording()
-    assert stream.block([100] * 500) == [100] * 500
+    assert stream.block([100] * 3000)[-1] == 0
     clip = audio.finish_recording()
-    assert len(clip) == 500 and audio.status()[0] is False
+    assert len(clip) == 3000 and audio.status()[0] is False
     audio.mixer.load(array('h', [5000] * 1000))
     audio.mixer.play()
     assert max(stream.block([100] * 500)) > 100
@@ -78,4 +78,50 @@ def test_corrupt_metadata_is_ignored_and_clipping_observed(tmp_path):
     audio._stream.block([32767] * 100)
     samples, duration, clipped, silence = audio.visual_status()
     assert samples and clipped and duration > 0 and silence == 0
+    audio.close()
+
+
+def test_input_only_recording_fallback_and_resampling():
+    class Input:
+        def __init__(self, **kw):
+            self.kw = kw
+            if kw['samplerate'] != 16000 or kw['channels'] != 1:
+                raise ValueError('unsupported format')
+        def start(self): pass
+        def stop(self): pass
+        def close(self): pass
+        def block(self, samples):
+            self.kw['callback'](_pcm_encode(array('h', samples)), len(samples), None, False)
+    audio = VoiceAudio(FakeStream, Input)
+    audio.start_recording(4)
+    assert audio.route_status()[0] == 'off'
+    audio._record_stream.block([1200] * 160)
+    result = audio.finish_recording()
+    assert len(result) == 480 and set(result) == {1200}
+
+
+def test_route_fallback_stereo_mixes_and_duplicates_output():
+    class Fallback(FakeStream):
+        def __init__(self, **kw):
+            if kw['samplerate'] != 44100 or kw['channels'] != (2, 2):
+                raise ValueError('unsupported')
+            super().__init__(**kw)
+    audio = VoiceAudio(Fallback)
+    audio.start(1, 2)
+    assert audio._route_rate == 44100
+    raw = _pcm_encode(array('h', [2000, 4000] * 100))
+    out = bytearray(len(raw))
+    audio._callback(raw, out, 100, None, False)
+    assert list(_pcm_decode(out)) == [3000, 3000] * 100
+    assert len(audio.prepare_clip(array('h', [1000] * 480))) == 441
+    audio.close()
+
+
+def test_disconnected_route_and_same_device_guard():
+    audio = VoiceAudio(FakeStream)
+    with pytest.raises(ValueError, match='feedback'):
+        audio.start(2, 2)
+    audio.start(1, 2)
+    audio._stream.active = False
+    assert audio.route_status()[0] == 'error'
     audio.close()

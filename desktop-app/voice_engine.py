@@ -15,10 +15,17 @@ import threading
 class VoiceMixer:
     """Mix an in-memory clip with microphone samples, preserving pause position."""
 
-    def __init__(self, sample_rate: int, fade_ms: int = 8) -> None:
+    def __init__(self, sample_rate: int, fade_ms: int = 8, mic_fade_ms: int = 50, duck_gain: float = 1.0) -> None:
         if not 8000 <= sample_rate <= 192000 or not 1 <= fade_ms <= 100:
             raise ValueError("Unsupported sample rate or fade duration")
+        if not 30 <= mic_fade_ms <= 80 or not 0 <= duck_gain <= 1:
+            raise ValueError("Invalid microphone ducking parameters")
         self.sample_rate = sample_rate
+        self._mic_fade_samples = max(1, round(sample_rate * mic_fade_ms / 1000))
+        self._duck_gain = float(duck_gain)
+        self._speaker_gain = 1.0
+        self._mic_gain = 1.0
+        self._recording_mute = False
         self._fade_samples = max(1, round(sample_rate * fade_ms / 1000))
         self._lock = threading.Lock()
         self._clip = array('h')
@@ -34,6 +41,22 @@ class VoiceMixer:
             self._position = 0
             self._gain = self._target = 0.0
             self._state = 'stopped'
+
+    def set_duck_gain(self, gain: float) -> None:
+        if not 0 <= gain <= 1:
+            raise ValueError('Invalid duck gain')
+        with self._lock:
+            self._duck_gain = float(gain)
+
+    def set_speaker_gain(self, gain: float) -> None:
+        if not 0 <= gain <= 1:
+            raise ValueError('Invalid speaker safety gain')
+        with self._lock:
+            self._speaker_gain = float(gain)
+
+    def set_recording_mute(self, enabled: bool) -> None:
+        with self._lock:
+            self._recording_mute = bool(enabled)
 
     @property
     def state(self) -> str:
@@ -104,7 +127,14 @@ class VoiceMixer:
                             self._state = 'stopped'
                         else:
                             self._state = 'paused'
-                out.append(max(-32768, min(32767, int(mic) + sample)))
+                target = 0.0 if self._recording_mute else (
+                    self._speaker_gain * (self._duck_gain if self._state in ('playing', 'pausing', 'stopping') else 1.0))
+                mic_step = 1.0 / self._mic_fade_samples
+                if self._mic_gain < target:
+                    self._mic_gain = min(target, self._mic_gain + mic_step)
+                elif self._mic_gain > target:
+                    self._mic_gain = max(target, self._mic_gain - mic_step)
+                out.append(max(-32768, min(32767, round(int(mic) * self._mic_gain) + sample)))
         return out
 
 

@@ -102,6 +102,7 @@ object BluetoothBridgeClient {
         fun onMacrosSyncedFromDesktop(count: Int) {}
         fun onSuperButtonsChanged() {}
         fun onVoiceClipsChanged() {}
+        fun onVoiceStateChanged() {}
         fun onVoiceResult(ok: Boolean, message: String) {}
         fun onSuperRecoveryChanged(enabled: Boolean?) {}
         fun onSuperCandidates(promptId: String, candidates: List<CopiedPhoneCandidate>) {}
@@ -111,6 +112,9 @@ object BluetoothBridgeClient {
         fun onError(code: String, message: String) {}
     }
 
+    data class VoiceState(val route: String = "unknown", val playback: String = "stopped", val recording: Boolean = false, val error: String = "")
+    @Volatile var voiceState = VoiceState()
+        private set
     data class VoiceClip(val id: String, val name: String)
     @Volatile var voiceClips: List<VoiceClip> = emptyList()
         private set
@@ -339,7 +343,8 @@ object BluetoothBridgeClient {
         MacroStorage.clearSession(appContext)
         superButtons = emptyList()
         voiceClips = emptyList()
-        mainHandler.post { listeners.forEach { it.onSuperButtonsChanged(); it.onVoiceClipsChanged() } }
+        voiceState = VoiceState()
+        mainHandler.post { listeners.forEach { it.onSuperButtonsChanged(); it.onVoiceClipsChanged(); it.onVoiceStateChanged() } }
     }
 
     private fun disconnectInternal(keepIntent: Boolean) {
@@ -635,6 +640,12 @@ object BluetoothBridgeClient {
                 // Connected laptop is authoritative; never push phone-side cache back to overwrite it.
             }
 
+            "VOICE_STATE" -> {
+                val route = msg.optString("route").takeIf { it in setOf("off", "active", "error") } ?: "unknown"
+                val playback = msg.optString("playback").takeIf { it in setOf("playing", "paused", "pausing", "stopping", "stopped") } ?: "stopped"
+                voiceState = VoiceState(route, playback, msg.optBoolean("recording"), msg.optString("error").take(200))
+                mainHandler.post { listeners.forEach { it.onVoiceStateChanged() } }
+            }
             "VOICE_CLIPS" -> {
                 val arr = msg.optJSONArray("clips") ?: JSONArray()
                 val clips = mutableListOf<VoiceClip>()

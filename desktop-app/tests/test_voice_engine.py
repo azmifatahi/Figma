@@ -42,3 +42,26 @@ def test_repeated_stop_preserves_fade():
     mixer.play(); mixer.mix([0] * 8)
     mixer.stop(); mixer.stop()
     assert list(mixer.mix([0] * 8)) == [7000, 6000, 5000, 4000, 3000, 2000, 1000, 0]
+
+
+def test_duck_mute_and_return_are_smooth():
+    mixer = VoiceMixer(8000, fade_ms=1, mic_fade_ms=50, duck_gain=0)
+    mixer.load([1000] * 4000)
+    mixer.play()
+    down = mixer.mix([10000] * 500)
+    assert 0 < down[0] < 11000 and down[-1] == 1000
+    mixer.pause()
+    back = mixer.mix([10000] * 500)
+    assert back[-1] == 10000 and mixer.state == 'paused'
+    mixer.set_recording_mute(True)
+    assert mixer.mix([10000] * 500)[-1] == 0
+    mixer.set_recording_mute(False)
+    assert mixer.mix([10000] * 500)[-1] == 10000
+
+
+def test_speaker_mode_attenuates_microphone_without_false_echo_cancellation_claim():
+    mixer = VoiceMixer(8000, mic_fade_ms=50)
+    mixer.set_speaker_gain(.35)
+    assert abs(mixer.mix([10000] * 500)[-1] - 3500) <= 1
+    mixer.set_speaker_gain(1.0)
+    assert mixer.mix([10000] * 500)[-1] == 10000

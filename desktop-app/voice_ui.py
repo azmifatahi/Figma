@@ -2,7 +2,7 @@
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QInputDialog,
-    QLabel, QListWidget, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
+    QLabel, QListWidget, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget, QCheckBox)
 
 
 class Waveform(QWidget):
@@ -42,6 +42,17 @@ class VoiceDialog(QDialog):
         hint = QLabel('اختر المايك الحقيقي ومخرج جهاز الصوت الافتراضي، ثم اختر مدخل الجهاز الافتراضي في منصة المكالمات. عند تشغيل المسار يصل المايك إلى منصة المكالمة.\nSelect your physical microphone and virtual cable playback device. Select the cable recording device as the call microphone. Starting the route sends your microphone to the call.')
         hint.setWordWrap(True)
         root.addWidget(hint)
+        warning = QLabel('وضع السماعة قد يلتقط صوت العميل؛ التوهين لا يزيل الصدى الصوتي. الأفضل استخدام سماعة، أو معالجة صدى في منصة المكالمة. / Speakers can feed remote audio into the microphone; attenuation is not echo cancellation. A headset is recommended.')
+        warning.setWordWrap(True); root.addWidget(warning)
+        self.duck = QComboBox()
+        self.duck.addItem('كتم المايك أثناء المقطع / Mute mic during clip', 0.0)
+        self.duck.addItem('خفض المايك أثناء المقطع / Duck mic during clip', 0.25)
+        self.duck.addItem('المايك مستمر / Keep mic live', 1.0)
+        root.addWidget(self.duck)
+        self.speaker_mode = QCheckBox('وضع أمان السماعة: خفض المايك / Speaker safety: attenuate microphone')
+        root.addWidget(self.speaker_mode)
+        self.duck.currentIndexChanged.connect(lambda: self.service.audio.set_duck_gain(self.duck.currentData()))
+        self.speaker_mode.toggled.connect(self.service.audio.set_speaker_mode)
         self.inputs, self.outputs, self.preview_device = QComboBox(), QComboBox(), QComboBox()
         self._preview_stream = None
         root.addWidget(QLabel('الميكروفون / Microphone'))
@@ -92,7 +103,7 @@ class VoiceDialog(QDialog):
         self.shortcut_button.clicked.connect(self._shortcut)
         self.refresh_devices.clicked.connect(lambda: self._devices())
         self.route_button.clicked.connect(self._route)
-        self.record_button.clicked.connect(lambda: self._run(self.service.start_recording))
+        self.record_button.clicked.connect(self._record)
         self.finish_button.clicked.connect(self._finish)
         self.delete_button.clicked.connect(self._delete)
         self.play_button.clicked.connect(self._play)
@@ -135,16 +146,26 @@ class VoiceDialog(QDialog):
             if not silent:
                 QMessageBox.warning(self, 'Voice Beta', str(exc))
 
+    def _record(self):
+        def start():
+            selected = self.inputs.currentData()
+            self.service.start_recording(selected[0] if selected else None)
+        self._run(start)
+
     def _route(self):
         def action():
             if self.service._route_active:
-                if self.service.audio.status()[0]:
+                if self.service.audio.recording_pending():
                     answer = QMessageBox.question(self, 'Voice Beta', 'إيقاف وحذف التسجيل؟ / Stop and discard the recording?')
                     if answer != QMessageBox.StandardButton.Yes: return
                 self.service.close_route()
             else:
                 inp, out = self.inputs.currentData(), self.outputs.currentData()
                 if inp is None or out is None: raise ValueError('Choose the microphone and virtual output / اختر المايك والمخرج الافتراضي')
+                in_name, out_name = inp[1].lower(), out[1].lower()
+                virtual_tags = ('vb-audio', 'virtual cable', 'cable output', 'cable input')
+                if any(tag in in_name for tag in virtual_tags) and any(tag in out_name for tag in virtual_tags):
+                    raise ValueError('Virtual input and output may form a loop; select a physical microphone.')
                 self.service.start_route(inp[0], out[0])
                 preview = self.preview_device.currentData()
                 self.service.save_device_preferences(input=inp[1], output=out[1], preview=preview[1] if preview else '')
@@ -158,6 +179,8 @@ class VoiceDialog(QDialog):
         waveform, seconds, clipped, quiet_seconds = self.service.audio.visual_status()
         self.waveform.update_samples(waveform)
         status = '● تسجيل / Recording' if recording else ('المسار نشط / Routing active' if active else 'المسار متوقف / Routing off')
+        route_state, route_error = self.service.routing_state()
+        if route_state == 'error': status += ' — خطأ جهاز / Device error: ' + route_error[:180]
         if overflow: status += ' — Audio error / خطأ صوت'
         if clipped: status += ' — تشبع / Clipping'
         if recording and quiet_seconds >= 2: status += ' — صمت / Silence'
@@ -165,11 +188,11 @@ class VoiceDialog(QDialog):
         status += f'  Peak {peak:.0%} · RMS {rms:.0%}'
         self.status_label.setText(status)
         self.route_button.setText('إيقاف المسار / Stop routing' if active else 'تشغيل المسار / Start routing')
-        self.inputs.setEnabled(not active)
-        self.outputs.setEnabled(not active)
-        self.refresh_devices.setEnabled(not active)
-        self.record_button.setEnabled(active and not recording)
-        self.finish_button.setEnabled(active)
+        self.inputs.setEnabled(not active and not recording)
+        self.outputs.setEnabled(not active and not recording)
+        self.refresh_devices.setEnabled(not active and not recording)
+        self.record_button.setEnabled(not self.service.audio.recording_pending())
+        self.finish_button.setEnabled(self.service.audio.recording_pending())
 
     def _refresh_clips(self):
         self.listbox.clear()
@@ -200,7 +223,7 @@ class VoiceDialog(QDialog):
         self._run(save)
 
     def closeEvent(self, event):
-        if self.service.audio.status()[0]:
+        if self.service.audio.recording_pending():
             answer = QMessageBox.question(self, 'Voice Beta',
                 'إيقاف التسجيل وحذفه؟ / Stop and discard this recording?')
             if answer != QMessageBox.StandardButton.Yes:

@@ -2070,6 +2070,7 @@ def run_gui(*, self_test: bool = False) -> int:
             self._voice_service = None
             self._voice_dialog = None
             self._voice_shortcut_map = {}
+            self._last_voice_status = None
             self._backup_mgr = BackupManager(self._storage, app_version=APP_VERSION)
             self._config: DesktopConfig = self._storage.load_config()
             if enable_saved_shortcuts_if_unconfigured(self._config):
@@ -2167,6 +2168,10 @@ def run_gui(*, self_test: bool = False) -> int:
             self._append_log(tr("log_ready", self._lang))
 
             self._bt_server.start()
+            self._voice_status_timer = QTimer(self)
+            self._voice_status_timer.setInterval(500)
+            self._voice_status_timer.timeout.connect(self._push_voice_state)
+            self._voice_status_timer.start()
             self._configure_shortcut_listener()
             self._refresh_voice_shortcuts()
 
@@ -4165,6 +4170,7 @@ def run_gui(*, self_test: bool = False) -> int:
                     self._push_macros_to_phone(mode="replace")
                     self._push_super_buttons()
                     self._push_voice_clips()
+                    self._push_voice_state(force=True)
                     self._bt_server.send({"type": "SUPER_RECOVERY_STATE", "enabled": self._config.super_recovery_beta})
                     self._push_genesys_state_to_phone()
             elif status.state in ("listening_rfcomm", "listening_com"):
@@ -4601,6 +4607,7 @@ def run_gui(*, self_test: bool = False) -> int:
 
             if mtype == "VOICE_LIST":
                 self._push_voice_clips()
+                self._push_voice_state(force=True)
                 return
             if mtype == "VOICE_COMMAND":
                 action = str(msg.get("action") or "").lower()
@@ -4613,8 +4620,10 @@ def run_gui(*, self_test: bool = False) -> int:
                     else: raise ValueError("Unknown voice action")
                     self._hide_voice_for_playback()
                     self._bt_server.send({"type": "VOICE_RESULT", "action": action, "ok": True})
+                    self._push_voice_state(force=True)
                 except Exception as exc:
                     self._bt_server.send({"type": "VOICE_RESULT", "action": action, "ok": False, "error": str(exc)})
+                    self._push_voice_state(force=True)
                 return
             if mtype == "RUN_SUPER":
                 item = next((x for x in self._supers if x.id == str(msg.get("id") or "")), None)
@@ -4933,11 +4942,11 @@ def run_gui(*, self_test: bool = False) -> int:
                     else:
                         self._voice().play(clip_id)
                     self._bridge.voice_hide.emit()
-            except Exception:
-                pass
+            except Exception as exc:
+                self._voice()._log.warning('Voice shortcut failed: %s', exc)
 
         def _hide_voice_for_playback(self):
-            if self._voice_dialog is not None and not self._voice().audio.status()[0]:
+            if self._voice_dialog is not None and not self._voice().audio.recording_pending():
                 self._voice_dialog.hide()
 
         def _voice(self):
@@ -4945,6 +4954,21 @@ def run_gui(*, self_test: bool = False) -> int:
             if self._voice_service is None:
                 self._voice_service = VoiceService(self._storage.data_dir / "voice")
             return self._voice_service
+
+        def _push_voice_state(self, force=False) -> None:
+            if not self._bt_server.is_connected:
+                self._last_voice_status = None
+                return
+            voice = self._voice()
+            route, detail = voice.routing_state()
+            state = voice.audio.mixer.state
+            snap = (route, state, voice.audio.status()[0], detail[:500])
+            if force or snap != self._last_voice_status:
+                if route == 'error' and snap != self._last_voice_status:
+                    voice._log.warning('Route error: %s', detail)
+                self._last_voice_status = snap
+                self._bt_server.send({'type': 'VOICE_STATE', 'route': route, 'playback': state,
+                                      'recording': snap[2], 'error': snap[3]})
 
         def _push_voice_clips(self) -> None:
             if self._bt_server.is_connected:

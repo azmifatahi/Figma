@@ -1,5 +1,5 @@
 {
-  "version": "3.0.5",
-  "en": "Adds independent Voice Beta recording, clip editing, local preview and call-route playback, with phone and keyboard controls. A separately installed virtual audio cable and one-time call-app microphone selection are required. Routing continuously forwards the selected microphone while active. Compatibility depends on devices and call software; test before use. The application cannot control system privacy indicators. Existing macros and Super remain separate.",
-  "ar": "إضافة Voice تجريبي مستقل لتسجيل المقاطع وتحريرها ومعاينتها وتشغيلها عبر مسار المكالمة، مع تحكم من الهاتف واختصارات اللابتوب. يتطلب تثبيت كابل صوت افتراضي واختياره مرة في منصة المكالمات. عند تشغيل المسار ينتقل صوت المايك باستمرار. يعتمد التوافق على الأجهزة والمنصة؛ اختبر قبل الاستخدام. لا يمكن للتطبيق التحكم في مؤشرات خصوصية النظام. إعدادات الماكرو وSuper منفصلة."
+  "version": "3.0.6",
+  "en": "Voice Beta can record the chosen microphone without starting the call route. Adds microphone ducking/muting during clip playback, a speaker safety option, audio-device format fallback and phone route/playback status. Physical speaker echo cannot be guaranteed removed; use a headset or acoustic echo cancellation and test before calls. Recording on an active route temporarily mutes its microphone output.",
+  "ar": "تحسين Voice التجريبي: تسجيل المايك المختار دون تشغيل مسار المكالمة، وخفض أو كتم المايك أثناء المقطع، وخيار أمان للسماعة، وتجربة صيغ بديلة للأجهزة وعرض حالة المسار والتشغيل في الهاتف. لا يمكن ضمان إزالة الصدى الملتقط صوتياً؛ استخدم سماعة أو معالجة صدى وجرّب قبل المكالمة. التسجيل أثناء تشغيل المسار يكتم خرج المايك مؤقتاً."
 }

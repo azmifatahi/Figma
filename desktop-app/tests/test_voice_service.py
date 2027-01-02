@@ -75,3 +75,17 @@ def test_control_shortcuts_are_independent_and_conflict_safe(tmp_path):
         service.set_control_shortcut('stop', 'p12')
     service.set_control_shortcut('pause', '')
     assert service.control_shortcuts() == {}
+
+
+def test_play_resume_offline_report_route_before_other_errors(tmp_path):
+    service = VoiceService(tmp_path, audio=VoiceAudio(Stream))
+    with pytest.raises(RuntimeError, match='route is not active'):
+        service.play('not-a-valid-id')
+    with pytest.raises(RuntimeError, match='route is not active'):
+        service.resume()
+    service.start_route(1, 2)
+    service.audio._stream.active = False
+    assert service.routing_state()[0] == 'error'
+    with pytest.raises(RuntimeError, match='device stopped'):
+        service.play('not-a-valid-id')
+    service.close_route()
