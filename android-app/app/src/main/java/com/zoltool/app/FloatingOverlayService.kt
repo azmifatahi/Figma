@@ -1903,7 +1903,11 @@ class FloatingOverlayService : Service(), BluetoothBridgeClient.Listener {
             state.playback == "paused" || state.playback == "pausing" -> R.string.voice_paused
             else -> R.string.voice_stopped
         })
-        label.text = if (state.route == "error" && state.error.isNotBlank()) "$routeText · $playbackText: ${state.error}" else "$routeText · $playbackText"
+        label.text = when {
+            state.route == "error" && state.error.isNotBlank() -> "$routeText · $playbackText: ${state.error}"
+            state.route == "active" && state.microphone.isNotBlank() -> "$routeText · $playbackText\n🎙 ${state.microphone}"
+            else -> "$routeText · $playbackText"
+        }
     }
     override fun onVoiceStateChanged() { renderVoiceState() }
     override fun onVoiceClipsChanged() { populateVoiceClips() }

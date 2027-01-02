@@ -237,7 +237,10 @@ class VoiceAudio:
     def route_status(self):
         if self._stream is None:
             return ('error', self._route_fault) if self._route_fault else ('off', '')
-        if not getattr(self._stream, 'active', True):
+        try:
+            if not getattr(self._stream, 'active', True):
+                return 'error', 'Audio device stopped or disconnected'
+        except Exception:
             return 'error', 'Audio device stopped or disconnected'
         if self._route_fault:
             return 'error', self._route_fault

@@ -112,7 +112,7 @@ object BluetoothBridgeClient {
         fun onError(code: String, message: String) {}
     }
 
-    data class VoiceState(val route: String = "unknown", val playback: String = "stopped", val recording: Boolean = false, val error: String = "")
+    data class VoiceState(val route: String = "unknown", val playback: String = "stopped", val recording: Boolean = false, val error: String = "", val microphone: String = "")
     @Volatile var voiceState = VoiceState()
         private set
     data class VoiceClip(val id: String, val name: String)
@@ -643,7 +643,7 @@ object BluetoothBridgeClient {
             "VOICE_STATE" -> {
                 val route = msg.optString("route").takeIf { it in setOf("off", "active", "error") } ?: "unknown"
                 val playback = msg.optString("playback").takeIf { it in setOf("playing", "paused", "pausing", "stopping", "stopped") } ?: "stopped"
-                voiceState = VoiceState(route, playback, msg.optBoolean("recording"), msg.optString("error").take(200))
+                voiceState = VoiceState(route, playback, msg.optBoolean("recording"), msg.optString("error").take(200), msg.optString("microphone").take(100))
                 mainHandler.post { listeners.forEach { it.onVoiceStateChanged() } }
             }
             "VOICE_CLIPS" -> {

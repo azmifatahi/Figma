@@ -65,3 +65,18 @@ def test_speaker_mode_attenuates_microphone_without_false_echo_cancellation_clai
     assert abs(mixer.mix([10000] * 500)[-1] - 3500) <= 1
     mixer.set_speaker_gain(1.0)
     assert mixer.mix([10000] * 500)[-1] == 10000
+
+
+def test_clip_waits_for_microphone_mute_and_stop_during_fade():
+    mixer = VoiceMixer(8000, fade_ms=1, mic_fade_ms=50, duck_gain=0)
+    mixer.load([10000] * 2000)
+    mixer.play()
+    fading = mixer.mix([2000] * 390)
+    assert mixer.position == 0 and max(fading) <= 2000
+    mixer.stop()
+    mixer.mix([2000] * 500)
+    assert mixer.position == 0 and mixer.state == 'stopped'
+    mixer.play()
+    output = mixer.mix([2000] * 500)
+    assert max(output) == 10000
+    assert mixer.position > 0
